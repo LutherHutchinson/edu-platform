@@ -63,7 +63,7 @@ def run(pg, op):
                     raise Conflict("deliveries exhausted")
                 if current != generation:
                     raise Conflict("generation")
-                snapshot.freeze(pg, db, op)
+                snapshot.freeze(pg, db, op, keep_transactions=True)
                 snapshot.crash("after_freeze")
                 if snap is None:
                     snap = take(pg, db)

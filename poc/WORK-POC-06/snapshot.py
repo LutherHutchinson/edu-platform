@@ -36,6 +36,10 @@ class FreezeFailed(SnapshotError):
     pass
 
 
+class SessionOpen(FreezeFailed):
+    pass
+
+
 class CopyFailed(SnapshotError):
     pass
 
@@ -65,7 +69,7 @@ def terminate(conn, pid):
     conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
 
 
-def freeze(pg, db, token):
+def freeze(pg, db, token, keep_transactions=False):
     """После возврата роль не входит, а база переименована: начатый вход её уже не найдёт."""
     claim = "UPDATE environment SET frozen_by = %s WHERE db = %s AND (frozen_by IS NULL OR frozen_by = %s) RETURNING 1"
     if not ledger.rows(claim, token, db, token):
@@ -75,7 +79,7 @@ def freeze(pg, db, token):
         with control(pg, limit=FREEZE_TIMEOUT) as conn:
             _set_login(conn, db, False)
             crash("mid_freeze")
-            _confirm(conn, db, started)
+            _confirm(conn, db, started, keep_transactions)
     except psycopg.Error as err:
         raise FreezeFailed(str(err)) from err
 
@@ -114,9 +118,9 @@ def _current_name(conn, db):
     return frozen if found else db
 
 
-def _confirm(conn, db, started):
+def _confirm(conn, db, started, keep_transactions):
     while time.monotonic() - started < FREEZE_TIMEOUT:
-        _drain(conn, db, time.monotonic() - started >= DRAIN_TIMEOUT)
+        _drain(conn, db, time.monotonic() - started >= DRAIN_TIMEOUT, keep_transactions)
         if backends(conn, db):
             time.sleep(0.05)
             continue
@@ -131,11 +135,17 @@ def _confirm(conn, db, started):
     raise FreezeFailed("backends are not confirmed gone")
 
 
-def _drain(conn, role, force):
+def _drain(conn, role, force, keep_transactions):
     # простаивающие сессии закрываются сразу, выполняющиеся запросы ждут до конца drain
-    query = "SELECT pid FROM pg_stat_activity WHERE usename = %s AND (%s OR state IS DISTINCT FROM 'active')"
-    for (pid,) in conn.execute(query, [role, force]).fetchall():
-        terminate(conn, pid)
+    query = "SELECT pid, state FROM pg_stat_activity WHERE usename = %s"
+    sessions = conn.execute(query, [role]).fetchall()
+    # обрыв молча потерял бы незакоммиченную работу, поэтому отказ и сессия остаётся жить
+    # состояния берутся тем же запросом, иначе транзакция успеет появиться между проверкой и обрывом
+    if keep_transactions and any((state or "").startswith("idle in transaction") for _, state in sessions):
+        raise SessionOpen("session_open")
+    for pid, state in sessions:
+        if force or state != "active":
+            terminate(conn, pid)
 
 
 def _set_login(conn, role, allowed):
