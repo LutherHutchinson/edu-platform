@@ -1,0 +1,37 @@
+"""Autovacuum worker в базе среды против drop_env под provisioner."""
+import tempfile, time, uuid
+from pathlib import Path
+import cluster, ledger, psycopg, snapshot, storage, submit
+from measure import grow
+
+pg = cluster.Cluster(); pg.bootstrap(); ledger.setup()
+store = storage.Store(Path(tempfile.mkdtemp(dir=Path(__file__).parent)) / "store")
+WORKER = "SELECT pid, query FROM pg_stat_activity WHERE datname = %s AND backend_type = 'autovacuum worker'"
+
+
+def wait_worker(db):
+    with cluster.admin() as c:
+        end = time.monotonic() + 200
+        while time.monotonic() < end:
+            if row := c.execute(WORKER, [db]).fetchone():
+                return row
+            time.sleep(0.02)
+    raise SystemExit("autovacuum worker not seen")
+
+
+env = pg.create_env(); ledger.register(env)
+grow(env, 1_000_000)
+print("worker:", wait_worker(env.db))
+try:
+    submit.reset(pg, store, env.db, 1)
+    print("reset succeeded")
+except psycopg.Error as e:
+    print("reset failed:", type(e).__name__, str(e).splitlines()[0])
+    with cluster.admin() as c:
+        print("old env rolcanlogin:", c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [env.db]).fetchone())
+    print("pointer unchanged:", ledger.environment(env.db) == (env.db, 1),
+          "frozen_by:", ledger.rows("SELECT frozen_by FROM environment WHERE name=%s", env.db))
+    try:
+        cluster.connect(env.db, env.role, env.password).close(); print("student login ok")
+    except psycopg.OperationalError as e:
+        print("student login:", str(e).strip().splitlines()[-1])

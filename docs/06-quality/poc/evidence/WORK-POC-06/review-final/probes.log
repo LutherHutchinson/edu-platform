@@ -1,0 +1,83 @@
+
+== p_platform_app
+public schema owner: ('pg_database_owner',)
+DROP TABLE grade: ok: 'allowed'
+DROP TABLE submission: ok: 'allowed'
+DROP TABLE artifact: ok: 'allowed'
+grades after rollback: [(2,)]
+
+== p_sealed_create
+create() on sealed: ok: 'fae08d5b6996402c8ea00a637963c789'
+manifest now: open {}
+
+== p_commit_blip
+first run: OperationalError: platform db blip
+op/attempt: [('running', 'submitting')]
+student write while submitting: ok: None
+redelivery: ok: 'succeeded'
+live rows: [(1,)] snapshot rows: [(0,)]
+
+== p_zombie
+submission failed: operation=df362b26-116f-4639-ac67-cccc4c270180 err=Conflict('operation')
+{'killed': [(True,)], 'B': 'succeeded', 'sha_commit': '7b32c719bbfe1e26f44ef9032bebd99ebdbcf7fd3d34b4ece59eb5590eaf3a5d', 'write': 'ok: None', 'A': "ok: 'failed'"}
+artifact==manifest: False submissions: 1
+rows in submitted snapshot (write came after commit): [(1,)]
+
+== p_matview
+source matview: [(1,)]
+send: succeeded copy matview: [(2,)]
+
+== p_unrestorable
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/375930357484/scratchpad/review/probes.py", line 189, in <module>
+    globals()[name]()
+    ~~~~~~~~~~~~~~~^^
+  File "/private/tmp/claude-501/s/375930357484/scratchpad/review/probes.py", line 112, in p_unrestorable
+    env, a = new(); sql(env, *st)
+                    ~~~^^^^^^^^^^
+  File "/private/tmp/claude-501/s/375930357484/scratchpad/review/probes.py", line 19, in sql
+    cur = c.execute(s)
+  File "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py", line 304, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UndefinedTable: relation "field" does not exist
+LINE 1: SELECT 1 FROM field
+                      ^
+QUERY:  SELECT 1 FROM field
+CONTEXT:  PL/pgSQL function f(integer) line 1 at PERFORM
+replaced CHECK function | send: succeeded
+ check_copy: RestoreFailed: pg_restore: error: COPY failed for table "t": ERROR:  new row for relation "t" violates check constraint "t_n_check"
+DETAIL:  Failing row contains (1).
+CONTEXT:  COPY t, line 1: "1"
+ reset: RestoreFailed: pg_restore: error: COPY failed for table "t": ERROR:  new row for relation "t" violates check constraint "t_n_check"
+DETAIL:  Failing row contains (1).
+CONTEXT:  COPY t, line 1: "1"
+
+== p_unfreeze_lost
+unfreeze failed: db=env_59055c6a05a6d440 token=dbfca43f-af40-4d94-be69-896d398f738c err=OperationalError('control channel is down')
+unfreeze failed: db=env_0e30484d8d534295 token=a951a548-34a4-46d3-882f-6748d45d0c54 err=OperationalError('control channel is down')
+unfreeze failed: db=env_2e7a8f53c50a382a token=ef32b288-9c1d-4225-9d85-fedb8d873809 err=OperationalError('control channel is down')
+run returns: ok: 'succeeded'
+(rolcanlogin, frozen): ((False,), [(True,)]) login: OperationalError: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  role "env_59055c6a05a6d440" is not permitted to log in
+archive: ok: 'done'
+failed archive with lost unfreeze: DumpFailed: pg_dump: error: query failed: ERROR:  permission denied for table reading
+pg_dump: detail: Query was: COPY agro.reading (sensor_id, at, value) TO stdout;
+state: ((False,), [(True,)]) retry archive: FreezeFailed: environment is busy
+
+== p_late_reopen
+pointer: True gen 2 3
+work in current env: [(None,)] old env still login: ok: [(1,)]
+reopen of live env with foreign manifest accepted: 2 [(None,)]
+
+== p_reset_after_archive
+reset of archived: UndefinedObject: role "env_81998d07a0a09be7" does not exist
+leaked databases: 1 pointer: True
+
+== p_dump_timeout_path
+DumpFailed: pg_dump: error: query failed: ERROR:  canceling statement due to statement timeout
+pg_dump: detail: Query was: LOCK TABLE agro.field, agro.sensor, agro.reading, agro.canary IN ACCESS SHARE MODE
+
+== p_truncate
+size 98889 cuts 79 accepted by verify: []
+
+== p_role_settings
+source: [('agro',)] copy: [('"$user", public',)]

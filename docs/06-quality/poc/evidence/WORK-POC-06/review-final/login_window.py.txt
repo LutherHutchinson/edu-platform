@@ -1,0 +1,70 @@
+"""Вход прошел проверку LOGIN, но еще не занял базу: штатный freeze и запись после него.
+
+Задержка в окне моделируется так: суперпользователь держит блокировку pg_database,
+вход встает на поиске базы, процесс получает SIGSTOP (имитация задержки планировщика).
+"""
+import subprocess, tempfile, threading, time, uuid
+from pathlib import Path
+
+import cluster, ledger, snapshot, storage, submit
+
+pg = cluster.Cluster(); pg.bootstrap(); ledger.setup()
+env = pg.create_env(); ledger.register(env)
+with cluster.connect(env.db, env.role, env.password) as c:
+    c.execute("CREATE TABLE agro.log(n int)")
+
+
+def kill(sig, pid):
+    cmd = ["docker", "compose", "-f", str(snapshot.COMPOSE), "exec", "-T", "-u", "root", "pg", "kill", sig, str(pid)]
+    subprocess.run(cmd, check=True)
+
+
+out = {}
+def login():
+    try:
+        out["conn"] = cluster.connect(env.db, env.role, env.password, connect_timeout=60)
+    except Exception as e:
+        out["err"] = e
+
+
+pid = None
+try:
+    with cluster.admin() as c:
+        mine = c.info.backend_pid
+        with c.transaction():
+            c.execute("LOCK TABLE pg_catalog.pg_database IN ACCESS EXCLUSIVE MODE")
+            t = threading.Thread(target=login); t.start()
+            for _ in range(100):
+                time.sleep(0.05)
+                rows = c.execute("SELECT pid FROM pg_locks WHERE NOT granted AND relation='pg_database'::regclass AND pid<>%s", [mine]).fetchall()
+                if rows:
+                    break
+            print("waiting backends:", rows)
+            pid = rows[0][0]
+            kill("-STOP", pid)
+    token = uuid.uuid4()
+    started = time.monotonic()
+    snapshot.freeze(pg, env.db, token)
+    print(f"freeze confirmed in {time.monotonic() - started:.3f} s")
+    store = storage.Store(Path(tempfile.mkdtemp(dir=Path(__file__).parent)) / "store")
+    kill("-CONT", pid); pid = None
+    t.join(30)
+    print("login:", "error %s" % out["err"] if "err" in out else "succeeded")
+    if "conn" in out:
+        out["conn"].execute("INSERT INTO agro.log VALUES (1)")
+        with cluster.admin() as c:
+            print("rolcanlogin:", c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [env.role]).fetchone(),
+                  "role backends:", snapshot.backends(c, env.role))
+        with cluster.admin(env.db) as c:
+            print("rows written after confirmed freeze:", c.execute("SELECT count(*) FROM agro.log").fetchone()[0])
+        manifest = submit.take(pg, store, env.db)
+        out["conn"].execute("INSERT INTO agro.log VALUES (2)")
+        print("second write after seal accepted; snapshot rows:", end=" ")
+        copy = snapshot.restore(pg, store.fetch(manifest, submit.DUMP))
+        with cluster.admin(copy.db) as c:
+            print(c.execute("SELECT count(*) FROM agro.log").fetchone()[0])
+        out["conn"].close()
+    snapshot.unfreeze(pg, env.db, token)
+finally:
+    if pid:
+        kill("-CONT", pid)
