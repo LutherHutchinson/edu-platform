@@ -1,0 +1,170 @@
+import secrets
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+
+import cluster
+import ledger
+import pytest
+import runner
+import storage
+import submit
+
+
+@dataclass
+class Work:
+    env: cluster.Env
+    attempt: uuid.UUID
+
+    @property
+    def name(self):
+        return self.env.db
+
+
+@pytest.fixture(scope="session")
+def pg():
+    c = cluster.Cluster()
+    c.bootstrap()
+    ledger.setup()
+    return c
+
+
+@pytest.fixture(autouse=True)
+def grades_unchanged(pg):
+    query = "SELECT id, score, xmin::text FROM grade ORDER BY id"
+    before = ledger.rows(query)
+    yield
+    assert ledger.rows(query) == before
+
+
+@pytest.fixture
+def work(pg):
+    env = pg.create_env()
+    ledger.register(env)
+    return Work(env, ledger.new_attempt(env.db))
+
+
+@pytest.fixture
+def store(tmp_path):
+    return storage.Store(tmp_path / "store")
+
+
+@pytest.fixture
+def send(pg, store):
+    def make(work, key="k1"):
+        op = submit.accept(pg, work.attempt, key)
+        return submit.run(pg, store, op)
+
+    return make
+
+
+@pytest.fixture
+def make_runner():
+    created = []
+    key = secrets.token_bytes(32)
+
+    def make(env, path, **kw):
+        r = runner.Runner(key, path, **kw)
+        r.register(env)
+        created.append(r)
+
+        def execute(sql, **opts):
+            req = runner.Request(str(uuid.uuid4()), env.db, env.generation, sql, **opts)
+            claims = {
+                "audience": runner.AUDIENCE,
+                "execution_id": req.execution_id,
+                "db_name": req.db,
+                "generation": req.generation,
+                "expires_at": int(time.time()) + 60,
+            }
+            return r.execute(req, runner.sign(claims, key))
+
+        return execute
+
+    yield make
+    for r in created:
+        r.close()
+
+
+def student(env, **kw):
+    return cluster.connect(env.db, env.role, env.password, **kw)
+
+
+def run_sql(env, *statements):
+    with student(env) as conn:
+        for statement in statements:
+            cur = conn.execute(statement)
+        return cur.fetchall() if cur.description else None
+
+
+def make_log(env):
+    run_sql(env, "CREATE TABLE agro.log (n int)")
+
+
+def log_count(db):
+    with cluster.admin(db) as conn:
+        return conn.execute("SELECT count(*) FROM agro.log").fetchone()[0]
+
+
+def wait_active(db, marker, timeout=5):
+    query = "SELECT 1 FROM pg_stat_activity WHERE datname = %s AND state = 'active' AND query LIKE %s"
+    deadline = time.monotonic() + timeout
+    with cluster.admin() as conn:
+        while time.monotonic() < deadline:
+            if conn.execute(query, [db, f"%{marker}%"]).fetchone():
+                return
+            time.sleep(0.05)
+    raise AssertionError(f"query did not start: {marker}")
+
+
+def db_exists(db):
+    with cluster.admin() as conn:
+        return cluster._db_exists(conn, db)
+
+
+class Background(threading.Thread):
+    """Поток, который отдаёт результат или исключение вызывающему тесту."""
+
+    def __init__(self, fn):
+        super().__init__(daemon=True)
+        self._fn = fn
+        self.result = self.error = None
+        self.start()
+
+    def run(self):
+        try:
+            self.result = self._fn()
+        except Exception as err:
+            self.error = err
+
+    def wait(self, timeout=30):
+        self.join(timeout)
+        assert not self.is_alive(), "background call did not finish"
+        return self
+
+
+def fingerprint(db):
+    """Логическое состояние базы: файлы дампов побайтно различаются, сравнивать их нельзя."""
+    schema = [
+        "SELECT table_schema, table_name, column_name, data_type, column_default FROM information_schema.columns"
+        " WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2, 3",
+        "SELECT conname, pg_get_constraintdef(c.oid) FROM pg_constraint c JOIN pg_namespace n ON n.oid = connamespace"
+        " WHERE nspname = 'agro' ORDER BY 1, 2",
+        "SELECT indexdef FROM pg_indexes WHERE schemaname = 'agro' ORDER BY 1",
+        "SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = pronamespace"
+        " WHERE nspname = 'agro' ORDER BY 1",
+        "SELECT viewname, definition FROM pg_views WHERE schemaname = 'agro' ORDER BY 1",
+        "SELECT sequencename, last_value FROM pg_sequences WHERE schemaname = 'agro' ORDER BY 1",
+        "SELECT loid, pageno, encode(data, 'hex') FROM pg_largeobject ORDER BY 1, 2",
+    ]
+    tables = (
+        "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname = 'agro'"
+        " UNION SELECT format('%I.%I', schemaname, matviewname) FROM pg_matviews WHERE schemaname = 'agro' ORDER BY 1"
+    )
+    with cluster.admin(db) as conn:
+        state = [conn.execute(query).fetchall() for query in schema]
+        for (table,) in conn.execute(tables).fetchall():
+            digest = f"SELECT count(*), md5(string_agg(t::text, ',' ORDER BY t::text)) FROM {table} t"
+            state.append((table, conn.execute(digest).fetchone()))
+    return state
