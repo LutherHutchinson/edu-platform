@@ -21,8 +21,7 @@ pythonpath = ["tools"]
 [tool.ruff]
 line-length = 120
 src = ["tools"]
-# TODO: убрать вместе с удалением check_baseline.py
-extend-exclude = ["sources", "tools/check_baseline.py"]
+extend-exclude = ["sources"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
