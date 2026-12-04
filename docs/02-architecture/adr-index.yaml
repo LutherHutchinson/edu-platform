@@ -16,4 +16,12 @@ families:
   QA: Risk-based TDD
   DEV: AI governance
   OPS: Backup/recovery
-
+records:
+- id: WORK-ADR-001
+  family: EXEC
+  path: adr/WORK-ADR-001-sql-execution.md
+  status: provisional
+- id: WORK-ADR-002
+  family: BE
+  path: adr/WORK-ADR-002-stack.md
+  status: accepted

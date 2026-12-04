@@ -5,7 +5,8 @@ flowchart TD
  B[Browser] --> D[Django]
  D --> P[Platform PostgreSQL]
  D --> W[Outbox / Celery]
- W --> G[Execution Gateway]
+ D --> G[Execution Gateway]
+ W --> G
  G --> PG[PostgreSQL Runner]
  G --> SQ[SQLite Runner]
  G --> PY[Python Runner M2]
