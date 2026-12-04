@@ -36,6 +36,18 @@ def key():
 
 
 @pytest.fixture
+def registry(tmp_path):
+    return tmp_path / "runs.db"
+
+
+@pytest.fixture
+def svc(key, registry, env):
+    r = runner.Runner(key, registry)
+    r.register(env)
+    return r
+
+
+@pytest.fixture
 def make_request():
     def make(env, sql, **kw):
         kw.setdefault("execution_id", str(uuid.uuid4()))
@@ -86,3 +98,17 @@ def make_counter(env):
 def counter(env):
     with student(env) as conn:
         return conn.execute("SELECT n FROM agro.counter").fetchone()[0]
+
+
+def running(env, marker):
+    """Жив ли backend с меткой, проверка мимо runner."""
+    query = "SELECT 1 FROM pg_stat_activity WHERE datname = %s AND state = 'active' AND query LIKE %s"
+    with cluster.admin() as conn:
+        return conn.execute(query, [env.db, f"%{marker}%"]).fetchone() is not None
+
+
+def wait_gone(env, marker, timeout=15):
+    deadline = time.monotonic() + timeout
+    while running(env, marker):
+        assert time.monotonic() < deadline, f"query is still running: {marker}"
+        time.sleep(0.1)

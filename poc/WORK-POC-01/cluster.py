@@ -10,6 +10,7 @@ PORT = 55432
 PLATFORM_DB = "platform_db"
 TEMPLATE_DB = "tpl_agro"
 CANARY = "canary-platform"
+TERMINATE_WAIT_MS = 1000
 _CTL_PASSWORD = secrets.token_hex(16)
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 
@@ -33,8 +34,15 @@ def admin(db="postgres"):
 
 
 def terminate_backend(pid):
+    """True, только если backend завершился за отведённое время."""
     with connect("postgres", "runner_ctl", _CTL_PASSWORD) as conn:
-        conn.execute("SELECT pg_terminate_backend(%s)", [pid])
+        return conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS]).fetchone()[0]
+
+
+def backend_alive(pid, db):
+    query = "SELECT 1 FROM pg_stat_activity WHERE pid = %s AND datname = %s"
+    with connect("postgres", "runner_ctl", _CTL_PASSWORD) as conn:
+        return conn.execute(query, [pid, db]).fetchone() is not None
 
 
 class Cluster:

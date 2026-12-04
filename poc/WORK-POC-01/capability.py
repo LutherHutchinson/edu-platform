@@ -26,6 +26,7 @@ def verify(token, key, expected):
     for name, value in expected.items():
         if claims.get(name) != value:
             raise Rejected(name)
+    return claims
 
 
 def _mac(body, key):

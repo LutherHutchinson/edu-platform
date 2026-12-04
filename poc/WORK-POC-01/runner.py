@@ -1,14 +1,20 @@
 import contextlib
+import logging
+import os
+import socket
 import threading
 from dataclasses import dataclass
 
 import cluster
 import psycopg
 from capability import AUDIENCE, Rejected, sign, verify
+from registry import Registry
 
 __all__ = ["AUDIENCE", "Rejected", "Request", "Result", "Runner", "sign"]
 
 CANCEL_GRACE = 1.0
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -24,36 +30,86 @@ class Request:
 class Result:
     status: str
     rows: list | None = None
+    error: str | None = None
 
 
 class Runner:
-    def __init__(self, key, host=cluster.HOST, port=cluster.PORT):
+    def __init__(self, key, registry, host=cluster.HOST, port=cluster.PORT):
         self._key = key
         self._addr = {"host": host, "port": port}
         self._envs = {}
-        self._results = {}
+        self._registry = Registry(registry)
+        # строки результата на диск не пишутся, после перезапуска доступен только статус
+        self._rows = {}
         self._lock = threading.Lock()
+        self._settle()
 
     def register(self, env, replaces=None):
-        if replaces:
-            self._envs.pop(replaces.db, None)
-        self._envs[env.db] = env
+        with self._lock:
+            if replaces:
+                self._envs.pop(replaces.db, None)
+            self._envs[env.db] = env
 
-    def get(self, execution_id):
-        return self._results.get(execution_id)
+    def get(self, execution_id, token):
+        claims = verify(token, self._key, {"audience": AUDIENCE, "execution_id": execution_id})
+        owner = (claims.get("db_name"), claims.get("generation"))
+        with self._lock:
+            env = self._envs.get(owner[0])
+            if env is None or env.generation != owner[1]:
+                raise Rejected("generation")
+            return self._lookup(execution_id, owner)
 
     def execute(self, req, token):
-        env = self._authorize(req, token)
+        owner = (req.db, req.generation)
+        # проверка поколения и чтение записи идут под одной блокировкой, иначе между ними пролезет сброс
         with self._lock:
-            if req.execution_id in self._results:
-                return self._results[req.execution_id]
-            self._results[req.execution_id] = Result("running")
+            self._authorize(req, token)
+            if known := self._lookup(req.execution_id, owner):
+                return known
+        self._settle(owner)
+        with self._lock:
+            env = self._authorize(req, token)
+            if known := self._lookup(req.execution_id, owner):
+                return known
+            if self._registry.suspects(owner):
+                raise Rejected("environment_blocked")
+            self._registry.reserve(req.execution_id, owner)
         # unknown остаётся, если исполнение упало непредвиденно: повторять SQL всё равно нельзя
-        result = Result("unknown")
+        result, stopped = Result("unknown"), False
         try:
-            result = self._run(env, req)
+            result, stopped = self._run(env, req)
         finally:
-            self._results[req.execution_id] = result
+            result = self._store(env, req.execution_id, result, stopped)
+            if result.status == "unknown" and not stopped:
+                self._settle(owner)
+        return result
+
+    def _settle(self, owner=None):
+        """Пытается завершить backend запусков с неизвестным исходом."""
+        for execution_id, pid, db in self._registry.suspects(owner):
+            try:
+                gone = not cluster.backend_alive(pid, db) or cluster.terminate_backend(pid)
+            except psycopg.Error as err:
+                log.warning("backend state unknown: execution=%s err=%r", execution_id, err)
+                continue
+            if gone:
+                self._registry.release(execution_id)
+
+    def _lookup(self, execution_id, owner):
+        record = self._registry.find(execution_id)
+        if record is None:
+            return None
+        if record.owner != owner:
+            raise Rejected("execution_id")
+        return Result(record.status, self._rows.get(execution_id), record.error)
+
+    def _store(self, env, execution_id, result, stopped):
+        with self._lock:
+            # среду успели сбросить: результат старого поколения наружу не отдаётся
+            if self._envs.get(env.db) is not env:
+                result = Result("unknown")
+            self._rows[execution_id] = result.rows
+            self._registry.finish(execution_id, result.status, result.error, stopped)
         return result
 
     def _authorize(self, req, token):
@@ -72,22 +128,32 @@ class Runner:
         return env
 
     def _run(self, env, req):
+        """Возвращает результат и признак, что backend точно не продолжает запрос."""
         try:
             # без TLS, чтобы прокси в тестах видел запрос
             conn = cluster.connect(env.db, env.role, env.password, sslmode="disable", **self._addr)
         except psycopg.OperationalError:
-            return Result("infra_error")
+            return Result("infra_error"), True
         with conn, _Watchdog(conn, req.timeout_ms / 1000) as dog:
+            # pid пишется до отправки SQL, иначе после падения runner запрос не найти
+            self._registry.sent(req.execution_id, conn.info.backend_pid)
             try:
                 cur = conn.execute(req.sql)
-                return Result("succeeded", cur.fetchall() if cur.description else None)
+                return Result("succeeded", cur.fetchall() if cur.description else None), True
             except psycopg.errors.QueryCanceled:
-                return Result("cancelled")
+                return Result("cancelled"), True
             except psycopg.Error:
+                # terminate мог ещё не вернуть подтверждение
+                dog.stop()
                 if dog.terminated:
-                    return Result("cancelled")
+                    return Result("cancelled"), True
+                if not conn.broken:
+                    return Result("sql_error"), True
                 # связь потеряна после отправки: выполнился ли SQL, неизвестно
-                return Result("unknown" if conn.broken else "sql_error")
+                if dog.failure:
+                    log.warning("terminate failed: execution=%s err=%r", req.execution_id, dog.failure)
+                    return Result("unknown", error="terminate_failed"), False
+                return Result("unknown"), False
 
 
 class _Watchdog:
@@ -95,6 +161,7 @@ class _Watchdog:
 
     def __init__(self, conn, timeout):
         self.terminated = False
+        self.failure = None
         self._conn = conn
         self._pid = conn.info.backend_pid
         self._timeout = timeout
@@ -106,6 +173,9 @@ class _Watchdog:
         return self
 
     def __exit__(self, *exc):
+        self.stop()
+
+    def stop(self):
         self._done.set()
         self._thread.join()
 
@@ -117,5 +187,17 @@ class _Watchdog:
             self._conn.cancel_safe(timeout=CANCEL_GRACE)
         if self._done.wait(CANCEL_GRACE):
             return
-        self.terminated = True
-        cluster.terminate_backend(self._pid)
+        # граница потока: любая ошибка должна дойти до основного
+        try:
+            self.terminated = cluster.terminate_backend(self._pid)
+            if not self.terminated:
+                self.failure = RuntimeError("termination not confirmed")
+        except Exception as err:
+            self.failure = err
+        if self.failure and not self._done.is_set():
+            self._disconnect()
+
+    def _disconnect(self):
+        """Рвёт сокет, чтобы основной поток не ждал конца запроса."""
+        with socket.socket(fileno=os.dup(self._conn.fileno())) as sock, contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)

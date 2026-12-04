@@ -6,17 +6,10 @@ import cluster
 import psycopg
 import pytest
 import runner
-from conftest import counter, make_counter, student, wait_active
+from conftest import counter, make_counter, running, student, wait_active
 from proxy import CutProxy
 
 UPDATE = "UPDATE agro.counter SET n = n + 1"
-
-
-@pytest.fixture
-def svc(key, env):
-    r = runner.Runner(key)
-    r.register(env)
-    return r
 
 
 def run_timed(svc, req, token):
@@ -43,6 +36,7 @@ def test_b10_swallowed_cancel_ends_in_terminate(svc, env, make_request, make_tok
     result, spent = run_timed(svc, req, make_token(req))
     assert result.status == "cancelled"
     assert spent < 4
+    assert not running(env, "pg_sleep(8)")
 
 
 def test_b11_timer_survives_role_settings(svc, env, make_request, make_token):
@@ -112,17 +106,17 @@ def test_c13_reset_fences_running_query(pg, svc, env, make_request, make_token):
         assert conn.execute("SELECT to_regclass('agro.counter')").fetchone() == (None,)
 
 
-def test_b15_lost_response_is_unknown_and_not_resent(key, env, make_request, make_token):
+def test_b15_lost_response_is_unknown_and_not_resent(key, registry, env, make_request, make_token):
     make_counter(env)
     proxy = CutProxy(UPDATE)
     try:
-        svc = runner.Runner(key, port=proxy.port)
+        svc = runner.Runner(key, registry, port=proxy.port)
         svc.register(env)
         req = make_request(env, UPDATE)
         token = make_token(req)
         assert svc.execute(req, token).status == "unknown"
         assert svc.execute(req, token).status == "unknown"
-        assert svc.get(req.execution_id).status == "unknown"
+        assert svc.get(req.execution_id, token).status == "unknown"
         assert proxy.seen == 1
         assert counter(env) == 1
     finally:

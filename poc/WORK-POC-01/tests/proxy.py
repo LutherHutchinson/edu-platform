@@ -7,8 +7,9 @@ import cluster
 class CutProxy:
     """TCP-прокси: передаёт запрос с меткой серверу и рвёт связь вместо ответа."""
 
-    def __init__(self, marker):
+    def __init__(self, marker, on_request=False):
         self.marker = marker.encode()
+        self.on_request = on_request
         self.seen = 0
         self._srv = socket.create_server((cluster.HOST, 0))
         self.port = self._srv.getsockname()[1]
@@ -35,6 +36,10 @@ class CutProxy:
                     self.seen += 1
                     cut.set()
                 server.sendall(data)
+                if cut.is_set() and self.on_request:
+                    # клиент теряет связь сразу, сервер об этом не знает и продолжает запрос
+                    client.shutdown(socket.SHUT_RDWR)
+                    return
         except OSError:
             pass
 
