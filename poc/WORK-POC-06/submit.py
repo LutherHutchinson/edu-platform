@@ -155,10 +155,25 @@ def _thaw(pg, db, token):
 
 def recover(pg):
     """Снимает заморозки, за которыми не стоит ни живой процесс, ни незавершённая операция."""
+    _fail_exhausted(pg)
     for db, token in ledger.rows("SELECT db, frozen_by FROM environment WHERE frozen_by IS NOT NULL"):
         with ledger.try_lock(token) as free:
             if free and not ledger.rows("SELECT 1 FROM operation WHERE id = %s AND status = 'running'", token):
                 _thaw(pg, db, token)
+
+
+def _fail_exhausted(pg):
+    # очередь могла прекратить доставки ровно на последней, тогда отказ записать больше некому
+    query = (
+        "SELECT o.id, a.environment FROM operation o JOIN attempt a ON a.id = o.attempt"
+        " WHERE o.status = 'running' AND o.tries >= %s"
+    )
+    for op, name in ledger.rows(query, MAX_TRIES):
+        with ledger.try_lock(op) as free:
+            if free:
+                log.warning("submission failed: operation=%s err=deliveries exhausted", op)
+                fail(op)
+                _thaw(pg, ledger.environment(name)[0], op)
 
 
 def cleanup(pg):
