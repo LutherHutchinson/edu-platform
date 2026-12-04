@@ -125,6 +125,56 @@ def check_links(root):
     return errors
 
 
+def check_json(root):
+    errors = []
+    for f in find(root, "*.json"):
+        try:
+            json.loads(f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as err:
+            errors.append(f"json: {f.relative_to(root).as_posix()}: {err}")
+    return errors
+
+
+def scenario_ids(root):
+    files = (root / PRODUCT / "acceptance/m1a").glob("*.md")
+    return {k for f in files for k in re.findall(r"(?m)^\| (AC-\d{3}-\d{2}) \|", f.read_text(encoding="utf-8"))}
+
+
+def refs(text):
+    """Разбирает ссылки вида AC-001-01, 07 в полные ID."""
+    found = re.findall(r"AC-(\d{3})-(\d{2}(?:, \d{2}\b)*)", text)
+    return {f"AC-{req}-{n}" for req, nums in found for n in nums.split(", ")}
+
+
+def check_scenario_refs(root):
+    known = scenario_ids(root)
+    errors = []
+    for folder in ("data-model", "contracts"):
+        for f in sorted((root / ARCH / folder).glob("*.md")):
+            path = f.relative_to(root).as_posix()
+            errors += [f"scenario refs: {path} -> {k}" for k in sorted(refs(f.read_text(encoding="utf-8")) - known)]
+    return errors
+
+
+def check_coverage(root):
+    files = (root / ARCH / "contracts").glob("*.md")
+    used = {k for f in files for k in refs(f.read_text(encoding="utf-8"))}
+    return [f"coverage: no contract for {k}" for k in sorted(scenario_ids(root) - used)]
+
+
+def check_model_fields(root):
+    fields = {}
+    for f in (root / ARCH / "data-model").glob("*.md"):
+        for name, cols in re.findall(r"(?m)^\| (\w+) \| ([^|]*)\|", f.read_text(encoding="utf-8")):
+            fields[name] = set(re.findall(r"\w+", cols))
+    errors = []
+    for fk in load(root, f"{ARCH}/foreign-keys.yaml")["foreign_keys"]:
+        _, entity, field = fk["from"].split(".")
+        if field not in fields.get(entity, ()):
+            errors.append(f"model: no field {fk['from']}")
+    return errors
+
+
 CHECKS = (
     check_manifest,
     check_instructions,
@@ -133,6 +183,10 @@ CHECKS = (
     check_foreign_keys,
     check_scenarios,
     check_links,
+    check_json,
+    check_scenario_refs,
+    check_coverage,
+    check_model_fields,
 )
 
 

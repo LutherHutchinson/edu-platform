@@ -10,6 +10,8 @@ from update_manifest import update
 ROOT = Path(__file__).resolve().parents[2]
 ARCH = "docs/02-architecture"
 SCEN = "docs/01-product/acceptance/m1a/WORK-FR-001.md"
+MODEL = f"{ARCH}/data-model/a.md"
+CONTRACT = f"{ARCH}/contracts/a.md"
 
 
 def write(root, path, data):
@@ -42,6 +44,8 @@ def repo(tmp_path):
     write(tmp_path, "docs/01-product/requirements.yaml", {"requirements": reqs})
     write(tmp_path, SCEN, rows("AC-001-01", "AC-001-02", "AC-001-03", "AC-001-04"))
     write(tmp_path, "README.md", "[deps](docs/02-architecture/dependencies.yaml) [web](https://example.com)\n")
+    write(tmp_path, MODEL, "| User | email, log | AC-001-01 |\n")
+    write(tmp_path, CONTRACT, "| cmd | AC-001-01, 02, 03, 04 |\n")
     update(tmp_path)
     return tmp_path
 
@@ -142,3 +146,24 @@ def test_broken_row(repo):
 def test_broken_link(repo):
     write(repo, "docs/x.md", "[a](missing.md) [b](#top) [c](../README.md:1)\n")
     assert cd.check_links(repo) == ["links: docs/x.md -> missing.md"]
+
+
+def test_unknown_scenario_ref(repo):
+    write(repo, MODEL, "| User | log | AC-001-01, 09 |\n")
+    assert cd.check_scenario_refs(repo) == [f"scenario refs: {MODEL} -> AC-001-09"]
+
+
+def test_uncovered_scenario(repo):
+    write(repo, CONTRACT, "| cmd | AC-001-01, 02, 04 |\n")
+    assert cd.check_coverage(repo) == ["coverage: no contract for AC-001-03"]
+
+
+def test_foreign_key_field_not_in_model(repo):
+    write(repo, MODEL, "| User | email, catalog | |\n")
+    assert cd.check_model_fields(repo) == ["model: no field identity.User.log"]
+
+
+def test_broken_json(repo):
+    write(repo, "docs/bad.schema.json", "{")
+    errors = cd.check_json(repo)
+    assert len(errors) == 1 and errors[0].startswith("json: docs/bad.schema.json")
