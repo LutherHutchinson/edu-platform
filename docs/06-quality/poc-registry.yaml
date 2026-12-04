@@ -1,81 +1,97 @@
 note: 15 исходных экспериментов + SQLite; временные ID
 items:
 - id: WORK-POC-01
+  release: M1a
   path: docs/06-quality/poc/WORK-POC-01.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-02
+  release: M2
   path: docs/06-quality/poc/WORK-POC-02.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-03
+  release: M2
   path: docs/06-quality/poc/WORK-POC-03.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-04
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-04.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-05
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-05.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-06
+  release: M1a
   path: docs/06-quality/poc/WORK-POC-06.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-07
+  release: pending_owner
   path: docs/06-quality/poc/WORK-POC-07.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-08
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-08.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-09
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-09.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-10
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-10.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-11
+  release: M1a
   path: docs/06-quality/poc/WORK-POC-11.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-12
+  release: M2
   path: docs/06-quality/poc/WORK-POC-12.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-13
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-13.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-14
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-14.md
   priority: P1
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-15
+  release: M1a
   path: docs/06-quality/poc/WORK-POC-15.md
   priority: P0
   status: specified_draft
   outcome: not_run
 - id: WORK-POC-16
+  release: M1b
   path: docs/06-quality/poc/WORK-POC-16.md
   priority: P0
   status: specified_draft

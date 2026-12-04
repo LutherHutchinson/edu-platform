@@ -1,0 +1,86 @@
+note: Прежняя редакция G0, заменена WORK-CR-001; хранится как история
+gates:
+- id: G0
+  title: Baseline
+  status: not_passed
+  criteria:
+  - id: G0-01
+    requirement: Инвентаризация источников
+    evidence: null
+    status: not_verified
+  - id: G0-02
+    requirement: Все решения раскрыты
+    evidence: null
+    status: not_verified
+  - id: G0-03
+    requirement: Каноническая структура
+    evidence: null
+    status: not_verified
+  - id: G0-04
+    requirement: Владение сущностями
+    evidence: null
+    status: not_verified
+  - id: G0-05
+    requirement: 20 приложений
+    evidence: null
+    status: not_verified
+  - id: G0-06
+    requirement: DAG согласован
+    evidence: null
+    status: not_verified
+  - id: G0-07
+    requirement: Нет циклов
+    evidence: null
+    status: not_verified
+  - id: G0-08
+    requirement: Конфликты разрешены или зарегистрированы
+    evidence: null
+    status: not_verified
+  - id: G0-09
+    requirement: ADR
+    evidence: null
+    status: not_verified
+  - id: G0-10
+    requirement: M0–M4
+    evidence: null
+    status: not_verified
+  - id: G0-11
+    requirement: Объём M1
+    evidence: null
+    status: not_verified
+  - id: G0-12
+    requirement: Академические инварианты
+    evidence: null
+    status: not_verified
+  - id: G0-13
+    requirement: Безопасность
+    evidence: null
+    status: not_verified
+  - id: G0-14
+    requirement: Контракты
+    evidence: null
+    status: not_verified
+  - id: G0-15
+    requirement: PoC
+    evidence: null
+    status: not_verified
+  - id: G0-16
+    requirement: Трассировка
+    evidence: null
+    status: not_verified
+  - id: G0-17
+    requirement: Открытые вопросы
+    evidence: null
+    status: not_verified
+  - id: G0-18
+    requirement: Backlog M0
+    evidence: null
+    status: not_verified
+  - id: G0-19
+    requirement: Инструкции разработчика и агента
+    evidence: null
+    status: not_verified
+  - id: G0-20
+    requirement: Независимое ревью baseline
+    evidence: null
+    status: not_verified

@@ -1,88 +1,28 @@
-note: G0/G1 восстановлены по сводке; критерии G2–G8 предложены для утверждения, не
-  историческая стенограмма.
+note: G0 по WORK-CR-001; G1 восстановлен по сводке; критерии G2–G8 предложены для утверждения.
+  G1 для M1a учитывает критерии с release M1a и критерии без release.
 gates:
 - id: G0
   title: Baseline
   status: not_passed
   criteria:
   - id: G0-01
-    requirement: Инвентаризация источников
+    requirement: Требования M1a с критериями Given/When/Then
     evidence: null
     status: not_verified
   - id: G0-02
-    requirement: Все решения раскрыты
+    requirement: Модель данных M1a
     evidence: null
     status: not_verified
   - id: G0-03
-    requirement: Каноническая структура
+    requirement: Контракты M1a
     evidence: null
     status: not_verified
   - id: G0-04
-    requirement: Владение сущностями
+    requirement: Окружение разработки описано и воспроизводимо
     evidence: null
     status: not_verified
   - id: G0-05
-    requirement: 20 приложений
-    evidence: null
-    status: not_verified
-  - id: G0-06
-    requirement: DAG согласован
-    evidence: null
-    status: not_verified
-  - id: G0-07
-    requirement: Нет циклов
-    evidence: null
-    status: not_verified
-  - id: G0-08
-    requirement: Конфликты разрешены или зарегистрированы
-    evidence: null
-    status: not_verified
-  - id: G0-09
-    requirement: ADR
-    evidence: null
-    status: not_verified
-  - id: G0-10
-    requirement: M0–M4
-    evidence: null
-    status: not_verified
-  - id: G0-11
-    requirement: Объём M1
-    evidence: null
-    status: not_verified
-  - id: G0-12
-    requirement: Академические инварианты
-    evidence: null
-    status: not_verified
-  - id: G0-13
-    requirement: Безопасность
-    evidence: null
-    status: not_verified
-  - id: G0-14
-    requirement: Контракты
-    evidence: null
-    status: not_verified
-  - id: G0-15
-    requirement: PoC
-    evidence: null
-    status: not_verified
-  - id: G0-16
-    requirement: Трассировка
-    evidence: null
-    status: not_verified
-  - id: G0-17
-    requirement: Открытые вопросы
-    evidence: null
-    status: not_verified
-  - id: G0-18
-    requirement: Backlog M0
-    evidence: null
-    status: not_verified
-  - id: G0-19
-    requirement: Инструкции разработчика и агента
-    evidence: null
-    status: not_verified
-  - id: G0-20
-    requirement: Независимое ревью baseline
+    requirement: CI проверяет целостность документов, идентичность инструкций и ацикличность зависимостей
     evidence: null
     status: not_verified
 - id: G1
@@ -90,38 +30,47 @@ gates:
   status: not_passed
   criteria:
   - id: G1-01
+    release: M1a
     requirement: PG isolation
     evidence: null
     status: not_verified
   - id: G1-02
+    release: M2
     requirement: Python isolation или явное исключение
     evidence: null
     status: not_verified
   - id: G1-03
+    release: M2
     requirement: Kernel или явное исключение
     evidence: null
     status: not_verified
   - id: G1-04
+    release: M1b
     requirement: Hybrid frontend
     evidence: null
     status: not_verified
   - id: G1-05
+    release: M1b
     requirement: Notebook
     evidence: null
     status: not_verified
   - id: G1-06
+    release: M1a
     requirement: Snapshots
     evidence: null
     status: not_verified
   - id: G1-07
+    release: pending_owner
     requirement: Assessment
     evidence: null
     status: not_verified
   - id: G1-08
+    release: M1a
     requirement: Idempotency/reconciliation
     evidence: null
     status: not_verified
   - id: G1-09
+    release: M1a
     requirement: Performance
     evidence: null
     status: not_verified
@@ -174,11 +123,12 @@ gates:
     evidence: null
     status: not_verified
   - id: G3-02
+    release: M1b
     requirement: Публикация контента
     evidence: null
     status: not_verified
   - id: G3-03
-    requirement: SQL IDE и Notebook
+    requirement: SQL-редактор (Notebook в M1b)
     evidence: null
     status: not_verified
   - id: G3-04
@@ -230,7 +180,7 @@ gates:
   status: not_passed
   criteria:
   - id: G6-01
-    requirement: Сквозные сценарии M1
+    requirement: Сквозные сценарии M1a
     evidence: null
     status: not_verified
   - id: G6-02
