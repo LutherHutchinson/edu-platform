@@ -8,13 +8,13 @@ items:
   title: Требования M1a
   depends_on:
   - WORK-M0-001
-  status: review
+  status: done
   acceptance: У каждого требования M1a есть сценарии Given/When/Then, принятые владельцем
 - id: WORK-M0-003
   title: Модель данных M1a
   depends_on:
   - WORK-M0-002
-  status: blocked
+  status: review
   acceptance: Сущности, связи и ограничения согласованы с data-ownership
 - id: WORK-M0-004
   title: Контракты M1a
