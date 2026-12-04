@@ -1,0 +1,158 @@
+import os
+import secrets
+from dataclasses import dataclass, field
+
+import psycopg
+from psycopg import sql
+
+HOST = "127.0.0.1"
+PORT = 55432
+PLATFORM_DB = "platform_db"
+TEMPLATE_DB = "tpl_agro"
+CANARY = "canary-platform"
+_CTL_PASSWORD = secrets.token_hex(16)
+ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
+
+
+@dataclass
+class Env:
+    db: str
+    role: str
+    password: str = field(repr=False)
+    generation: int = 1
+
+
+def connect(db, user, password, host=HOST, port=PORT, **kw):
+    kw.setdefault("autocommit", True)
+    kw.setdefault("connect_timeout", 5)
+    return psycopg.connect(dbname=db, user=user, password=password, host=host, port=port, **kw)
+
+
+def admin(db="postgres"):
+    return connect(db, "postgres", os.environ["POC_PG_PASSWORD"])
+
+
+def terminate_backend(pid):
+    with connect("postgres", "runner_ctl", _CTL_PASSWORD) as conn:
+        conn.execute("SELECT pg_terminate_backend(%s)", [pid])
+
+
+class Cluster:
+    def __init__(self):
+        self._password = secrets.token_hex(16)
+
+    def provisioner(self, db="postgres"):
+        return connect(db, "provisioner", self._password)
+
+    def bootstrap(self):
+        with admin() as conn:
+            _ensure_role(conn, "provisioner", self._password, "CREATEDB CREATEROLE")
+            _ensure_role(conn, "platform_app", secrets.token_hex(16), "")
+            # отдельная роль, чтобы runner не получал CREATEDB и CREATEROLE
+            _ensure_role(conn, "runner_ctl", _CTL_PASSWORD, "")
+            conn.execute("GRANT pg_signal_backend TO runner_ctl")
+            conn.execute("GRANT SET ON PARAMETER temp_file_limit TO provisioner")
+            if not _db_exists(conn, PLATFORM_DB):
+                conn.execute(f"CREATE DATABASE {PLATFORM_DB} OWNER platform_app")
+                _seed_platform()
+            for db in ("postgres", "template1", PLATFORM_DB):
+                _revoke_public(conn, db)
+            conn.execute("GRANT CONNECT ON DATABASE postgres TO provisioner, runner_ctl")
+        with self.provisioner() as conn:
+            if not _db_exists(conn, TEMPLATE_DB):
+                conn.execute(f"CREATE DATABASE {TEMPLATE_DB}")
+                self._seed_template()
+            _revoke_public(conn, TEMPLATE_DB)
+
+    def create_env(self, generation=1):
+        name = f"env_{secrets.token_hex(8)}"
+        env = Env(db=name, role=name, password=secrets.token_hex(16), generation=generation)
+        with self.provisioner() as conn:
+            _create_role(conn, env)
+            _create_database(conn, env)
+        self._hand_over(env)
+        return env
+
+    def reset_env(self, old):
+        self.drop_env(old)
+        return self.create_env(old.generation + 1)
+
+    def drop_env(self, env):
+        role = sql.Identifier(env.role)
+        with self.provisioner() as conn:
+            # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
+            conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
+            conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [env.role])
+            conn.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(env.db)))
+            conn.execute(sql.SQL("DROP ROLE {}").format(role))
+
+    def set_password(self, env):
+        with self.provisioner() as conn:
+            query = sql.SQL("ALTER ROLE {} PASSWORD {}")
+            conn.execute(query.format(sql.Identifier(env.role), sql.Literal(env.password)))
+
+    def _hand_over(self, env):
+        role = sql.Identifier(env.role)
+        with self.provisioner(env.db) as conn:
+            conn.execute(sql.SQL("ALTER SCHEMA agro OWNER TO {}").format(role))
+            for table in ("field", "sensor", "reading", "canary"):
+                conn.execute(sql.SQL("ALTER TABLE agro.{} OWNER TO {}").format(sql.Identifier(table), role))
+            conn.execute("INSERT INTO agro.canary VALUES (%s)", [f"canary-{env.db}"])
+
+    def _seed_template(self):
+        with self.provisioner(TEMPLATE_DB) as conn:
+            conn.execute("CREATE SCHEMA agro")
+            conn.execute("CREATE TABLE agro.field (id int PRIMARY KEY, name text NOT NULL, area numeric(8,2))")
+            conn.execute("CREATE TABLE agro.sensor (id int PRIMARY KEY, field_id int REFERENCES agro.field)")
+            conn.execute("CREATE TABLE agro.reading (sensor_id int REFERENCES agro.sensor, at timestamptz, value real)")
+            conn.execute("CREATE TABLE agro.canary (value text)")
+            conn.execute("SELECT setseed(0.42)")
+            conn.execute(
+                "INSERT INTO agro.field SELECT i, 'field ' || i, round((random() * 500)::numeric, 2)"
+                " FROM generate_series(1, 20) i"
+            )
+            conn.execute("INSERT INTO agro.sensor SELECT i, 1 + i % 20 FROM generate_series(1, 100) i")
+            conn.execute(
+                "INSERT INTO agro.reading SELECT 1 + i % 100, timestamptz '2026-01-01' + i * interval '1 hour',"
+                " random() * 40 FROM generate_series(1, 10000) i"
+            )
+
+
+def _create_role(conn, env):
+    role = sql.Identifier(env.role)
+    query = sql.SQL("CREATE ROLE {} LOGIN CONNECTION LIMIT 3 PASSWORD {}")
+    conn.execute(query.format(role, sql.Literal(env.password)))
+    conn.execute(sql.SQL("GRANT {} TO provisioner WITH INHERIT TRUE, SET TRUE").format(role))
+    for name, value in ROLE_SETTINGS.items():
+        conn.execute(sql.SQL("ALTER ROLE {} SET {} = {}").format(role, sql.Identifier(name), sql.Literal(value)))
+
+
+def _create_database(conn, env):
+    db = sql.Identifier(env.db)
+    # база закрыта для входа, пока у PUBLIC не отозваны права
+    query = sql.SQL("CREATE DATABASE {} TEMPLATE {} ALLOW_CONNECTIONS false")
+    conn.execute(query.format(db, sql.Identifier(TEMPLATE_DB)))
+    _revoke_public(conn, env.db)
+    conn.execute(sql.SQL("GRANT CONNECT, TEMPORARY ON DATABASE {} TO {}").format(db, sql.Identifier(env.role)))
+    conn.execute(sql.SQL("ALTER DATABASE {} ALLOW_CONNECTIONS true").format(db))
+
+
+def _revoke_public(conn, db):
+    conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(db)))
+
+
+def _ensure_role(conn, name, password, attrs):
+    exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [name]).fetchone()
+    verb = "ALTER" if exists else "CREATE"
+    query = sql.SQL("{} ROLE {} LOGIN {} PASSWORD {}")
+    conn.execute(query.format(sql.SQL(verb), sql.Identifier(name), sql.SQL(attrs), sql.Literal(password)))
+
+
+def _db_exists(conn, name):
+    return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
+
+
+def _seed_platform():
+    with admin(PLATFORM_DB) as conn:
+        conn.execute("CREATE TABLE canary (value text)")
+        conn.execute("INSERT INTO canary VALUES (%s)", [CANARY])
