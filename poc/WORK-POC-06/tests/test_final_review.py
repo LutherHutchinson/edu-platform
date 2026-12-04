@@ -135,7 +135,8 @@ def stalled_login(env):
             conn.execute("LOCK TABLE pg_catalog.pg_database IN ACCESS EXCLUSIVE MODE")
             login = Background(lambda: student(env, connect_timeout=60))
             deadline = time.monotonic() + 10
-            while not (row := conn.execute(waiting).fetchone()):
+            # внутри транзакции pg_stat_activity отдаётся из кэша, без сброса новый backend не виден
+            while not (conn.execute("SELECT pg_stat_clear_snapshot()") and (row := conn.execute(waiting).fetchone())):
                 assert time.monotonic() < deadline, "login did not reach the lock"
                 time.sleep(0.05)
             pid = row[0]

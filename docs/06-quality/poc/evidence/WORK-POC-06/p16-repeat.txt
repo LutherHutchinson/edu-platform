@@ -1,0 +1,10 @@
+before fix, commit 0df87b2
+E                   AssertionError: login did not reach the lock
+E                   assert 18112.827306208 < 18112.826381083
+E                   AssertionError: login did not reach the lock
+E                   assert 18140.098767833 < 18140.08155925
+E                   AssertionError: login did not reach the lock
+E                   assert 18163.043321916 < 18162.997159583
+passed 27 failed 3 of 30
+after fix
+passed 30 failed 0 of 30
