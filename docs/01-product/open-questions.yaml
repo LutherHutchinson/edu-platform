@@ -1,0 +1,37 @@
+status: draft
+questions:
+- id: OQ-W01
+  question: Соответствие PostgreSQL тематическому плану РПД
+  blocking_before: до публикации контента первой дисциплины
+  status: open
+  resolution: null
+- id: OQ-W02
+  question: Формула оценивания, веса, шкалы и пороги компетенций
+  blocking_before: G4
+  status: open
+  resolution: null
+- id: OQ-W03
+  question: Правила аннулирования Submission и пересдач
+  blocking_before: G4
+  status: open
+  resolution: null
+- id: OQ-W04
+  question: Условия закрытия этапа проекта и оформление двухсеместровой модели
+  blocking_before: G5
+  status: open
+  resolution: null
+- id: OQ-W05
+  question: Политика персональных данных, ресурсы пилота и устройства
+  blocking_before: G6
+  status: open
+  resolution: null
+- id: OQ-W06
+  question: Python лимиты и правила экзамена при сбое связи или дедлайне
+  blocking_before: M2
+  status: open
+  resolution: null
+- id: OQ-W07
+  question: Правовое основание прокторинга
+  blocking_before: M3
+  status: open
+  resolution: null

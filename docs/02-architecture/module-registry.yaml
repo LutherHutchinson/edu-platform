@@ -1,0 +1,259 @@
+status: draft
+modules:
+- name: courses
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - academic_structure
+  - knowledge
+  - audit
+  - identity
+  entities:
+  - CourseDefinition
+  - CourseRelease
+  - CourseOffering
+  - Enrollment
+  - CourseTeacherAssignment
+  passport: modules/courses.md
+- name: assignments
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - courses
+  - environments
+  - notebooks
+  - storage
+  - operations
+  - audit
+  entities:
+  - Assignment
+  - Attempt
+  - AttemptAnswer
+  - Submission
+  - SubmissionArtifact
+  passport: modules/assignments.md
+- name: projects
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - courses
+  - environments
+  - notebooks
+  - storage
+  - operations
+  - audit
+  entities:
+  - Project
+  - ProjectTopic
+  - ProjectStage
+  - StageSubmissionRef
+  passport: modules/projects.md
+- name: assessment
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - assignments
+  - projects
+  - execution
+  - storage
+  - operations
+  - audit
+  entities:
+  - AssessmentRun
+  - CriterionResult
+  - Grade
+  - GradeRevision
+  - Remark
+  passport: modules/assessment.md
+- name: attestation
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - courses
+  - assessment
+  - competencies
+  - environments
+  - operations
+  - audit
+  entities:
+  - ExamAttempt
+  - ExamSubmissionRef
+  passport: modules/attestation.md
+- name: competencies
+  group: academic_core
+  profile: L3
+  sync_dependencies:
+  - assessment
+  entities:
+  - Competency
+  - CompetencyEvidence
+  passport: modules/competencies.md
+- name: knowledge
+  group: learning_experience
+  profile: L2
+  sync_dependencies:
+  - storage
+  entities:
+  - Lecture
+  - ReferenceArticle
+  passport: modules/knowledge.md
+- name: notebooks
+  group: learning_experience
+  profile: L3
+  sync_dependencies:
+  - storage
+  - operations
+  - audit
+  entities:
+  - NotebookTemplate
+  - NotebookTemplateVersion
+  - NotebookDocument
+  - NotebookCell
+  - CellPolicy
+  - NotebookRevision
+  - CellOutputReference
+  - NotebookExport
+  passport: modules/notebooks.md
+- name: content_management
+  group: learning_experience
+  profile: L3
+  sync_dependencies:
+  - courses
+  - knowledge
+  - assignments
+  - projects
+  - assessment
+  - competencies
+  - attestation
+  - notebooks
+  - storage
+  - operations
+  - audit
+  entities:
+  - ContentRelease
+  passport: modules/content_management.md
+- name: ai_assistant
+  group: learning_experience
+  profile: L2
+  sync_dependencies:
+  - courses
+  - knowledge
+  - assignments
+  - projects
+  - notebooks
+  - execution
+  - operations
+  - audit
+  entities:
+  - AIQuota
+  - AIRequest
+  passport: modules/ai_assistant.md
+- name: identity
+  group: platform_services
+  profile: L2
+  sync_dependencies:
+  - audit
+  entities:
+  - User
+  - RoleAssignment
+  passport: modules/identity.md
+- name: academic_structure
+  group: platform_services
+  profile: L2
+  sync_dependencies:
+  - identity
+  - audit
+  entities:
+  - Group
+  - GroupMembership
+  - StudentTransfer
+  passport: modules/academic_structure.md
+- name: analytics
+  group: platform_services
+  profile: L2
+  sync_dependencies:
+  - academic_structure
+  - operations
+  - storage
+  entities:
+  - AnalyticsProjection
+  passport: modules/analytics.md
+- name: notifications
+  group: platform_services
+  profile: L2
+  sync_dependencies:
+  - identity
+  - academic_structure
+  - operations
+  entities:
+  - Notification
+  passport: modules/notifications.md
+- name: environments
+  group: technical_core
+  profile: L3
+  sync_dependencies:
+  - storage
+  - operations
+  - audit
+  entities:
+  - Environment
+  - EnvironmentGeneration
+  - EditingLease
+  passport: modules/environments.md
+- name: execution
+  group: technical_core
+  profile: L3
+  sync_dependencies:
+  - environments
+  - storage
+  - operations
+  - audit
+  entities:
+  - ExecutionJob
+  - ExecutionAttempt
+  - ExecutionResult
+  - SQLSession
+  - KernelSession
+  - KernelGeneration
+  - CellExecution
+  passport: modules/execution.md
+- name: storage
+  group: technical_core
+  profile: L2
+  sync_dependencies: []
+  entities:
+  - StoredObject
+  - File
+  - FileVersion
+  - FileCollection
+  - UploadSession
+  - ArtifactManifest
+  - ManifestEntry
+  - RetentionPolicy
+  passport: modules/storage.md
+- name: backup
+  group: technical_core
+  profile: L2
+  sync_dependencies:
+  - environments
+  - storage
+  - operations
+  - audit
+  entities:
+  - RecoveryPoint
+  passport: modules/backup.md
+- name: operations
+  group: technical_core
+  profile: L3
+  sync_dependencies: []
+  entities:
+  - Operation
+  passport: modules/operations.md
+- name: audit
+  group: technical_core
+  profile: L1
+  sync_dependencies: []
+  entities:
+  - AuditEvent
+  passport: modules/audit.md
+

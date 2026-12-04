@@ -1,0 +1,97 @@
+direction: consumer_to_provider
+sync:
+  audit: []
+  operations: []
+  storage: []
+  identity:
+  - audit
+  academic_structure:
+  - identity
+  - audit
+  environments:
+  - storage
+  - operations
+  - audit
+  knowledge:
+  - storage
+  courses:
+  - academic_structure
+  - knowledge
+  - audit
+  - identity
+  execution:
+  - environments
+  - storage
+  - operations
+  - audit
+  backup:
+  - environments
+  - storage
+  - operations
+  - audit
+  notebooks:
+  - storage
+  - operations
+  - audit
+  assignments:
+  - courses
+  - environments
+  - notebooks
+  - storage
+  - operations
+  - audit
+  projects:
+  - courses
+  - environments
+  - notebooks
+  - storage
+  - operations
+  - audit
+  assessment:
+  - assignments
+  - projects
+  - execution
+  - storage
+  - operations
+  - audit
+  competencies:
+  - assessment
+  attestation:
+  - courses
+  - assessment
+  - competencies
+  - environments
+  - operations
+  - audit
+  ai_assistant:
+  - courses
+  - knowledge
+  - assignments
+  - projects
+  - notebooks
+  - execution
+  - operations
+  - audit
+  analytics:
+  - academic_structure
+  - operations
+  - storage
+  notifications:
+  - identity
+  - academic_structure
+  - operations
+  content_management:
+  - courses
+  - knowledge
+  - assignments
+  - projects
+  - assessment
+  - competencies
+  - attestation
+  - notebooks
+  - storage
+  - operations
+  - audit
+foreign_keys_status: pending
+events_status: pending
+

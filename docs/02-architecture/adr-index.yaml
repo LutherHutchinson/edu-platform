@@ -1,0 +1,19 @@
+status: draft
+note: Тематический индекс, не новые ADR ID; исторические ID требуют сверки.
+families:
+  CORE: Модульный монолит
+  FE: Hybrid frontend
+  BE: Python-first
+  DATA: Владение данными
+  SEC: Default deny
+  EXEC: Многодиалектный gateway
+  NB: Educational Notebook
+  ASMT: Версионируемая проверка
+  CONTENT: Content as code
+  API: Контракты
+  ASYNC: Outbox/inbox
+  INFRA: Изолированные среды
+  QA: Risk-based TDD
+  DEV: AI governance
+  OPS: Backup/recovery
+

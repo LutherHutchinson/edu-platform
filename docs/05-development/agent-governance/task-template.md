@@ -1,0 +1,13 @@
+# Agent Task Package
+- ID / release / vertical slice / owner:
+- Цель и ожидаемый результат:
+- Требования, ADR, версии контрактов:
+- Применимые AGENTS.md:
+- Разрешённые пути и запрещённые изменения:
+- Предусловия и зависимости:
+- Given / When / Then:
+- Позитивные, негативные, граничные и конкурентные тесты:
+- Требуемые RED/GREEN evidence и окружение:
+- Security / academic invariants:
+- Stop conditions:
+- Reviewer / Quality Gate:

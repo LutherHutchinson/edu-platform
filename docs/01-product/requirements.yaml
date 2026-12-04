@@ -1,0 +1,369 @@
+status: draft
+id_policy: Временные ID; сверить с историческими идентификаторами до G0
+requirements:
+- id: WORK-FR-001
+  module: identity
+  release: M1
+  title: Регистрация и доступ
+  description: Студент подтверждает email и вступает по действующему коду; привилегированные
+    роли не выдаются саморегистрацией.
+  acceptance:
+  - Просроченный или отключённый код отклонён; чужие ресурсы недоступны.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-002
+  module: academic_structure
+  release: M1
+  title: Учебные группы
+  description: Перевод выполняет уполномоченный сотрудник с сохранением истории.
+  acceptance:
+  - Перевод не уничтожает проект и оценки.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-003
+  module: courses
+  release: M1
+  title: Учебный процесс
+  description: Преподаватель управляет доступностью материалов и сроками для своих
+    групп.
+  acceptance:
+  - Закрытый материал недоступен через прямой URL и API.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-004
+  module: knowledge
+  release: M1
+  title: Учебные материалы
+  description: Лекции, справочник и интерактивные примеры публикуются централизованно.
+  acceptance:
+  - Открытие страницы само по себе не подтверждает освоение.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-005
+  module: content_management
+  release: M1
+  title: Публикация контента
+  description: Версионированный пакет проходит валидацию и атомарную публикацию.
+  acceptance:
+  - Невалидный пакет не меняет активный релиз.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-006
+  module: environments
+  release: M1
+  title: Учебные среды
+  description: Практика, песочница и проект используют отдельные среды и политики.
+  acceptance:
+  - Чужая база недоступна даже при прямом SQL-запросе.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-007
+  module: execution
+  release: M1
+  title: SQL-исполнение
+  description: SQL выполняется серверным runner с ограничениями и режимами Statement/Session.
+  acceptance:
+  - Ошибка SQL отделена от инфраструктурного сбоя; отмена не обещает rollback.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-008
+  module: notebooks
+  release: M1
+  title: SQL Notebook
+  description: Документ имеет стабильные ячейки, ревизии и серверные политики.
+  acceptance:
+  - Конфликт сохранения не приводит к тихой перезаписи.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-009
+  module: assignments
+  release: M1
+  title: Официальная отправка
+  description: Одна неизменяемая Submission на попытку фиксирует код, файлы и согласованное
+    состояние БД.
+  acceptance:
+  - Повтор запроса не создаёт дубликат; сбой снимка не подтверждает отправку.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-010
+  module: assessment
+  release: M1
+  title: Оценивание
+  description: Изолированная проверка принимает семантически корректные альтернативы;
+    оценки версионируются.
+  acceptance:
+  - Технический сбой не начисляет ноль; исправление оценки сохраняет историю.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-011
+  module: projects
+  release: M1
+  title: Курсовой проект
+  description: Для первой дисциплины один проект на зачисление, один контекст, постоянная
+    среда.
+  acceptance:
+  - Закрытие этапа отделено от оценки; восстановление не меняет отправки.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-012
+  module: storage
+  release: M1
+  title: Артефакты
+  description: Файлы и снимки имеют контрольные суммы и политики доступа.
+  acceptance:
+  - Чужой или повреждённый артефакт не прикрепляется.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-013
+  module: backup
+  release: M1
+  title: Восстановление
+  description: Инфраструктурный backup отделён от учебной контрольной точки.
+  acceptance:
+  - Восстановление проверяется до переключения поколения среды.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-014
+  module: ai_assistant
+  release: M1
+  title: Учебная помощь
+  description: Последовательные подсказки, свободные вопросы, квоты и ограничения
+    контекста.
+  acceptance:
+  - Скрытые тесты не передаются; сбой без сохранённого ответа не списывает квоту.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-015
+  module: competencies
+  release: M1
+  title: Компетенции
+  description: Доказательства связаны с конкретной ревизией оценки.
+  acceptance:
+  - Активность и обращения к ИИ не заменяют доказательство освоения.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-016
+  module: analytics
+  release: M1
+  title: Прогресс и рейтинг
+  description: Прогресс, оценки, компетенции и рейтинг разделены.
+  acceptance:
+  - Студент не видит индивидуальные оценки других студентов.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-017
+  module: attestation
+  release: M1
+  title: Базовая аттестация
+  description: Допуск и задолженности рассчитываются по утверждённым правилам.
+  acceptance:
+  - Неутверждённая формула не используется для официальной оценки.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-018
+  module: notifications
+  release: M1
+  title: Уведомления
+  description: Объявления и напоминания адресуются разрешённой аудитории.
+  acceptance:
+  - После отправки напоминание о сдаче прекращается.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-019
+  module: operations
+  release: M0
+  title: Фоновые операции
+  description: Операции имеют устойчивые состояния, идемпотентность и восстановление.
+  acceptance:
+  - Повтор доставки не дублирует предметный эффект.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-020
+  module: audit
+  release: M0
+  title: Аудит
+  description: Критические действия регистрируются с автором и причиной.
+  acceptance:
+  - Секреты не попадают в аудит; обычный пользователь не меняет записи.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-021
+  module: execution
+  release: M2
+  title: Python
+  description: Изолированные скрипты и IPython kernel с явной передачей SQL-данных.
+  acceptance:
+  - Пользовательский код не получает доступ к платформенной БД.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-022
+  module: attestation
+  release: M2
+  title: Электронный экзамен
+  description: Серверный таймер, закреплённый вариант, изолированная среда.
+  acceptance:
+  - Истечение срока не зависит от часов браузера.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-023
+  module: analytics
+  release: M3
+  title: Расширенная аналитика
+  description: Адаптивные рекомендации и расширенные показатели.
+  acceptance:
+  - Рекомендация не меняет официальную оценку.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-024
+  module: identity
+  release: M4
+  title: Институциональные интеграции
+  description: SSO и интеграция с LMS после определения внешних контрактов.
+  acceptance:
+  - M1 не зависит от внешней LMS.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: консолидация согласований и прежнего ТЗ; идентификатор временный
+- id: WORK-FR-025
+  module: execution
+  release: M0
+  title: Валидация SQLite
+  description: Проверить изоляцию и контракт адаптера.
+  acceptance:
+  - Отчёт содержит воспроизводимые проверки и решение о допустимости M1.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
+- id: WORK-FR-026
+  module: execution
+  release: M1
+  title: Многодиалектное исполнение
+  description: Поддержать PostgreSQL и базовый SQLite в изолированных runner.
+  acceptance:
+  - Запрос направляется в разрешённый движок; чужие файлы недоступны.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
+- id: WORK-FR-027
+  module: environments
+  release: M1
+  title: Выбор учебной СУБД
+  description: Выбор в песочнице; фиксированная политика обязательного задания.
+  acceptance:
+  - Подмена движка задания отклоняется сервером.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
+- id: WORK-FR-028
+  module: assessment
+  release: M1
+  title: Диалектное оценивание
+  description: Проверять решение в закреплённой версии СУБД.
+  acceptance:
+  - Несовместимый движок не используется для официальной проверки.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
+- id: WORK-FR-029
+  module: notebooks
+  release: M2
+  title: Расширенная интеграция SQLite
+  description: Поддержать SQLite в Notebook и Python согласно политике среды.
+  acceptance:
+  - Связь с разрешённой средой явная; нет автоматической трансляции SQL.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
+- id: WORK-FR-030
+  module: projects
+  release: M1
+  title: СУБД первого проекта
+  description: Курсовой проект первой дисциплины использует PostgreSQL.
+  acceptance:
+  - Нельзя заменить движок проекта выбором песочницы.
+  decision_status: accepted_direction
+  document_status: draft
+  validation: not_run
+  implementation: not_started
+  source: Согласование 16 уточнений; временный ID
