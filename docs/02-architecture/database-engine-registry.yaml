@@ -5,7 +5,7 @@ engines:
   role: primary
   platform_database: true
   first_course_project: true
-  release: M1
+  release: M1a
   capabilities:
     sql: true
     transactions: true
@@ -18,7 +18,7 @@ engines:
   role: additional
   platform_database: false
   first_course_project: false
-  release: M1
+  release: M1b
   capabilities:
     sql: true
     transactions: true

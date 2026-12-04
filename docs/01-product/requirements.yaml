@@ -3,7 +3,7 @@ id_policy: Временные ID; сверить с историческими �
 requirements:
 - id: WORK-FR-001
   module: identity
-  release: M1
+  release: M1a
   title: Регистрация и доступ
   description: Студент подтверждает email и вступает по действующему коду; привилегированные
     роли не выдаются саморегистрацией.
@@ -16,7 +16,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-002
   module: academic_structure
-  release: M1
+  release: M1a
   title: Учебные группы
   description: Перевод выполняет уполномоченный сотрудник с сохранением истории.
   acceptance:
@@ -28,7 +28,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-003
   module: courses
-  release: M1
+  release: M1a
   title: Учебный процесс
   description: Преподаватель управляет доступностью материалов и сроками для своих
     групп.
@@ -41,7 +41,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-004
   module: knowledge
-  release: M1
+  release: M1a
   title: Учебные материалы
   description: Лекции, справочник и интерактивные примеры публикуются централизованно.
   acceptance:
@@ -53,7 +53,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-005
   module: content_management
-  release: M1
+  release: M1b
   title: Публикация контента
   description: Версионированный пакет проходит валидацию и атомарную публикацию.
   acceptance:
@@ -65,7 +65,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-006
   module: environments
-  release: M1
+  release: M1a
   title: Учебные среды
   description: Практика, песочница и проект используют отдельные среды и политики.
   acceptance:
@@ -77,7 +77,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-007
   module: execution
-  release: M1
+  release: M1a
   title: SQL-исполнение
   description: SQL выполняется серверным runner с ограничениями и режимами Statement/Session.
   acceptance:
@@ -89,7 +89,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-008
   module: notebooks
-  release: M1
+  release: M1b
   title: SQL Notebook
   description: Документ имеет стабильные ячейки, ревизии и серверные политики.
   acceptance:
@@ -101,7 +101,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-009
   module: assignments
-  release: M1
+  release: M1a
   title: Официальная отправка
   description: Одна неизменяемая Submission на попытку фиксирует код, файлы и согласованное
     состояние БД.
@@ -114,7 +114,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-010
   module: assessment
-  release: M1
+  release: M1a
   title: Оценивание
   description: Изолированная проверка принимает семантически корректные альтернативы;
     оценки версионируются.
@@ -127,7 +127,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-011
   module: projects
-  release: M1
+  release: M1b
   title: Курсовой проект
   description: Для первой дисциплины один проект на зачисление, один контекст, постоянная
     среда.
@@ -140,7 +140,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-012
   module: storage
-  release: M1
+  release: M1a
   title: Артефакты
   description: Файлы и снимки имеют контрольные суммы и политики доступа.
   acceptance:
@@ -152,7 +152,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-013
   module: backup
-  release: M1
+  release: M1b
   title: Восстановление
   description: Инфраструктурный backup отделён от учебной контрольной точки.
   acceptance:
@@ -164,7 +164,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-014
   module: ai_assistant
-  release: M1
+  release: M1c
   title: Учебная помощь
   description: Последовательные подсказки, свободные вопросы, квоты и ограничения
     контекста.
@@ -177,7 +177,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-015
   module: competencies
-  release: M1
+  release: M1c
   title: Компетенции
   description: Доказательства связаны с конкретной ревизией оценки.
   acceptance:
@@ -189,7 +189,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-016
   module: analytics
-  release: M1
+  release: M1c
   title: Прогресс и рейтинг
   description: Прогресс, оценки, компетенции и рейтинг разделены.
   acceptance:
@@ -201,7 +201,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-017
   module: attestation
-  release: M1
+  release: M1c
   title: Базовая аттестация
   description: Допуск и задолженности рассчитываются по утверждённым правилам.
   acceptance:
@@ -213,7 +213,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-018
   module: notifications
-  release: M1
+  release: M1b
   title: Уведомления
   description: Объявления и напоминания адресуются разрешённой аудитории.
   acceptance:
@@ -297,7 +297,7 @@ requirements:
   source: консолидация согласований и прежнего ТЗ; идентификатор временный
 - id: WORK-FR-025
   module: execution
-  release: M0
+  release: M1b
   title: Валидация SQLite
   description: Проверить изоляцию и контракт адаптера.
   acceptance:
@@ -309,7 +309,7 @@ requirements:
   source: Согласование 16 уточнений; временный ID
 - id: WORK-FR-026
   module: execution
-  release: M1
+  release: M1b
   title: Многодиалектное исполнение
   description: Поддержать PostgreSQL и базовый SQLite в изолированных runner.
   acceptance:
@@ -321,7 +321,7 @@ requirements:
   source: Согласование 16 уточнений; временный ID
 - id: WORK-FR-027
   module: environments
-  release: M1
+  release: M1b
   title: Выбор учебной СУБД
   description: Выбор в песочнице; фиксированная политика обязательного задания.
   acceptance:
@@ -333,7 +333,7 @@ requirements:
   source: Согласование 16 уточнений; временный ID
 - id: WORK-FR-028
   module: assessment
-  release: M1
+  release: M1b
   title: Диалектное оценивание
   description: Проверять решение в закреплённой версии СУБД.
   acceptance:
@@ -357,7 +357,7 @@ requirements:
   source: Согласование 16 уточнений; временный ID
 - id: WORK-FR-030
   module: projects
-  release: M1
+  release: M1b
   title: СУБД первого проекта
   description: Курсовой проект первой дисциплины использует PostgreSQL.
   acceptance:

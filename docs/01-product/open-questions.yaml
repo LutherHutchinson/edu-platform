@@ -23,8 +23,8 @@ questions:
 - id: OQ-W05
   question: Политика персональных данных, ресурсы пилота и устройства
   blocking_before: G6
-  status: open
-  resolution: null
+  status: partially_resolved
+  resolution: Сервер вуза или российский VPS под Linux, цель 60 одновременных пользователей. Остаются число студентов, устройства и подтверждение 152-ФЗ в вузе.
 - id: OQ-W06
   question: Python лимиты и правила экзамена при сбое связи или дедлайне
   blocking_before: M2
@@ -33,5 +33,15 @@ questions:
 - id: OQ-W07
   question: Правовое основание прокторинга
   blocking_before: M3
+  status: open
+  resolution: null
+- id: OQ-W08
+  question: Нужны ли M1b целиком к старту пилота и в каком семестре понадобится проект
+  blocking_before: G2
+  status: open
+  resolution: null
+- id: OQ-W09
+  question: Попытки, опоздания, зачётная попытка и смена контекста проекта
+  blocking_before: G4
   status: open
   resolution: null
