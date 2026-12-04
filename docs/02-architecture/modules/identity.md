@@ -6,7 +6,7 @@
 Сессии и scoped roles; отзыв полномочий. Публичный контракт доступен всем модулям, объектные правила проверяет модуль-владелец.
 
 ## Владение
-User, RoleAssignment
+User, RoleAssignment, PasswordResetToken, TotpDevice
 
 ## Синхронные зависимости
 audit

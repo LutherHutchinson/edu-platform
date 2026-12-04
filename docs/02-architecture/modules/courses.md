@@ -6,7 +6,7 @@
 Версионируемые правила дисциплины; offering охватывает два семестра первой дисциплины, но не глобально. Доступность, сроки и коды вступления; регистрацию и вступление по коду связывает workflow.
 
 ## Владение
-CourseDefinition, CourseRelease, CourseOffering, Enrollment, CourseTeacherAssignment, AvailabilityRule, Deadline, InviteCode
+CourseDefinition, CourseRelease, CourseOffering, Enrollment, CourseTeacherAssignment, AvailabilityRule, Deadline, InviteCode, OfferingGroup, JoinRequest
 
 ## Синхронные зависимости
 academic_structure, knowledge, audit, identity

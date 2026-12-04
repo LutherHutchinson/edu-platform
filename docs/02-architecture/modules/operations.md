@@ -6,7 +6,7 @@
 Единая FSM операций; PostgreSQL — источник состояния, не Celery.
 
 ## Владение
-Operation
+Operation, OutboxMessage, InboxMessage
 
 ## Синхронные зависимости
 identity

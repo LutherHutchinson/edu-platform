@@ -107,7 +107,7 @@ sync:
   operations:
   - identity
   audit: []
-foreign_keys_status: pending
+foreign_keys_status: draft
 events_status: partial
 events:
 - name: SubmissionAccepted

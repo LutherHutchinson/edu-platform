@@ -6,7 +6,7 @@
 Одна неизменяемая Submission на Attempt; повторная сдача — новый Attempt. Тренажёр является неоцениваемым типом задания; о принятой отправке публикует SubmissionAccepted.
 
 ## Владение
-Assignment, Attempt, AttemptAnswer, Submission, SubmissionArtifact
+Assignment, Attempt, AttemptAnswer, Submission, SubmissionArtifact, AssignmentSeries, AssignmentVersion, LatePolicyVersion
 
 ## Синхронные зависимости
 courses, environments, notebooks, storage, operations, audit, identity

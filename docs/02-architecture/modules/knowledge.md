@@ -6,7 +6,7 @@
 Версионируемые лекции и справочник, без произвольного HTML.
 
 ## Владение
-Lecture, ReferenceArticle
+Lecture, ReferenceArticle, LectureVersion, ReferenceArticleVersion
 
 ## Синхронные зависимости
 storage, identity

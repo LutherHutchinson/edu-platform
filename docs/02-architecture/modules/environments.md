@@ -6,7 +6,7 @@
 Логический ID и физическое поколение; fencing, движок и профиль. Workspace общая для IDE и Notebook; песочница является профилем среды.
 
 ## Владение
-Environment, EnvironmentGeneration, EditingLease, Workspace
+Environment, EnvironmentGeneration, EditingLease, Workspace, EnvironmentTemplate
 
 ## Синхронные зависимости
 storage, operations, audit, identity

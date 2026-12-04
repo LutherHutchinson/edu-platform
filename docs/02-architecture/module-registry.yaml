@@ -17,6 +17,8 @@ modules:
   - AvailabilityRule
   - Deadline
   - InviteCode
+  - OfferingGroup
+  - JoinRequest
   passport: modules/courses.md
 - name: assignments
   group: academic_core
@@ -35,6 +37,9 @@ modules:
   - AttemptAnswer
   - Submission
   - SubmissionArtifact
+  - AssignmentSeries
+  - AssignmentVersion
+  - LatePolicyVersion
   passport: modules/assignments.md
 - name: projects
   group: academic_core
@@ -107,6 +112,8 @@ modules:
   entities:
   - Lecture
   - ReferenceArticle
+  - LectureVersion
+  - ReferenceArticleVersion
   passport: modules/knowledge.md
 - name: notebooks
   group: learning_experience
@@ -170,6 +177,8 @@ modules:
   entities:
   - User
   - RoleAssignment
+  - PasswordResetToken
+  - TotpDevice
   passport: modules/identity.md
 - name: academic_structure
   group: platform_services
@@ -216,6 +225,7 @@ modules:
   - EnvironmentGeneration
   - EditingLease
   - Workspace
+  - EnvironmentTemplate
   passport: modules/environments.md
 - name: execution
   group: technical_core
@@ -269,6 +279,8 @@ modules:
   - identity
   entities:
   - Operation
+  - OutboxMessage
+  - InboxMessage
   passport: modules/operations.md
 - name: audit
   group: technical_core
