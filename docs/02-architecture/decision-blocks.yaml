@@ -1,0 +1,107 @@
+provenance: Восстановление по сводке, не стенограмма; номера 1–16 не атрибутированы
+  во избежание выдумывания.
+blocks:
+- number: 1
+  status: original_missing
+  summary: null
+- number: 2
+  status: original_missing
+  summary: null
+- number: 3
+  status: original_missing
+  summary: null
+- number: 4
+  status: original_missing
+  summary: null
+- number: 5
+  status: original_missing
+  summary: null
+- number: 6
+  status: original_missing
+  summary: null
+- number: 7
+  status: original_missing
+  summary: null
+- number: 8
+  status: original_missing
+  summary: null
+- number: 9
+  status: original_missing
+  summary: null
+- number: 10
+  status: original_missing
+  summary: null
+- number: 11
+  status: original_missing
+  summary: null
+- number: 12
+  status: original_missing
+  summary: null
+- number: 13
+  status: original_missing
+  summary: null
+- number: 14
+  status: original_missing
+  summary: null
+- number: 15
+  status: original_missing
+  summary: null
+- number: 16
+  status: original_missing
+  summary: null
+- number: 17
+  status: reconstructed_needs_review
+  summary: 20 Django Apps, профили L1–L3; инфраструктура вне предметных приложений.
+- number: 18
+  status: reconstructed_needs_review
+  summary: Синхронный DAG consumer→provider; публичные DTO, запрет чужих записей;
+    outbox/inbox, отдельные FK и события.
+- number: 19
+  status: reconstructed_needs_review
+  summary: UUID публичные, Decimal оценки, UTC, версии и SHA256; неизменяемая Submission;
+    восстановление новой generation.
+- number: 20
+  status: reconstructed_needs_review
+  summary: RBAC + Scope + ReBAC + ABAC + Capability; default deny, scoped queries,
+    MFA персонала, серверная авторизация.
+- number: 21
+  status: reconstructed_needs_review
+  summary: Явные FSM, команды с OCC, fencing и аудитом; технический сбой не академический
+    ноль.
+- number: 22
+  status: reconstructed_needs_review
+  summary: SQL Statement/Session, Python Script/Kernel, изолированные runner, typed
+    results, cancel/reconcile.
+- number: 23
+  status: reconstructed_needs_review
+  summary: Версионированное оценивание, семантический SQL, скрытые тесты вне runner,
+    ревизии оценок, экспертные рубрики.
+- number: 24
+  status: reconstructed_needs_review
+  summary: Отдельный Git контента, подписанный пакет, валидация V1–V8, атомарная публикация,
+    pin версий.
+- number: 25
+  status: reconstructed_needs_review
+  summary: 'Notebook: документ, kernel и submission раздельны; 11 типов ячеек, политики
+    сервера, OCC, ipynb без autorun.'
+- number: 26
+  status: reconstructed_needs_review
+  summary: REST OpenAPI 3.1, публичные Python DTO, JSON Schema событий и runner, RFC9457,
+    idempotency, polling.
+- number: 27
+  status: reconstructed_needs_review
+  summary: Learning Workspace First, три панели, Environment Identity Bar, WCAG 2.1
+    AA, desktop first, Figma и токены.
+- number: 28
+  status: reconstructed_needs_review
+  summary: SDD, Vertical Slice, 32 epics, 60 stories, 12 slices, DoR/DoD, backlog
+    as code, G0–G8.
+- number: 29
+  status: reconstructed_needs_review
+  summary: Evidence-based architecture, 15 PoC, три повторения, raw evidence, независимое
+    ревью, G1.
+- number: 30
+  status: reconstructed_needs_review
+  summary: Единый baseline, 20 условий G0, 24 baseline fitness tests, 8 каталогов,
+    15 семейств ADR, 20 экспортов.
+

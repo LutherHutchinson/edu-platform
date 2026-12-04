@@ -1,64 +1,128 @@
 sources:
-- path: B1.V.03_Texnologii_xraneniya_i_upravleniya_dannymi_v_APK_RPD(2)(3).pdf
+- path: sources/B1.V.03_Texnologii_xraneniya_i_upravleniya_dannymi_v_APK_RPD(2)(3).pdf
   sha256: 9b3ec2b2cac84f2ea2ae01434f4decdc5e5e52f2e7a96f42fdcfc7d0e4ad31cc
-  status: inventory_only
-- path: B1.V.13_Inghiniring_dannyx_RPD_.pdf
+  status: included_hash_verified
+  original_path: B1.V.03_Texnologii_xraneniya_i_upravleniya_dannymi_v_APK_RPD(2)(3).pdf
+  actual_sha256: 9b3ec2b2cac84f2ea2ae01434f4decdc5e5e52f2e7a96f42fdcfc7d0e4ad31cc
+  authority: historical; not automatically normative
+- path: sources/B1.V.13_Inghiniring_dannyx_RPD_.pdf
   sha256: f950ce4b3b981926560bc30bad0b95e232d6231822762ed070f3b2591a069de4
-  status: inventory_only
-- path: Бриф_для_разработчиков_учебная_платформа_Django.docx
+  status: included_hash_verified
+  original_path: B1.V.13_Inghiniring_dannyx_RPD_.pdf
+  actual_sha256: f950ce4b3b981926560bc30bad0b95e232d6231822762ed070f3b2591a069de4
+  authority: historical; not automatically normative
+- path: sources/Бриф_для_разработчиков_учебная_платформа_Django.docx
   sha256: c4dae9a2c2e2cc5d1fb1b3764f8665b19f18d28326228db99c0ce4990dd95a95
-  status: inventory_only
-- path: Бриф_для_дизайнера_учебная_платформа_Django.docx
+  status: included_hash_verified
+  original_path: Бриф_для_разработчиков_учебная_платформа_Django.docx
+  actual_sha256: c4dae9a2c2e2cc5d1fb1b3764f8665b19f18d28326228db99c0ce4990dd95a95
+  authority: historical; not automatically normative
+- path: sources/Бриф_для_дизайнера_учебная_платформа_Django.docx
   sha256: 6ef6fd51a46b0b255c58aba5ccc4ad20de044309e22e7911f53600e25cd60666
-  status: inventory_only
-- path: Бриф_для_разработчиков_учебная_платформа.docx
+  status: included_hash_verified
+  original_path: Бриф_для_дизайнера_учебная_платформа_Django.docx
+  actual_sha256: 6ef6fd51a46b0b255c58aba5ccc4ad20de044309e22e7911f53600e25cd60666
+  authority: historical; not automatically normative
+- path: sources/Бриф_для_разработчиков_учебная_платформа.docx
   sha256: 0d79ceaafc484937f91b1e36c5e6aaf37688c262f54942f240aed49d9ada61ee
-  status: inventory_only
-- path: Техническое_задание_учебная_платформа_Django.docx
+  status: included_hash_verified
+  original_path: Бриф_для_разработчиков_учебная_платформа.docx
+  actual_sha256: 0d79ceaafc484937f91b1e36c5e6aaf37688c262f54942f240aed49d9ada61ee
+  authority: historical; not automatically normative
+- path: sources/Техническое_задание_учебная_платформа_Django.docx
   sha256: 7862346655ffa68604f04cfdaaeb51acb527932ed6b9ce9d00223c4efc598ac2
-  status: inventory_only
-- path: Техническое_задание_учебная_платформа.docx
+  status: included_hash_verified
+  original_path: Техническое_задание_учебная_платформа_Django.docx
+  actual_sha256: 7862346655ffa68604f04cfdaaeb51acb527932ed6b9ce9d00223c4efc598ac2
+  authority: historical; not automatically normative
+- path: sources/Техническое_задание_учебная_платформа.docx
   sha256: 45bf214454ebfda5072f8ae3fafc101915686e4f0da22694e5584206d028a897
-  status: inventory_only
-- path: Бриф_для_дизайнера_учебная_платформа.docx
+  status: included_hash_verified
+  original_path: Техническое_задание_учебная_платформа.docx
+  actual_sha256: 45bf214454ebfda5072f8ae3fafc101915686e4f0da22694e5584206d028a897
+  authority: historical; not automatically normative
+- path: sources/Бриф_для_дизайнера_учебная_платформа.docx
   sha256: cc3811647e66bc4b1b9a86d003c18e6385b498a2c98db499133a4b7d9424bba7
-  status: inventory_only
-- path: Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx
+  status: included_hash_verified
+  original_path: Бриф_для_дизайнера_учебная_платформа.docx
+  actual_sha256: cc3811647e66bc4b1b9a86d003c18e6385b498a2c98db499133a4b7d9424bba7
+  authority: historical; not automatically normative
+- path: sources/Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx
   sha256: 1e21603582085fd8eef35ffeb6813f5e3577da6f4339c1c07e510bba4e09b468
-  status: inventory_only
-- path: Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx
+  status: included_hash_verified
+  original_path: Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx
+  actual_sha256: 1e21603582085fd8eef35ffeb6813f5e3577da6f4339c1c07e510bba4e09b468
+  authority: historical; not automatically normative
+- path: sources/Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx
   sha256: 57c5bd52b3f68be0403643ce584ceb63e812623d3bdd5a7a145a695aff61af43
-  status: inventory_only
-- path: Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx
+  status: included_hash_verified
+  original_path: Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx
+  actual_sha256: 57c5bd52b3f68be0403643ce584ceb63e812623d3bdd5a7a145a695aff61af43
+  authority: historical; not automatically normative
+- path: sources/Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx
   sha256: a678e35900279eebc465c44b1e3a62720b2a2a46f221ab14cee3d22aa73d8d3b
-  status: inventory_only
-- path: architecture/07_Acceptance_tests.md
+  status: included_hash_verified
+  original_path: Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx
+  actual_sha256: a678e35900279eebc465c44b1e3a62720b2a2a46f221ab14cee3d22aa73d8d3b
+  authority: historical; not automatically normative
+- path: sources/architecture/07_Acceptance_tests.md
   sha256: e5043769a96a393d4c26e3c833465f197e2c3aea35e1b6197f31c3d28454c924
-  status: inventory_only
-- path: architecture/03_RBAC.md
+  status: included_hash_verified
+  original_path: architecture/07_Acceptance_tests.md
+  actual_sha256: e5043769a96a393d4c26e3c833465f197e2c3aea35e1b6197f31c3d28454c924
+  authority: historical; not automatically normative
+- path: sources/architecture/03_RBAC.md
   sha256: 69a2edb06fb9e88e06b86dede21990c8f3c4c78784d5c4a89a76a84ec96a0fd8
-  status: inventory_only
-- path: architecture/04_Sitemap_UserFlow.md
+  status: included_hash_verified
+  original_path: architecture/03_RBAC.md
+  actual_sha256: 69a2edb06fb9e88e06b86dede21990c8f3c4c78784d5c4a89a76a84ec96a0fd8
+  authority: historical; not automatically normative
+- path: sources/architecture/04_Sitemap_UserFlow.md
   sha256: 354f5de78176c56f4de48c17a50ecee069b8af6a19ebc939eb8c61a68768a1d3
-  status: inventory_only
-- path: architecture/05_REST_API.md
+  status: included_hash_verified
+  original_path: architecture/04_Sitemap_UserFlow.md
+  actual_sha256: 354f5de78176c56f4de48c17a50ecee069b8af6a19ebc939eb8c61a68768a1d3
+  authority: historical; not automatically normative
+- path: sources/architecture/05_REST_API.md
   sha256: c8784294a9d38d5fe4e63830676faa76f633a0e39c8259cb5b2effe580dafad5
-  status: inventory_only
-- path: architecture/06_Development_plan.md
+  status: included_hash_verified
+  original_path: architecture/05_REST_API.md
+  actual_sha256: c8784294a9d38d5fe4e63830676faa76f633a0e39c8259cb5b2effe580dafad5
+  authority: historical; not automatically normative
+- path: sources/architecture/06_Development_plan.md
   sha256: 7672af0a3bc33dd43be492421b7ed4ef44e3737d741cf075b2cb8993d5f0a08d
-  status: inventory_only
-- path: architecture/02_Data_model.md
+  status: included_hash_verified
+  original_path: architecture/06_Development_plan.md
+  actual_sha256: 7672af0a3bc33dd43be492421b7ed4ef44e3737d741cf075b2cb8993d5f0a08d
+  authority: historical; not automatically normative
+- path: sources/architecture/02_Data_model.md
   sha256: 83a327005afb6940c35c5e70cb82c51a0b658d1a8cd1b12d527946a48d1bf826
-  status: inventory_only
-- path: architecture/README.md
+  status: included_hash_verified
+  original_path: architecture/02_Data_model.md
+  actual_sha256: 83a327005afb6940c35c5e70cb82c51a0b658d1a8cd1b12d527946a48d1bf826
+  authority: historical; not automatically normative
+- path: sources/architecture/README.md
   sha256: 65f44979d311306f66e32a82d5d2bc3ef9c9610bc8685444c67d32d8e2bc6e3d
-  status: inventory_only
-- path: architecture/01_SDD.md
+  status: included_hash_verified
+  original_path: architecture/README.md
+  actual_sha256: 65f44979d311306f66e32a82d5d2bc3ef9c9610bc8685444c67d32d8e2bc6e3d
+  authority: historical; not automatically normative
+- path: sources/architecture/01_SDD.md
   sha256: e22904737fdc9d90c2d8cb43e99a117b31788ed7bb8a1d454ae4c5beb5d333fe
-  status: inventory_only
-- path: Django_project_documents.zip
+  status: included_hash_verified
+  original_path: architecture/01_SDD.md
+  actual_sha256: e22904737fdc9d90c2d8cb43e99a117b31788ed7bb8a1d454ae4c5beb5d333fe
+  authority: historical; not automatically normative
+- path: sources/Django_project_documents.zip
   sha256: 298ab76a1347aa0cfdfbefc391259f5381d5f55825f05cac74e8cb4fd8953296
-  status: inventory_only
-- path: Python_first_documentation.zip
+  status: included_hash_verified
+  original_path: Django_project_documents.zip
+  actual_sha256: 298ab76a1347aa0cfdfbefc391259f5381d5f55825f05cac74e8cb4fd8953296
+  authority: historical; not automatically normative
+- path: sources/Python_first_documentation.zip
   sha256: f4f3964db655a7c2d255e07badfeda736febec8e8f6625155d218e33b11d2cdb
-  status: inventory_only
+  status: included_hash_verified
+  original_path: Python_first_documentation.zip
+  actual_sha256: f4f3964db655a7c2d255e07badfeda736febec8e8f6625155d218e33b11d2cdb
+  authority: historical; not automatically normative
+

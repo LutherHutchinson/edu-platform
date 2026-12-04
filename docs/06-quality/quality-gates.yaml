@@ -1,0 +1,284 @@
+note: G0/G1 восстановлены по сводке; критерии G2–G8 предложены для утверждения, не
+  историческая стенограмма.
+gates:
+- id: G0
+  title: Baseline
+  status: not_passed
+  criteria:
+  - id: G0-01
+    requirement: Инвентаризация источников
+    evidence: null
+    status: not_verified
+  - id: G0-02
+    requirement: Все решения раскрыты
+    evidence: null
+    status: not_verified
+  - id: G0-03
+    requirement: Каноническая структура
+    evidence: null
+    status: not_verified
+  - id: G0-04
+    requirement: Владение сущностями
+    evidence: null
+    status: not_verified
+  - id: G0-05
+    requirement: 20 приложений
+    evidence: null
+    status: not_verified
+  - id: G0-06
+    requirement: DAG согласован
+    evidence: null
+    status: not_verified
+  - id: G0-07
+    requirement: Нет циклов
+    evidence: null
+    status: not_verified
+  - id: G0-08
+    requirement: Конфликты разрешены или зарегистрированы
+    evidence: null
+    status: not_verified
+  - id: G0-09
+    requirement: ADR
+    evidence: null
+    status: not_verified
+  - id: G0-10
+    requirement: M0–M4
+    evidence: null
+    status: not_verified
+  - id: G0-11
+    requirement: Объём M1
+    evidence: null
+    status: not_verified
+  - id: G0-12
+    requirement: Академические инварианты
+    evidence: null
+    status: not_verified
+  - id: G0-13
+    requirement: Безопасность
+    evidence: null
+    status: not_verified
+  - id: G0-14
+    requirement: Контракты
+    evidence: null
+    status: not_verified
+  - id: G0-15
+    requirement: PoC
+    evidence: null
+    status: not_verified
+  - id: G0-16
+    requirement: Трассировка
+    evidence: null
+    status: not_verified
+  - id: G0-17
+    requirement: Открытые вопросы
+    evidence: null
+    status: not_verified
+  - id: G0-18
+    requirement: Backlog M0
+    evidence: null
+    status: not_verified
+  - id: G0-19
+    requirement: Инструкции разработчика и агента
+    evidence: null
+    status: not_verified
+  - id: G0-20
+    requirement: Независимое ревью baseline
+    evidence: null
+    status: not_verified
+- id: G1
+  title: Feasibility
+  status: not_passed
+  criteria:
+  - id: G1-01
+    requirement: PG isolation
+    evidence: null
+    status: not_verified
+  - id: G1-02
+    requirement: Python isolation или явное исключение
+    evidence: null
+    status: not_verified
+  - id: G1-03
+    requirement: Kernel или явное исключение
+    evidence: null
+    status: not_verified
+  - id: G1-04
+    requirement: Hybrid frontend
+    evidence: null
+    status: not_verified
+  - id: G1-05
+    requirement: Notebook
+    evidence: null
+    status: not_verified
+  - id: G1-06
+    requirement: Snapshots
+    evidence: null
+    status: not_verified
+  - id: G1-07
+    requirement: Assessment
+    evidence: null
+    status: not_verified
+  - id: G1-08
+    requirement: Idempotency/reconciliation
+    evidence: null
+    status: not_verified
+  - id: G1-09
+    requirement: Performance
+    evidence: null
+    status: not_verified
+  - id: G1-10
+    requirement: Риски и fallback
+    evidence: null
+    status: not_verified
+  - id: G1-11
+    requirement: ADR
+    evidence: null
+    status: not_verified
+  - id: G1-12
+    requirement: Независимое ревью
+    evidence: null
+    status: not_verified
+- id: G2
+  title: Foundation
+  status: not_passed
+  criteria:
+  - id: G2-01
+    requirement: Воспроизводимое окружение
+    evidence: null
+    status: not_verified
+  - id: G2-02
+    requirement: CI
+    evidence: null
+    status: not_verified
+  - id: G2-03
+    requirement: Контракты
+    evidence: null
+    status: not_verified
+  - id: G2-04
+    requirement: Авторизация и аудит
+    evidence: null
+    status: not_verified
+  - id: G2-05
+    requirement: Резервирование и восстановление
+    evidence: null
+    status: not_verified
+  - id: G2-06
+    requirement: Архитектурные проверки
+    evidence: null
+    status: not_verified
+- id: G3
+  title: First learning
+  status: not_passed
+  criteria:
+  - id: G3-01
+    requirement: Регистрация и группа
+    evidence: null
+    status: not_verified
+  - id: G3-02
+    requirement: Публикация контента
+    evidence: null
+    status: not_verified
+  - id: G3-03
+    requirement: SQL IDE и Notebook
+    evidence: null
+    status: not_verified
+  - id: G3-04
+    requirement: Проверка изоляции
+    evidence: null
+    status: not_verified
+- id: G4
+  title: Assessment
+  status: not_passed
+  criteria:
+  - id: G4-01
+    requirement: Неизменяемая Submission
+    evidence: null
+    status: not_verified
+  - id: G4-02
+    requirement: Воспроизводимая проверка
+    evidence: null
+    status: not_verified
+  - id: G4-03
+    requirement: Ревизии оценок
+    evidence: null
+    status: not_verified
+  - id: G4-04
+    requirement: Утверждённые академические правила
+    evidence: null
+    status: not_verified
+- id: G5
+  title: Project
+  status: not_passed
+  criteria:
+  - id: G5-01
+    requirement: Постоянная БД
+    evidence: null
+    status: not_verified
+  - id: G5-02
+    requirement: Контрольные точки
+    evidence: null
+    status: not_verified
+  - id: G5-03
+    requirement: Восстановление
+    evidence: null
+    status: not_verified
+  - id: G5-04
+    requirement: Закрытие этапов
+    evidence: null
+    status: not_verified
+- id: G6
+  title: Pilot ready
+  status: not_passed
+  criteria:
+  - id: G6-01
+    requirement: Сквозные сценарии M1
+    evidence: null
+    status: not_verified
+  - id: G6-02
+    requirement: Безопасность
+    evidence: null
+    status: not_verified
+  - id: G6-03
+    requirement: Нагрузка
+    evidence: null
+    status: not_verified
+  - id: G6-04
+    requirement: Согласованные ресурсы и privacy
+    evidence: null
+    status: not_verified
+- id: G7
+  title: Pilot accepted
+  status: not_passed
+  criteria:
+  - id: G7-01
+    requirement: Результаты пилота
+    evidence: null
+    status: not_verified
+  - id: G7-02
+    requirement: Исправлены блокирующие дефекты
+    evidence: null
+    status: not_verified
+  - id: G7-03
+    requirement: Приёмка владельцем
+    evidence: null
+    status: not_verified
+- id: G8
+  title: Full course
+  status: not_passed
+  criteria:
+  - id: G8-01
+    requirement: Полный курс M2
+    evidence: null
+    status: not_verified
+  - id: G8-02
+    requirement: Python и экзамен
+    evidence: null
+    status: not_verified
+  - id: G8-03
+    requirement: Проверка академических правил
+    evidence: null
+    status: not_verified
+  - id: G8-04
+    requirement: Приёмка владельцем
+    evidence: null
+    status: not_verified
+
