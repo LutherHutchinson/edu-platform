@@ -1,5 +1,6 @@
 import csv
 import statistics
+import sys
 import threading
 import time
 from pathlib import Path
@@ -22,28 +23,34 @@ def timed(fn):
 def create(pg, env, monitor):
     spent, created = timed(pg.create_env)
     pg.drop_env(created)
-    return spent
+    return {"create": spent}
 
 
 def connect(pg, env, monitor):
     spent, conn = timed(lambda: cluster.connect(env.db, env.role, env.password))
     conn.close()
-    return spent
+    return {"connect": spent}
 
 
 def cancel(pg, env, monitor):
-    return _interrupt(env, monitor, lambda conn: conn.cancel_safe(), psycopg.errors.QueryCanceled)
+    _, client = _interrupt(env, monitor, lambda conn: conn.cancel_safe(), psycopg.errors.QueryCanceled)
+    return {"cancel": client}
 
 
 def terminate(pg, env, monitor):
-    def kill(conn):
-        cluster.terminate_backend(conn.info.backend_pid)
+    confirmed = []
 
-    return _interrupt(env, monitor, kill, psycopg.errors.AdminShutdown)
+    def kill(conn):
+        if not cluster.terminate_backend(conn.info.backend_pid):
+            raise RuntimeError("termination not confirmed")
+        confirmed.append(time.perf_counter())
+
+    started, client = _interrupt(env, monitor, kill, psycopg.errors.AdminShutdown)
+    return {"term_client": client, "term_confirm": (confirmed[0] - started) * 1000}
 
 
 def _interrupt(env, monitor, action, expected):
-    """Время от начала отмены до получения ошибки клиентом запроса."""
+    """Начало отмены и время до получения ошибки клиентом запроса, мс."""
     outcome = []
 
     def sleep(conn):
@@ -62,7 +69,7 @@ def _interrupt(env, monitor, action, expected):
     finished, err = outcome[0]
     if not isinstance(err, expected):
         raise err
-    return (finished - started) * 1000
+    return started, (finished - started) * 1000
 
 
 def _wait_sleeping(monitor, pid):
@@ -79,7 +86,7 @@ def percentiles(values):
     return q[49], q[94], q[98]
 
 
-def main():
+def main(out_file):
     pg = cluster.Cluster()
     pg.bootstrap()
     env = pg.create_env()
@@ -88,19 +95,22 @@ def main():
         size = monitor.execute("SELECT pg_database_size(%s)", [cluster.TEMPLATE_DB]).fetchone()[0]
         print(f"template size: {size} bytes")
         print(f"warmup {WARMUP}, series {SERIES} x {SIZE}, ms")
-        print(f"{'operation':<10} {'series':<6} {'p50':>8} {'p95':>8} {'p99':>8} {'max':>8}")
+        print(f"{'operation':<12} {'series':<6} {'p50':>8} {'p95':>8} {'p99':>8} {'max':>8}")
         for op in (create, connect, cancel, terminate):
             for _ in range(WARMUP):
                 op(pg, env, monitor)
-            total = []
+            total = {}
             for series in range(1, SERIES + 1):
-                values = [op(pg, env, monitor) for _ in range(SIZE)]
-                rows += [(op.__name__, series, i, f"{v:.3f}") for i, v in enumerate(values, 1)]
-                total += values
-                report(op.__name__, series, values)
-            report(op.__name__, "all", total)
+                samples = [op(pg, env, monitor) for _ in range(SIZE)]
+                for name in samples[0]:
+                    values = [sample[name] for sample in samples]
+                    rows += [(name, series, i, f"{v:.3f}") for i, v in enumerate(values, 1)]
+                    total.setdefault(name, []).extend(values)
+                    report(name, series, values)
+            for name, values in total.items():
+                report(name, "all", values)
     OUT.mkdir(parents=True, exist_ok=True)
-    with (OUT / "measurements.csv").open("w", newline="") as f:
+    with (OUT / out_file).open("w", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["operation", "series", "n", "ms"])
         writer.writerows(rows)
@@ -108,8 +118,8 @@ def main():
 
 def report(name, series, values):
     stats = " ".join(f"{v:>8.1f}" for v in (*percentiles(values), max(values)))
-    print(f"{name:<10} {series!s:<6} {stats}", flush=True)
+    print(f"{name:<12} {series!s:<6} {stats}", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "measurements.csv")
