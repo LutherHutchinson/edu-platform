@@ -126,6 +126,10 @@ def test_c14_different_keys_conflict(pg, work):
         "UPDATE grade SET score = 0",
         "DELETE FROM grade",
         "INSERT INTO grade VALUES (3, 0)",
+        "TRUNCATE grade",
+        "DROP TABLE grade",
+        "DROP TABLE submission",
+        "DROP TABLE artifact",
     ],
 )
 def test_n15_records_are_immutable(send, work, query):

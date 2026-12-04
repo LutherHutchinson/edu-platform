@@ -1,0 +1,585 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 30 items / 9 deselected / 21 selected
+
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_reset_survives_autovacuum FAILED [  4%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_failed_drop_keeps_old_environment FAILED [  9%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_sealed_manifest_cannot_be_recreated FAILED [ 14%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_commit_requires_own_freeze FAILED [ 19%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_superseded_worker_cannot_change_submission FAILED [ 23%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_4_write_after_failed_commit_is_not_lost FAILED [ 28%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_unrestorable_snapshot_is_not_submitted FAILED [ 33%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_archive_keeps_database_with_unrestorable_snapshot FAILED [ 38%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_6_login_before_database_is_taken_cannot_write FAILED [ 42%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE submission SET manifest = 'x'] PASSED [ 47%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM submission] PASSED [ 52%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE artifact SET sha256 = 'x'] PASSED [ 57%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM artifact] PASSED [ 61%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE grade SET score = 0] PASSED [ 66%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM grade] PASSED [ 71%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[INSERT INTO grade VALUES (3, 0)] PASSED [ 76%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[TRUNCATE grade] PASSED [ 80%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE grade] FAILED [ 85%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE grade] ERROR [ 85%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE submission] ERROR [ 90%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE artifact] ERROR [ 95%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_ac_012_09_sealed_object_survives_delete ERROR [100%]
+
+==================================== ERRORS ====================================
+____ ERROR at teardown of test_n15_records_are_immutable[DROP TABLE grade] _____
+
+pg = <cluster.Cluster object at 0x1096870e0>
+
+    @pytest.fixture(autouse=True)
+    def records_unchanged(pg):
+        """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
+        queries = [
+            "SELECT id, score, xmin::text FROM grade",
+            "SELECT attempt, manifest, generation, xmin::text FROM submission",
+            "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+        ]
+        before = [set(ledger.rows(q)) for q in queries]
+        yield
+>       grades, *accepted = [set(ledger.rows(q)) for q in queries]
+                                 ^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/conftest.py:44:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/ledger.py:42: in rows
+    cur = conn.execute(query, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x1096bbb60>
+query = 'SELECT id, score, xmin::text FROM grade', params = (), prepare = None
+binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "grade" does not exist
+E           LINE 1: SELECT id, score, xmin::text FROM grade
+E                                                     ^
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: UndefinedTable
+___ ERROR at setup of test_n15_records_are_immutable[DROP TABLE submission] ____
+
+pg = <cluster.Cluster object at 0x1096870e0>
+
+    @pytest.fixture(autouse=True)
+    def records_unchanged(pg):
+        """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
+        queries = [
+            "SELECT id, score, xmin::text FROM grade",
+            "SELECT attempt, manifest, generation, xmin::text FROM submission",
+            "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+        ]
+>       before = [set(ledger.rows(q)) for q in queries]
+                      ^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/conftest.py:42:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/ledger.py:42: in rows
+    cur = conn.execute(query, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x10979ac60>
+query = 'SELECT id, score, xmin::text FROM grade', params = (), prepare = None
+binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "grade" does not exist
+E           LINE 1: SELECT id, score, xmin::text FROM grade
+E                                                     ^
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: UndefinedTable
+____ ERROR at setup of test_n15_records_are_immutable[DROP TABLE artifact] _____
+
+pg = <cluster.Cluster object at 0x1096870e0>
+
+    @pytest.fixture(autouse=True)
+    def records_unchanged(pg):
+        """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
+        queries = [
+            "SELECT id, score, xmin::text FROM grade",
+            "SELECT attempt, manifest, generation, xmin::text FROM submission",
+            "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+        ]
+>       before = [set(ledger.rows(q)) for q in queries]
+                      ^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/conftest.py:42:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/ledger.py:42: in rows
+    cur = conn.execute(query, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x109799040>
+query = 'SELECT id, score, xmin::text FROM grade', params = (), prepare = None
+binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "grade" does not exist
+E           LINE 1: SELECT id, score, xmin::text FROM grade
+E                                                     ^
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: UndefinedTable
+______ ERROR at setup of test_n15_ac_012_09_sealed_object_survives_delete ______
+
+pg = <cluster.Cluster object at 0x1096870e0>
+
+    @pytest.fixture(autouse=True)
+    def records_unchanged(pg):
+        """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
+        queries = [
+            "SELECT id, score, xmin::text FROM grade",
+            "SELECT attempt, manifest, generation, xmin::text FROM submission",
+            "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+        ]
+>       before = [set(ledger.rows(q)) for q in queries]
+                      ^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/conftest.py:42:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/ledger.py:42: in rows
+    cur = conn.execute(query, params)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x109798140>
+query = 'SELECT id, score, xmin::text FROM grade', params = (), prepare = None
+binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedTable: relation "grade" does not exist
+E           LINE 1: SELECT id, score, xmin::text FROM grade
+E                                                     ^
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: UndefinedTable
+=================================== FAILURES ===================================
+_____________________ test_p1_1_reset_survives_autovacuum ______________________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x109687a10>
+work = Work(env=Env(db='env_9c0f9a329dfa6f6f', role='env_9c0f9a329dfa6f6f', generation=1), attempt=UUID('d42befa8-af5a-40ed-90fe-889b8db2fa97'))
+fast_autovacuum = None
+
+    def test_p1_1_reset_survives_autovacuum(pg, store, work, fast_autovacuum):
+        run_sql(work.env, SLOW_VACUUM, "UPDATE agro.reading SET value = value + 1")
+        wait_autovacuum(work.env.db)
+>       new = submit.reset(pg, store, work.name, 1)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_final_review.py:55:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/submit.py:161: in reset
+    pg.drop_env(cluster.Env(db, db, "", expected_generation))
+poc/WORK-POC-06/cluster.py:128: in drop_env
+    conn.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(env.db)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x1096b95e0>
+query = Composed([SQL('DROP DATABASE '), Identifier('env_9c0f9a329dfa6f6f'), SQL(' WITH (FORCE)')])
+params = None, prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.InsufficientPrivilege: permission denied to terminate process
+E           DETAIL:  Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: InsufficientPrivilege
+_________________ test_p1_1_failed_drop_keeps_old_environment __________________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x1096afed0>
+work = Work(env=Env(db='env_dce91fba0492b235', role='env_dce91fba0492b235', generation=1), attempt=UUID('a61cbc25-dabc-43bd-ae8b-09ecc036be3c'))
+
+    def test_p1_1_failed_drop_keeps_old_environment(pg, store, work):
+        before = leftovers()
+        with cluster.admin(work.env.db):
+            with pytest.raises(psycopg.Error):
+                submit.reset(pg, store, work.name, 1)
+>       assert run_sql(work.env, "SELECT 1") == [(1,)]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_final_review.py:65:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:103: in run_sql
+    with student(env) as conn:
+         ^^^^^^^^^^^^
+poc/WORK-POC-06/tests/conftest.py:99: in student
+    return cluster.connect(env.db, env.role, env.password, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/cluster.py:34: in connect
+    return psycopg.connect(dbname=db, user=user, password=password, host=host, port=port, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'psycopg.Connection'>
+conninfo = 'dbname=env_dce91fba0492b235 user=env_dce91fba0492b235 password=d39dbaa73afafb989673e6ec242f06e0 host=127.0.0.1 port=55433 connect_timeout=5 hostaddr=127.0.0.1'
+autocommit = True, prepare_threshold = 5, context = None, row_factory = None
+cursor_factory = None
+kwargs = {'dbname': 'env_dce91fba0492b235', 'user': 'env_dce91fba0492b235', 'password': 'd39dbaa73afafb989673e6ec242f06e0', 'host': '127.0.0.1', ...}
+
+    @classmethod
+    def connect(
+        cls,
+        conninfo: str = "",
+        *,
+        autocommit: bool = False,
+        prepare_threshold: int | None = 5,
+        context: AdaptContext | None = None,
+        row_factory: RowFactory[Row] | None = None,
+        cursor_factory: type[Cursor[Row]] | None = None,
+        **kwargs: ConnParam,
+    ) -> Self:
+        """
+        Connect to a database server and return a new `Connection` instance.
+        """
+
+        params = cls._get_connection_params(conninfo, **kwargs)
+        timeout = timeout_from_conninfo(params)
+        rv = None
+        attempts = conninfo_attempts(params)
+        conn_errors: list[tuple[e.Error, str]] = []
+        for attempt in attempts:
+            tdescr = (attempt.get("host"), attempt.get("port"), attempt.get("hostaddr"))
+            descr = "host: %r, port: %r, hostaddr: %r" % tdescr
+            logger.debug("connection attempt: %s", descr)
+            try:
+                conninfo = make_conninfo("", **attempt)
+                gen = cls._connect_gen(conninfo)
+                rv = waiting.wait_conn(gen, interval=_WAIT_INTERVAL, timeout=timeout)
+            except e._WaitTimeout:
+                tex = e.ConnectionTimeout("connection timeout expired")
+                logger.debug("connection failed: %s: %s", descr, str(tex))
+                conn_errors.append((tex, descr))
+            except e.Error as ex:
+                logger.debug("connection failed: %s: %s", descr, str(ex))
+                conn_errors.append((ex, descr))
+            except e._NO_TRACEBACK as ex:
+                raise ex.with_traceback(None)
+            else:
+                logger.debug("connection succeeded: %s", descr)
+                break
+
+        if not rv:
+            last_ex = conn_errors[-1][0]
+            if len(conn_errors) == 1:
+>               raise last_ex.with_traceback(None)
+E               psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  role "env_dce91fba0492b235" is not permitted to log in
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:126: OperationalError
+________________ test_p1_2_sealed_manifest_cannot_be_recreated _________________
+
+store = <storage.Store object at 0x109708410>
+send = <function send.<locals>.make at 0x109746ac0>
+work = Work(env=Env(db='env_7c607f65e76530ce', role='env_7c607f65e76530ce', generation=1), attempt=UUID('9941c01a-bae2-4d6b-a1dc-8f18a1a5d230'))
+
+    def test_p1_2_sealed_manifest_cannot_be_recreated(store, send, work):
+        assert send(work) == "succeeded"
+        manifest = ledger.submissions(work.attempt)[0][2]
+>       with pytest.raises(storage.Broken):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Broken
+
+poc/WORK-POC-06/tests/test_final_review.py:73: Failed
+_____________________ test_p1_2_commit_requires_own_freeze _____________________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x1096be650>
+work = Work(env=Env(db='env_79d8b6dbc4a2bcf9', role='env_79d8b6dbc4a2bcf9', generation=1), attempt=UUID('c069dcaf-7d60-468f-990f-63f10658da5f'))
+
+    def test_p1_2_commit_requires_own_freeze(pg, store, work):
+        op = submit.accept(pg, work.attempt, "k1")
+        manifest = submit.take(pg, store, work.env.db)
+>       with pytest.raises(submit.Conflict):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+poc/WORK-POC-06/tests/test_final_review.py:81: Failed
+_____________ test_p1_2_superseded_worker_cannot_change_submission _____________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x1096be8b0>
+work = Work(env=Env(db='env_d933571d81d22c75', role='env_d933571d81d22c75', generation=1), attempt=UUID('2ffa13e0-326f-464f-b5c9-e9e5c99935aa'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1096beea0>
+
+    def test_p1_2_superseded_worker_cannot_change_submission(pg, store, work, monkeypatch):
+        make_log(work.env)
+        op = submit.accept(pg, work.attempt, "k1")
+        second = []
+
+        def supersede(*args):
+            if second:
+                return
+            second.append(None)
+            drop_operation_lock()
+            second[0] = submit.run(pg, store, op)
+            run_sql(work.env, INSERT)
+
+        spy(monkeypatch, "dump", before=supersede)
+        with contextlib.suppress(psycopg.Error, submit.Conflict):
+            submit.run(pg, store, op)
+        assert second == ["succeeded"]
+        [(_, _, manifest)] = ledger.submissions(work.attempt)
+        sha = store.read(manifest)["entries"][submit.DUMP]
+>       assert ledger.rows("SELECT sha256 FROM artifact WHERE attempt = %s", work.attempt) == [(sha,)]
+E       AssertionError: assert [('fa10cc6a2f...c4ba9a5c4d',)] == [('76bd754648...58bd3c8bf4',)]
+E
+E         At index 0 diff: ('fa10cc6a2f81a38c94a1f1d897a2d1aeaa1cb3e05f4d263722fd99c4ba9a5c4d',) != ('76bd7546482f056897f2502be24d83c487f6f3eab1024cb250743a58bd3c8bf4',)
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               (
+E         -         '76bd7546482f056897f2502be24d83c487f6f3eab1024cb250743a58bd3c8bf4',...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_final_review.py:111: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=813acc62-5d2d-4306-88dc-4bebacd36ff8 err=Conflict('operation')
+_______________ test_p1_4_write_after_failed_commit_is_not_lost ________________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x1097dd5b0>
+work = Work(env=Env(db='env_f3ca29766a88b8b5', role='env_f3ca29766a88b8b5', generation=1), attempt=UUID('2a3511b9-10a9-4bbe-8f28-075318384d8a'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1096befd0>
+
+    def test_p1_4_write_after_failed_commit_is_not_lost(pg, store, work, monkeypatch):
+        make_log(work.env)
+        op = submit.accept(pg, work.attempt, "k1")
+        original = submit.commit
+        calls = []
+
+        def blip(*args, **kw):
+            calls.append(args)
+            if len(calls) == 1:
+                raise psycopg.OperationalError("platform database is down")
+            return original(*args, **kw)
+
+        monkeypatch.setattr(submit, "commit", blip)
+        with pytest.raises(psycopg.OperationalError):
+            submit.run(pg, store, op)
+        accepted = []
+        with contextlib.suppress(psycopg.Error):
+            run_sql(work.env, INSERT)
+            accepted.append(1)
+        assert submit.run(pg, store, op) == "succeeded"
+>       assert log_count(submit.check_copy(pg, store, work.attempt).db) == len(accepted)
+E       AssertionError: assert 0 == 1
+E        +  where 0 = log_count('env_46824255319923a9')
+E        +    where 'env_46824255319923a9' = Env(db='env_46824255319923a9', role='env_46824255319923a9', generation=1).db
+E        +      where Env(db='env_46824255319923a9', role='env_46824255319923a9', generation=1) = <function check_copy at 0x109697a60>(<cluster.Cluster object at 0x1096870e0>, <storage.Store object at 0x1097dd5b0>, UUID('2a3511b9-10a9-4bbe-8f28-075318384d8a'))
+E        +        where <function check_copy at 0x109697a60> = submit.check_copy
+E        +        and   UUID('2a3511b9-10a9-4bbe-8f28-075318384d8a') = Work(env=Env(db='env_f3ca29766a88b8b5', role='env_f3ca29766a88b8b5', generation=1), attempt=UUID('2a3511b9-10a9-4bbe-8f28-075318384d8a')).attempt
+E        +  and   1 = len([1])
+
+poc/WORK-POC-06/tests/test_final_review.py:136: AssertionError
+_______________ test_p1_5_unrestorable_snapshot_is_not_submitted _______________
+
+send = <function send.<locals>.make at 0x109778860>
+work = Work(env=Env(db='env_f8c5ebc88c2e0cc6', role='env_f8c5ebc88c2e0cc6', generation=1), attempt=UUID('fc66a6d5-2169-4208-a306-7326abc42402'))
+
+    def test_p1_5_unrestorable_snapshot_is_not_submitted(send, work):
+        run_sql(work.env, *UNRESTORABLE)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_final_review.py:142: AssertionError
+_________ test_p1_5_archive_keeps_database_with_unrestorable_snapshot __________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+store = <storage.Store object at 0x1097f68b0>
+work = Work(env=Env(db='env_ee8c2ff92452a535', role='env_ee8c2ff92452a535', generation=1), attempt=UUID('a65da3e3-6f50-4d35-804f-35034bb1160f'))
+
+    def test_p1_5_archive_keeps_database_with_unrestorable_snapshot(pg, store, work):
+        run_sql(work.env, *UNRESTORABLE)
+>       with pytest.raises(snapshot.SnapshotError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE SnapshotError
+
+poc/WORK-POC-06/tests/test_final_review.py:150: Failed
+____________ test_p1_6_login_before_database_is_taken_cannot_write _____________
+
+pg = <cluster.Cluster object at 0x1096870e0>
+work = Work(env=Env(db='env_215a2cff69efea4a', role='env_215a2cff69efea4a', generation=1), attempt=UUID('fdace44f-effd-46bd-907b-c5248afa9ec7'))
+
+    def test_p1_6_login_before_database_is_taken_cannot_write(pg, work):
+        make_log(work.env)
+        token = "00000000-0000-0000-0000-000000000006"
+        with stalled_login(work.env) as resume:
+            snapshot.freeze(pg, work.env.db, token)
+            try:
+                login = resume()
+                if login.error is None:
+>                   with login.result as conn, pytest.raises(psycopg.Error):
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   Failed: DID NOT RAISE Error
+
+poc/WORK-POC-06/tests/test_final_review.py:197: Failed
+_______________ test_n15_records_are_immutable[DROP TABLE grade] _______________
+
+send = <function send.<locals>.make at 0x10977aac0>
+work = Work(env=Env(db='env_b34c2b39221c2e08', role='env_b34c2b39221c2e08', generation=1), attempt=UUID('49d31bd4-2512-49da-8ff9-096a6923a681'))
+query = 'DROP TABLE grade'
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "UPDATE submission SET manifest = 'x'",
+            "DELETE FROM submission",
+            "UPDATE artifact SET sha256 = 'x'",
+            "DELETE FROM artifact",
+            "UPDATE grade SET score = 0",
+            "DELETE FROM grade",
+            "INSERT INTO grade VALUES (3, 0)",
+            "TRUNCATE grade",
+            "DROP TABLE grade",
+            "DROP TABLE submission",
+            "DROP TABLE artifact",
+        ],
+    )
+    def test_n15_records_are_immutable(send, work, query):
+        assert send(work) == "succeeded"
+>       with pytest.raises(psycopg.errors.InsufficientPrivilege):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE InsufficientPrivilege
+
+poc/WORK-POC-06/tests/test_submit.py:137: Failed
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_reset_survives_autovacuum
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_failed_drop_keeps_old_environment
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_sealed_manifest_cannot_be_recreated
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_commit_requires_own_freeze
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_superseded_worker_cannot_change_submission
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_4_write_after_failed_commit_is_not_lost
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_unrestorable_snapshot_is_not_submitted
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_archive_keeps_database_with_unrestorable_snapshot
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_6_login_before_database_is_taken_cannot_write
+FAILED poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE grade]
+ERROR poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE grade]
+ERROR poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE submission]
+ERROR poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE artifact]
+ERROR poc/WORK-POC-06/tests/test_submit.py::test_n15_ac_012_09_sealed_object_survives_delete
+============= 10 failed, 8 passed, 9 deselected, 4 errors in 9.22s =============
