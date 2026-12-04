@@ -25,6 +25,39 @@ MAX_SIZE = 100 * 1024 * 1024
 TERMINATE_WAIT_MS = 1000
 FROZEN_SUFFIX = "_frz"
 
+# схема и были ли у владельца USAGE и CREATE на неё
+OWN_SCHEMAS = (
+    "SELECT nspname, has.usage, has.make FROM pg_namespace n, LATERAL (SELECT"
+    " coalesce(bool_or(a.privilege_type = 'USAGE'), false) AS usage,"
+    " coalesce(bool_or(a.privilege_type = 'CREATE'), false) AS make"
+    " FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a WHERE a.grantee = n.nspowner) has"
+    " WHERE nspname NOT LIKE 'pg\\_%%' AND nspname <> 'information_schema' AND pg_get_userbyid(nspowner) = %s"
+)
+OWN_POLICIES = (
+    "SELECT p.polname, n.nspname, c.relname, ARRAY(SELECT pg_get_userbyid(r) FROM unnest(p.polroles) r)"
+    " FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace"
+    " WHERE (SELECT oid FROM pg_roles WHERE rolname = %s) = ANY (p.polroles)"
+)
+# общие права по умолчанию заменяют встроенные, права в схеме только добавляются к ним
+OWN_DEFAULTS = """
+WITH d AS (
+    SELECT defaclnamespace AS ns, defaclobjtype AS kind, defaclacl AS acl, defaclrole AS owner
+    FROM pg_default_acl WHERE defaclrole = (SELECT oid FROM pg_roles WHERE rolname = %s)),
+actual AS (
+    SELECT d.ns, d.kind, a.grantee, a.privilege_type, a.is_grantable FROM d, aclexplode(d.acl) a),
+builtin AS (
+    SELECT d.ns, d.kind, a.grantee, a.privilege_type, a.is_grantable
+    FROM d, aclexplode(acldefault(CASE d.kind WHEN 'S' THEN 's' ELSE d.kind END, d.owner)) a WHERE d.ns = 0),
+changes AS (
+    SELECT 'REVOKE' AS verb, * FROM (TABLE builtin EXCEPT TABLE actual) r
+    UNION ALL SELECT 'GRANT', * FROM (TABLE actual EXCEPT TABLE builtin) g)
+SELECT verb, n.nspname, kind::text, CASE WHEN grantee <> 0 THEN pg_get_userbyid(grantee) END,
+    privilege_type, is_grantable
+FROM changes LEFT JOIN pg_namespace n ON n.oid = ns
+ORDER BY verb DESC
+"""
+DEFAULT_KINDS = {"r": "TABLES", "S": "SEQUENCES", "f": "FUNCTIONS", "T": "TYPES", "n": "SCHEMAS", "L": "LARGE OBJECTS"}
+
 log = logging.getLogger(__name__)
 
 
@@ -171,6 +204,7 @@ def take(pg, db):
                 _copy(conn, source, name)
             crash("after_clone")
             _reassign(pg, name, db, name)
+            _refuse_unlogged(pg, name)
             with pg.provisioner() as conn:
                 _grant(conn, source, db)
                 _allow(conn, name, False)
@@ -256,24 +290,66 @@ def _copy(conn, source, target):
 
 
 def _reassign(pg, db, old, new):
-    """Передаёт объекты копии новому владельцу, код из базы при этом не выполняется."""
+    """Передаёт объекты и права копии новому владельцу, код из базы при этом не выполняется."""
     ident, was, to = sql.Identifier(db), sql.Identifier(old), sql.Identifier(new)
-    schemas = (
-        "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%%' AND nspname <> 'information_schema'"
-        " AND pg_get_userbyid(nspowner) = %s"
-    )
     with pg.provisioner() as conn:
         _allow(conn, db, True)
     with pg.provisioner(db) as conn:
-        # без CREATE на базе и схемах новый владелец не может принять объекты
+        schemas = conn.execute(OWN_SCHEMAS, [old]).fetchall()
+        # без CREATE на базе и USAGE, CREATE на схемах новый владелец не может принять объекты и политики
         conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(ident, to))
-        for (schema,) in conn.execute(schemas, [old]).fetchall():
-            conn.execute(sql.SQL("GRANT CREATE ON SCHEMA {} TO {}").format(sql.Identifier(schema), to))
+        for schema, _, _ in schemas:
+            conn.execute(sql.SQL("GRANT USAGE, CREATE ON SCHEMA {} TO {}").format(sql.Identifier(schema), to))
         conn.execute(sql.SQL("REASSIGN OWNED BY {} TO {}").format(was, to))
         crash("mid_reassign")
+        # REASSIGN не переносит политики и права по умолчанию, а DROP OWNED их удаляет
+        _move_policies(conn, old, new)
+        _copy_default_acl(conn, old, new)
         # отзывает и права на общих объектах, в том числе CONNECT на исходную базу
         conn.execute(sql.SQL("DROP OWNED BY {}").format(was))
+        for schema, usage, create in schemas:
+            for privilege, had in (("USAGE", usage), ("CREATE", create)):
+                if not had:
+                    query = sql.SQL("REVOKE {} ON SCHEMA {} FROM {}")
+                    conn.execute(query.format(sql.SQL(privilege), sql.Identifier(schema), to))
         conn.execute(sql.SQL("REVOKE CREATE ON DATABASE {} FROM {}").format(ident, to))
+
+
+def _move_policies(conn, old, new):
+    for name, schema, table, roles in conn.execute(OWN_POLICIES, [old]).fetchall():
+        targets = sql.SQL(", ").join(sql.Identifier(new if role == old else role) for role in roles)
+        query = sql.SQL("ALTER POLICY {} ON {} TO {}")
+        conn.execute(query.format(sql.Identifier(name), sql.Identifier(schema, table), targets))
+
+
+def _copy_default_acl(conn, old, new):
+    for verb, schema, kind, grantee, privilege, grantable in conn.execute(OWN_DEFAULTS, [old]).fetchall():
+        target = sql.SQL("PUBLIC") if grantee is None else sql.Identifier(new if grantee == old else grantee)
+        scope = sql.SQL("IN SCHEMA {}").format(sql.Identifier(schema)) if schema else sql.SQL("")
+        query = sql.SQL("ALTER DEFAULT PRIVILEGES FOR ROLE {} {} {} {} ON {} {} {}{}")
+        conn.execute(
+            query.format(
+                sql.Identifier(new),
+                scope,
+                sql.SQL(verb),
+                sql.SQL(privilege),
+                sql.SQL(DEFAULT_KINDS[kind]),
+                sql.SQL("TO" if verb == "GRANT" else "FROM"),
+                target,
+                sql.SQL(" WITH GRANT OPTION" if grantable and verb == "GRANT" else ""),
+            )
+        )
+
+
+def _refuse_unlogged(pg, db):
+    # такие таблицы очищаются после аварии сервера, а SET LOGGED перестроил бы индексы кодом студента
+    query = (
+        "SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE c.relpersistence = 'u' AND c.relkind IN ('r', 'S', 'm', 'p') ORDER BY 1 LIMIT 5"
+    )
+    with pg.provisioner(db) as conn:
+        if found := conn.execute(query).fetchall():
+            raise CopyFailed("unlogged relations: " + ", ".join(row[0] for row in found))
 
 
 def _grant(conn, db, role):
