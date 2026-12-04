@@ -26,7 +26,7 @@ items:
   title: Окружение и CI документации
   depends_on:
   - WORK-M0-001
-  status: ready
+  status: review
   acceptance: Проверки G0-04 и G0-05 воспроизводимы
 - id: WORK-M0-006
   title: G0 review

@@ -2,7 +2,7 @@
 
 Рабочий пакет, не утверждённая версия 1.0. G0 не пройден. Следующая задача: `docs/07-delivery/first-task.md`.
 
-Проверка целостности: `python3 tools/check_baseline.py`.
+Проверки: `uv run python tools/check_docs.py`, окружение описано в `docs/05-development/environment.md`.
 
 ## Навигация
 - `docs/01-product/` — PRD, требования, академические вопросы, change requests.
