@@ -42,7 +42,7 @@ Freeze/drain/pin/manifest/commit; сбои на границах. Подгото
 - `platform_db`: таблицы `attempt`, `operation`, `submission`, `artifact`, `grade`, `outbox`
 - Хранилище: объекты по SHA-256, манифест `open` или `sealed`
 - Малая база: шаблон WORK-POC-01, около 10 000 строк; большая: 1 000 000 строк в `reading`
-- Враждебная база: функция в индексе, materialized view, forced RLS, отозванный у себя `SELECT`, large object
+- Враждебная база: функция в `CHECK`-ограничении (выполняется при загрузке данных под восстанавливающей ролью), функция в индексе, materialized view, forced RLS, отозванный у себя `SELECT`, large object
 
 ### Процедура
 1. Pin: операция, generation и версия движка
