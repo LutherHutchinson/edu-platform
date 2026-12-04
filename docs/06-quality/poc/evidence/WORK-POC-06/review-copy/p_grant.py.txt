@@ -1,0 +1,21 @@
+from common import *
+pg = setup()
+a, att = new(pg)
+b, _ = new(pg)
+sql(a, f"GRANT SELECT ON agro.field TO {b.role}")
+print("send A", send(pg, att))
+# A removes its own grant in the live database, the snapshot keeps it
+sql(a, f"REVOKE SELECT ON agro.field FROM {b.role}")
+snap = ledger.submissions(att)[0][2]
+for i in (1, 2):
+    try:
+        print("archive B", submit.archive(pg, b.db))
+    except Exception as err:
+        print(f"archive B try {i} failed:", type(err).__name__, str(err).replace("\n", " ")[:250])
+print("B db exists", snapshot.exists(pg, b.db), "B archive", ledger.rows("SELECT archive IS NOT NULL, frozen_by FROM environment WHERE name=%s", b.db))
+print("B role", adm("postgres", "SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [b.role]))
+pg.drop_env(a)
+try:
+    pg.drop_env(b); print("B role dropped")
+except Exception as err:
+    print("drop B after A env removed:", str(err).replace("\n"," ")[:200])

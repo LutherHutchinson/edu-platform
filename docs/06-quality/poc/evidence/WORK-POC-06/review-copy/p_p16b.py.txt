@@ -1,0 +1,26 @@
+import time, threading, collections, sys
+from common import *
+pg = setup()
+res = collections.Counter(); sample = None
+CLEAR = sys.argv[1] == "clear"
+Q = "SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid WHERE NOT l.granted AND l.relation='pg_database'::regclass AND a.backend_type='client backend'"
+for i in range(30):
+    env, _ = new(pg)
+    with cluster.admin() as conn, conn.transaction():
+        conn.execute("LOCK TABLE pg_catalog.pg_database IN ACCESS EXCLUSIVE MODE")
+        def login():
+            try: cluster.connect(env.db, env.role, env.password, connect_timeout=20).close()
+            except Exception: pass
+        t = threading.Thread(target=login, daemon=True); t.start()
+        end = time.monotonic() + 3; found = False
+        while time.monotonic() < end:
+            if CLEAR: conn.execute("SELECT pg_stat_clear_snapshot()")
+            if conn.execute(Q).fetchone(): found = True; break
+            time.sleep(0.05)
+        if not found:
+            cached = conn.execute("SELECT count(*) FROM pg_stat_activity").fetchone()
+            conn.execute("SELECT pg_stat_clear_snapshot()")
+            sample = ("cached rows", cached, "after clear", conn.execute(Q).fetchall())
+        res[found] += 1
+    t.join(25); pg.drop_env(env)
+print(sys.argv[1], res, sample)

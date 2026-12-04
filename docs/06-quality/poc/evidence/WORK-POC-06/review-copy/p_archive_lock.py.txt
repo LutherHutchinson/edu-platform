@@ -1,0 +1,21 @@
+from common import *
+pg = setup()
+env, _ = new(pg)
+sql(env, "CREATE TABLE agro.log (n int)")
+orig = submit.take
+def take(pg_, db):
+    snap = orig(pg_, db)
+    # platform database drops the session holding the advisory lock, then maintenance runs
+    adm(cluster.PLATFORM_DB, "SELECT pg_terminate_backend(pid, 1000) FROM pg_locks WHERE locktype='advisory' AND granted")
+    submit.recover(pg_)
+    sql(env, "INSERT INTO agro.log VALUES (1)")
+    print("student write accepted during archive")
+    return snap
+submit.take = take
+try:
+    snap = submit.archive(pg, env.db)
+    print("archive succeeded", snap)
+    copy = submit.reopen(pg, env.db, snap)
+    print("rows in reopened", sql(copy, "SELECT count(*) FROM agro.log"))
+except Exception as err:
+    print(type(err).__name__, err)

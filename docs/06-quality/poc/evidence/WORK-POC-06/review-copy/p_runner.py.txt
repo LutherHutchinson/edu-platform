@@ -1,0 +1,38 @@
+import secrets, tempfile, time, uuid, sys
+from pathlib import Path
+from common import *
+import runner
+sys.path.insert(0, "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/tests")
+from proxy import MuteProxy
+
+pg = setup()
+env, att = new(pg)
+sql(env, "CREATE TABLE agro.log (n int)", f"ALTER ROLE {env.role} SET idle_in_transaction_session_timeout = 0")
+proxy = MuteProxy("c08x", on_request=True)
+key = secrets.token_bytes(32)
+r = runner.Runner(key, Path(tempfile.mkdtemp()) / "runs.db", port=proxy.port)
+r.register(env)
+orig = cluster.terminate_backend
+def unreachable(*a): raise psycopg.OperationalError("control channel is down")
+cluster.terminate_backend = unreachable
+req = runner.Request(str(uuid.uuid4()), env.db, 1, "BEGIN; INSERT INTO agro.log SELECT 1 FROM pg_sleep(2) /* c08x */", 30000)
+tok = runner.sign({"audience": runner.AUDIENCE, "execution_id": req.execution_id, "db_name": env.db, "generation": 1, "expires_at": int(time.time())+60}, key)
+print("runner status", r.execute(req, tok).status)
+time.sleep(0.3)
+try:
+    op = submit.accept(pg, att, "k1")
+    print("submit", submit.run(pg, op))
+except submit.Conflict as err:
+    print("accept", err)
+time.sleep(3)
+S = "SELECT state FROM pg_stat_activity WHERE usename=%s"
+print("orphan backend", adm("postgres", S, [env.role]))
+try:
+    print("second accept", submit.accept(pg, att, "k2"))
+except submit.Conflict as err:
+    print("second accept:", err)
+cluster.terminate_backend = orig
+time.sleep(3)
+print("after control channel is back", adm("postgres", S, [env.role]))
+r.close(); proxy.close()
+adm("postgres", "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename=%s", [env.role])

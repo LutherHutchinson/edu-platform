@@ -1,0 +1,16 @@
+import os, signal, subprocess, sys
+from common import *
+pg = setup()
+env, att = new(pg)
+op = submit.accept(pg, att, "k1")
+for _ in range(3):
+    p = subprocess.run([sys.executable, "worker.py", "run", str(op)], cwd="/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06",
+        env=os.environ | {"POC_CRASH": "after_freeze", "POC_PROVISIONER_PASSWORD": pg._password, "POC_APP_PASSWORD": ledger._PASSWORD})
+    assert p.returncode == -signal.SIGKILL
+submit.recover(pg); submit.cleanup(pg)
+print("op", ledger.rows("SELECT status, tries FROM operation WHERE id=%s", op), "attempt", ledger.rows("SELECT status FROM attempt WHERE id=%s", att))
+try:
+    sql(env, "SELECT 1"); print("env usable")
+except psycopg.Error as err:
+    print("env closed:", str(err).strip().splitlines()[-1][:120])
+print("4th delivery", submit.run(pg, op))

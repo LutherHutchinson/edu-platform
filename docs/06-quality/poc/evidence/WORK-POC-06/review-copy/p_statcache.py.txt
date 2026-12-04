@@ -1,0 +1,14 @@
+"""pg_stat_activity внутри транзакции: виден ли backend, появившийся после первого чтения."""
+
+from common import *
+
+pg = setup()
+env, _ = new(pg)
+Q = "SELECT count(*) FROM pg_stat_activity WHERE usename = %s"
+with cluster.admin() as conn, conn.transaction():
+    print("before login", conn.execute(Q, [env.role]).fetchone())
+    with cluster.connect(env.db, env.role, env.password):
+        print("after login, same transaction", conn.execute(Q, [env.role]).fetchone())
+        conn.execute("SELECT pg_stat_clear_snapshot()")
+        print("after pg_stat_clear_snapshot", conn.execute(Q, [env.role]).fetchone())
+pg.drop_env(env)

@@ -1,0 +1,31 @@
+import time, threading, collections
+from common import *
+pg = setup()
+env, _ = new(pg)
+res = collections.Counter()
+sample = None
+for i in range(40):
+    with cluster.admin() as conn, conn.transaction():
+        conn.execute("LOCK TABLE pg_catalog.pg_database IN ACCESS EXCLUSIVE MODE")
+        out = []
+        def login():
+            try:
+                cluster.connect(env.db, env.role, env.password, connect_timeout=20).close(); out.append("ok")
+            except Exception as e: out.append(str(e)[:80])
+        t = threading.Thread(target=login, daemon=True); t.start()
+        end = time.monotonic() + 3
+        found = False
+        while time.monotonic() < end:
+            pass
+            if conn.execute("SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid WHERE NOT l.granted AND l.relation='pg_database'::regclass AND a.backend_type='client backend'").fetchone():
+                found = True; break
+            time.sleep(0.05)
+        if not found:
+            locks = conn.execute("SELECT l.pid, a.backend_type, a.usename, a.state, l.mode FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid=l.pid WHERE NOT l.granted").fetchall()
+            pass
+            fresh = conn.execute("SELECT l.pid, a.backend_type FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid=l.pid WHERE NOT l.granted").fetchall()
+            sample = (locks, fresh, list(out))
+        res[found] += 1
+    t.join(25)
+    # separate transaction per attempt
+print(res); print(sample)

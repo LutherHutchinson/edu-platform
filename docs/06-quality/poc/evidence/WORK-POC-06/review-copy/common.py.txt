@@ -1,0 +1,26 @@
+import cluster, ledger, snapshot, submit, psycopg
+
+def setup():
+    pg = cluster.Cluster()
+    pg.bootstrap()
+    ledger.setup()
+    return pg
+
+def new(pg):
+    env = pg.create_env()
+    ledger.register(env)
+    return env, ledger.new_attempt(env.db)
+
+def sql(env, *stmts):
+    with cluster.connect(env.db, env.role, env.password) as c:
+        for s in stmts:
+            cur = c.execute(s)
+        return cur.fetchall() if cur.description else None
+
+def adm(db, q, p=None):
+    with cluster.admin(db) as c:
+        cur = c.execute(q, p)
+        return cur.fetchall() if cur.description else None
+
+def send(pg, attempt, key="k1"):
+    return submit.run(pg, submit.accept(pg, attempt, key))
