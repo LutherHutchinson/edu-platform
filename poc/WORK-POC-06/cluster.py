@@ -122,10 +122,20 @@ class Cluster:
     def drop_env(self, env):
         role = sql.Identifier(env.role)
         with self.provisioner() as conn:
+            query = "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s"
+            could_login = conn.execute(query, [env.role]).fetchone() == (True,)
             # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
             conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
-            conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [env.role])
-            conn.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(env.db)))
+            try:
+                conn.execute(
+                    "SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity WHERE usename = %s", [env.role]
+                )
+                # без FORCE: autovacuum сервер останавливает сам, а FORCE требует на это прав
+                conn.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(env.db)))
+            except psycopg.Error:
+                if could_login:
+                    conn.execute(sql.SQL("ALTER ROLE {} LOGIN").format(role))
+                raise
             conn.execute(sql.SQL("DROP ROLE {}").format(role))
 
     def set_password(self, env):

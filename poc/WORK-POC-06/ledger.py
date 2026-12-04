@@ -12,7 +12,7 @@ CREATE TABLE environment (name text PRIMARY KEY, db text NOT NULL, generation in
 CREATE TABLE attempt (id uuid PRIMARY KEY, environment text NOT NULL, status text NOT NULL);
 CREATE TABLE operation (
     id uuid PRIMARY KEY, attempt uuid NOT NULL, key text NOT NULL, generation int NOT NULL,
-    engine_version text NOT NULL, status text NOT NULL, UNIQUE (attempt, key));
+    engine_version text NOT NULL, status text NOT NULL, worker uuid, manifest text, UNIQUE (attempt, key));
 CREATE TABLE submission (
     attempt uuid PRIMARY KEY, key text NOT NULL, operation uuid NOT NULL UNIQUE, generation int NOT NULL,
     engine_version text NOT NULL, manifest text NOT NULL, UNIQUE (attempt, key));
@@ -29,6 +29,9 @@ GRANT USAGE ON SEQUENCE outbox_id_seq TO platform_app;
 
 def setup():
     with cluster.admin(cluster.PLATFORM_DB) as conn:
+        # владелец базы владеет и схемой public, а значит может удалить любую таблицу в ней
+        conn.execute("ALTER DATABASE platform_db OWNER TO postgres")
+        conn.execute("GRANT CONNECT ON DATABASE platform_db TO platform_app")
         conn.execute(SCHEMA)
         conn.execute(f"ALTER ROLE platform_app PASSWORD '{_PASSWORD}'")
 

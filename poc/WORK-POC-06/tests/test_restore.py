@@ -90,21 +90,19 @@ def test_n16_restore_runs_student_code_without_privileges(pg, store, send, work,
 
 
 @pytest.mark.parametrize("kind", TRAPS)
-def test_n16_trap_really_runs_during_restore(pg, store, send, work, kind):
+def test_n16_trap_really_runs_during_restore(send, work, caplog, kind):
     plant(work.env, kind, MARK.format(source=work.env.db, action="RAISE EXCEPTION 'trap ran'"))
-    assert send(work) == "succeeded"
-    with pytest.raises(snapshot.RestoreFailed, match="trap ran"):
-        submit.check_copy(pg, store, work.attempt)
+    assert send(work) == "failed"
+    assert "trap ran" in caplog.text
 
 
-def test_n16_slow_restore_is_stopped_and_cleaned(pg, store, send, work, monkeypatch):
+def test_n16_slow_restore_is_stopped_and_cleaned(send, work, monkeypatch):
     plant(work.env, "check_set_config", MARK.format(source=work.env.db, action="PERFORM pg_sleep(30)"))
-    assert send(work) == "succeeded"
     monkeypatch.setattr(snapshot, "RESTORE_TIMEOUT", 3)
     before = leftovers()
-    with pytest.raises(snapshot.RestoreFailed):
-        submit.check_copy(pg, store, work.attempt)
+    assert send(work) == "failed"
     assert leftovers() == before
+    assert_clean_failure(work)
 
 
 SABOTAGE = {

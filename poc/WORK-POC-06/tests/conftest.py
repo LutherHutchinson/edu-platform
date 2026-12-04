@@ -110,8 +110,14 @@ def make_log(env):
     run_sql(env, "CREATE TABLE agro.log (n int)")
 
 
+def actual_name(db):
+    """Пока среда заморожена, база живёт под другим именем."""
+    frozen = db + snapshot.FROZEN_SUFFIX
+    return frozen if db_exists(frozen) else db
+
+
 def log_count(db):
-    with cluster.admin(db) as conn:
+    with cluster.admin(actual_name(db)) as conn:
         return conn.execute("SELECT count(*) FROM agro.log").fetchone()[0]
 
 

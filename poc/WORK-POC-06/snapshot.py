@@ -67,14 +67,13 @@ def terminate(conn, pid):
 
 
 def freeze(pg, db, token):
-    """После возврата ни один backend роли не жив и не завершает вход."""
+    """После возврата роль не входит, а база переименована: начатый вход её уже не найдёт."""
     claim = "UPDATE environment SET frozen_by = %s WHERE db = %s AND (frozen_by IS NULL OR frozen_by = %s) RETURNING 1"
     if not ledger.rows(claim, token, db, token):
         raise FreezeFailed("environment is busy")
     started = time.monotonic()
     try:
         with control(pg, limit=FREEZE_TIMEOUT) as conn:
-            _restore_name(conn, db)
             _set_login(conn, db, False)
             crash("mid_freeze")
             _confirm(conn, db, started)
@@ -89,10 +88,23 @@ def unfreeze(pg, db, token):
         if not lock.execute(held, [db, token]).fetchone():
             return
         with control(pg) as conn:
-            _restore_name(conn, db)
+            if _current_name(conn, db) != db:
+                _rename(conn, db + FROZEN_SUFFIX, db)
             if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [db]).fetchone():
                 _set_login(conn, db, True)
         lock.execute("UPDATE environment SET frozen_by = NULL WHERE db = %s", [db])
+
+
+def current_name(pg, db):
+    """Имя базы в кластере: у замороженной среды оно отличается."""
+    with control(pg) as conn:
+        return _current_name(conn, db)
+
+
+def _current_name(conn, db):
+    frozen = db + FROZEN_SUFFIX
+    found = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [frozen]).fetchone()
+    return frozen if found else db
 
 
 def _confirm(conn, db, started):
@@ -101,15 +113,14 @@ def _confirm(conn, db, started):
         if backends(conn, db):
             time.sleep(0.05)
             continue
-        # вход, прошедший проверку LOGIN, ещё не виден по роли, но переименованию базы он мешает
+        if _current_name(conn, db) != db:
+            return
+        # переименование отказывает, пока к базе идёт вход, ещё не видимый по роли
         try:
             _rename(conn, db, db + FROZEN_SUFFIX)
         except psycopg.errors.ObjectInUse:
             continue
         crash("mid_rename")
-        _rename(conn, db + FROZEN_SUFFIX, db)
-        if not backends(conn, db):
-            return
     raise FreezeFailed("backends are not confirmed gone")
 
 
@@ -129,17 +140,12 @@ def _rename(conn, old, new):
     conn.execute(sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(old), sql.Identifier(new)))
 
 
-def _restore_name(conn, db):
-    """Возвращает имя базы, если прошлый worker умер между переименованиями."""
-    if conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [db + FROZEN_SUFFIX]).fetchone():
-        _rename(conn, db + FROZEN_SUFFIX, db)
-
-
 def dump(pg, db, path):
     # lock-wait-timeout меньше общего: сервер сам снимет ожидание, даже если клиент уже убит
     wait = f"--lock-wait-timeout={int(DUMP_TIMEOUT * 800)}"
+    name = current_name(pg, db)
     with open(path, "wb") as out:
-        done = _run(pg, DUMP_TIMEOUT, ["pg_dump", "-Fc", wait, "-d", db], stdout=out)
+        done = _run(pg, DUMP_TIMEOUT, ["pg_dump", "-Fc", wait, "-d", name], stdout=out)
     if done.returncode:
         raise DumpFailed(_stderr(done))
     if path.stat().st_size > MAX_DUMP:
@@ -147,11 +153,12 @@ def dump(pg, db, path):
 
 
 def verify(pg, path):
-    """Читает архив целиком: обрезанный дамп виден только так."""
-    with open(path, "rb") as src:
-        done = _run(pg, DUMP_TIMEOUT, ["pg_restore", "--exit-on-error", "-f", "/dev/null"], stdin=src)
-    if done.returncode:
-        raise DumpFailed(_stderr(done))
+    """Пробное восстановление: читаемый архив ещё не значит восстановимый."""
+    try:
+        env = restore(pg, path)
+    except RestoreFailed as err:
+        raise DumpFailed(f"snapshot is not restorable: {err}") from err
+    pg.drop_env(env)
 
 
 def restore(pg, path, generation=1):

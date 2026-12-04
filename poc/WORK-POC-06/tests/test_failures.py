@@ -16,6 +16,7 @@ import storage
 import submit
 from conftest import (
     Background,
+    actual_name,
     assert_clean_failure,
     leftovers,
     run_sql,
@@ -73,12 +74,17 @@ def test_c10_ac_006_07_old_generation_is_not_committed(send, work, monkeypatch):
 def test_c10_commit_waits_for_concurrent_generation_change(pg, store, work):
     op = submit.accept(pg, work.attempt, "k1")
     manifest = submit.take(pg, store, work.env.db)
-    with ledger.app(autocommit=False) as other:
-        other.execute(BUMP, [work.name])
-        call = Background(lambda: submit.commit(store, op, manifest))
-        time.sleep(0.5)
-        other.commit()
-    assert isinstance(call.wait().error, submit.Conflict)
+    snapshot.freeze(pg, work.env.db, op)
+    try:
+        with ledger.app(autocommit=False) as other:
+            other.execute(BUMP, [work.name])
+            call = Background(lambda: submit.commit(store, op, manifest))
+            time.sleep(0.5)
+            other.commit()
+        error = call.wait().error
+    finally:
+        snapshot.unfreeze(pg, work.env.db, op)
+    assert isinstance(error, submit.Conflict) and str(error) == "generation"
     assert ledger.submissions(work.attempt) == []
 
 
@@ -224,24 +230,27 @@ def test_b13_oversized_dump_is_not_sealed(store, send, work, monkeypatch):
     assert_nothing_published(store, work)
 
 
-def test_b13_dump_timeout_is_not_sealed(store, send, work, monkeypatch):
+def test_b13_dump_timeout_is_not_sealed(pg, store, work, monkeypatch):
     monkeypatch.setattr(snapshot, "DUMP_TIMEOUT", 3)
+    op = submit.accept(pg, work.attempt, "k1")
     query = "SELECT count(*) FROM pg_stat_activity WHERE datname = %s AND application_name = 'pg_dump'"
     with cluster.admin() as watcher, contextlib.ExitStack() as held:
 
         def lock(*args):
-            conn = held.enter_context(cluster.admin(work.env.db))
+            conn = held.enter_context(cluster.admin(actual_name(work.env.db)))
             held.enter_context(conn.transaction())
             conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
 
         dumped = spy(monkeypatch, "dump", before=lock)
-        assert send(work) == "failed"
+        assert submit.run(pg, store, op) == "failed"
         # проверка при удержанной блокировке: после неё зависший дамп мог бы незаметно доработать
         deadline = time.monotonic() + 3
-        while watcher.execute(query, [work.env.db]).fetchone() != (0,):
+        while watcher.execute(query, [work.env.db + snapshot.FROZEN_SUFFIX]).fetchone() != (0,):
             assert time.monotonic() < deadline, "pg_dump backend is still alive"
             time.sleep(0.1)
     assert dumped
+    # посторонняя сессия не давала вернуть имя базы, следующая доставка это доделывает
+    assert submit.run(pg, store, op) == "failed"
     assert_nothing_published(store, work)
 
 

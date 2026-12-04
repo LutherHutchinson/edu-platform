@@ -20,6 +20,8 @@ class Store:
 
     def create(self, manifest=None, **meta):
         manifest = manifest or uuid.uuid4().hex
+        if self._manifest(manifest).exists():
+            raise Broken("manifest already exists")
         self._write(manifest, {"status": "open", "entries": {}, **meta})
         return manifest
 
