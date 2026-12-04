@@ -208,13 +208,37 @@ def assert_clean_failure(work):
 
 
 def leftovers():
-    """Базы и роли сред: неудачное восстановление не должно добавлять новых."""
+    """Базы и роли сред и снимков: неудачная операция не должна добавлять новых."""
     query = (
-        "SELECT 'db', datname FROM pg_database WHERE datname LIKE 'env\\_%'"
-        " UNION SELECT 'role', rolname FROM pg_roles WHERE rolname LIKE 'env\\_%'"
+        "SELECT 'db', datname FROM pg_database WHERE datname ~ '^(env|snap)_'"
+        " UNION SELECT 'role', rolname FROM pg_roles WHERE rolname ~ '^(env|snap)_'"
     )
     with cluster.admin() as conn:
         return set(conn.execute(query).fetchall())
+
+
+def privileges(env):
+    query = (
+        "SELECT rolsuper, rolcreatedb, rolcreaterole, has_database_privilege(oid, %s, 'CREATE'),"
+        " (SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid) FROM pg_roles r WHERE rolname = %s"
+    )
+    with cluster.admin() as conn:
+        return conn.execute(query, [env.db, env.role]).fetchone()
+
+
+def role_row(name):
+    query = "SELECT rolcanlogin, rolconnlimit, rolconfig FROM pg_roles WHERE rolname = %s"
+    with cluster.admin() as conn:
+        return conn.execute(query, [name]).fetchone()
+
+
+def owners(db):
+    query = (
+        "SELECT DISTINCT pg_get_userbyid(relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = relnamespace"
+        " WHERE nspname = 'agro'"
+    )
+    with cluster.admin(db) as conn:
+        return {row[0] for row in conn.execute(query)}
 
 
 def fingerprint(db):
