@@ -8,6 +8,7 @@ import cluster
 import ledger
 import pytest
 import runner
+import snapshot
 import storage
 import submit
 
@@ -31,11 +32,18 @@ def pg():
 
 
 @pytest.fixture(autouse=True)
-def grades_unchanged(pg):
-    query = "SELECT id, score, xmin::text FROM grade ORDER BY id"
-    before = ledger.rows(query)
+def records_unchanged(pg):
+    """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
+    queries = [
+        "SELECT id, score, xmin::text FROM grade",
+        "SELECT attempt, manifest, generation, xmin::text FROM submission",
+        "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+    ]
+    before = [set(ledger.rows(q)) for q in queries]
     yield
-    assert ledger.rows(query) == before
+    grades, *accepted = [set(ledger.rows(q)) for q in queries]
+    assert grades == before[0]
+    assert all(old <= new for old, new in zip(before[1:], accepted, strict=True))
 
 
 @pytest.fixture
@@ -142,6 +150,40 @@ class Background(threading.Thread):
         self.join(timeout)
         assert not self.is_alive(), "background call did not finish"
         return self
+
+
+def spy(monkeypatch, name, before=None, after=None):
+    """Подменяет функцию snapshot и запоминает, что до точки инъекции дошли."""
+    original = getattr(snapshot, name)
+    calls = []
+
+    def wrapped(*args):
+        calls.append(args)
+        if before:
+            before(*args)
+        result = original(*args)
+        if after:
+            after(*args)
+        return result
+
+    monkeypatch.setattr(snapshot, name, wrapped)
+    return calls
+
+
+def assert_clean_failure(work):
+    assert ledger.submissions(work.attempt) == []
+    assert ledger.rows("SELECT status FROM attempt WHERE id = %s", work.attempt) == [("in_progress",)]
+    assert run_sql(work.env, "SELECT 1") == [(1,)]
+
+
+def leftovers():
+    """Базы и роли сред: неудачное восстановление не должно добавлять новых."""
+    query = (
+        "SELECT 'db', datname FROM pg_database WHERE datname LIKE 'env\\_%'"
+        " UNION SELECT 'role', rolname FROM pg_roles WHERE rolname LIKE 'env\\_%'"
+    )
+    with cluster.admin() as conn:
+        return set(conn.execute(query).fetchall())
 
 
 def fingerprint(db):

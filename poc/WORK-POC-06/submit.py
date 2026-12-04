@@ -1,7 +1,5 @@
 """Наивная версия для RED: без токена и проверки generation."""
 
-import os
-import signal
 import tempfile
 import uuid
 from pathlib import Path
@@ -49,11 +47,11 @@ def run(pg, store, op):
     db, _ = ledger.environment(name)
     try:
         snapshot.freeze(pg, db, op)
-        _crash("after_freeze")
+        snapshot.crash("after_freeze")
         manifest = take(pg, store, db)
-        _crash("after_seal")
+        snapshot.crash("after_seal")
         commit(store, op, manifest)
-        _crash("after_commit")
+        snapshot.crash("after_commit")
     except snapshot.SnapshotError:
         fail(op)
         return "failed"
@@ -67,9 +65,10 @@ def take(pg, store, db):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / DUMP
         snapshot.dump(pg, db, path)
-        _crash("after_dump")
+        snapshot.crash("after_dump")
         manifest = store.create(db=db, engine_version=ledger.ENGINE_VERSION)
         store.add(manifest, DUMP, path)
+        snapshot.crash("before_seal")
     store.seal(manifest)
     return manifest
 
@@ -94,6 +93,7 @@ def fail(op):
     ledger.rows(
         "UPDATE attempt SET status = 'in_progress' WHERE id = (SELECT attempt FROM operation WHERE id = %s)", op
     )
+    snapshot.crash("after_fail")
 
 
 def check_copy(pg, store, attempt):
@@ -142,8 +142,3 @@ def _open_transaction(pg, db):
     query = "SELECT 1 FROM pg_stat_activity WHERE usename = %s AND state LIKE 'idle in transaction%%'"
     with snapshot.control(pg) as conn:
         return conn.execute(query, [db]).fetchone() is not None
-
-
-def _crash(point):
-    if os.environ.get("POC_CRASH") == point:
-        os.kill(os.getpid(), signal.SIGKILL)

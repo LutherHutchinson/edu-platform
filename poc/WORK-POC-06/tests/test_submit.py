@@ -3,7 +3,7 @@ import ledger
 import psycopg
 import pytest
 import submit
-from conftest import Background, fingerprint, run_sql, student
+from conftest import Background, Work, fingerprint, run_sql, spy, student
 
 RICH = [
     "CREATE TABLE agro.note (id serial PRIMARY KEY, body text)",
@@ -11,6 +11,7 @@ RICH = [
     "CREATE VIEW agro.big AS SELECT * FROM agro.field WHERE area > 100",
     "CREATE MATERIALIZED VIEW agro.total AS SELECT count(*) AS n FROM agro.reading",
     "SELECT lo_from_bytea(0, 'blob'::bytea)",
+    "GRANT SELECT ON agro.note TO PUBLIC",
 ]
 
 
@@ -44,12 +45,14 @@ def test_p03_check_copy_is_new_database_and_role(pg, store, send, work):
 def test_p03_ac_006_16_reset_returns_last_submission(pg, store, send, work):
     run_sql(work.env, "CREATE TABLE agro.step (n int)", "INSERT INTO agro.step VALUES (1)")
     assert send(work) == "succeeded"
+    run_sql(work.env, "UPDATE agro.step SET n = 2")
+    assert send(Work(work.env, ledger.new_attempt(work.name))) == "succeeded"
     before = fingerprint(work.env.db)
     run_sql(work.env, "DROP TABLE agro.step")
     new = submit.reset(pg, store, work.name, 1)
     assert new.generation == 2
     assert fingerprint(new.db) == before
-    assert run_sql(new, "SELECT n FROM agro.step") == [(1,)]
+    assert run_sql(new, "SELECT n FROM agro.step") == [(2,)]
 
 
 def test_p03_reset_without_submission_uses_template(pg, store, work):
@@ -76,8 +79,34 @@ def test_c14_same_key_concurrently_gives_one_result(pg, store, work):
     assert first.result == second.result
     runs = [Background(lambda: submit.run(pg, store, first.result)) for _ in range(2)]
     done = [r.wait(90) for r in runs]
-    assert [r.error for r in done] == [None, None]
-    assert [r.result for r in done] == ["succeeded", "succeeded"]
+    # второму worker можно ответить отказом, важен общий итог
+    assert all(r.error is None or isinstance(r.error, submit.Conflict) for r in done)
+    assert submit.run(pg, store, first.result) == "succeeded"
+    assert len(ledger.submissions(work.attempt)) == 1
+    run_sql(work.env, "SELECT 1")
+
+
+def test_c14_redelivery_during_dump_keeps_environment_frozen(pg, store, work, monkeypatch):
+    op = submit.accept(pg, work.attempt, "k1")
+    nested, writes = [], []
+
+    def redeliver(*args):
+        if nested:
+            return
+        nested.append(None)
+        nested[0] = Background(lambda: submit.run(pg, store, op))
+        # ждать конца нельзя: реализация вправе поставить второго worker в очередь за первым
+        nested[0].join(10)
+        try:
+            student(work.env).close()
+            writes.append(True)
+        except psycopg.OperationalError:
+            writes.append(False)
+
+    spy(monkeypatch, "dump", before=redeliver)
+    assert submit.run(pg, store, op) == "succeeded"
+    nested[0].wait(90)
+    assert writes == [False]
     assert len(ledger.submissions(work.attempt)) == 1
 
 

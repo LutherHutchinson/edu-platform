@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import signal
 import subprocess
 from pathlib import Path
 
@@ -33,6 +34,11 @@ class RestoreFailed(SnapshotError):
     pass
 
 
+def crash(point):
+    if os.environ.get("POC_CRASH") == point:
+        os.kill(os.getpid(), signal.SIGKILL)
+
+
 def control(pg, db="postgres"):
     return cluster.connect(db, "provisioner", pg._password, port=PORT, sslmode="disable")
 
@@ -48,6 +54,7 @@ def terminate(conn, pid):
 def freeze(pg, db, token):
     with control(pg) as conn:
         conn.execute(sql.SQL("ALTER ROLE {} SET default_transaction_read_only = on").format(sql.Identifier(db)))
+        crash("mid_freeze")
 
 
 def unfreeze(pg, db, token):

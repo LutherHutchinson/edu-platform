@@ -2,6 +2,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -12,41 +13,86 @@ import pytest
 import snapshot
 import storage
 import submit
-from conftest import db_exists, run_sql, student
+from conftest import (
+    Background,
+    assert_clean_failure,
+    leftovers,
+    run_sql,
+    spy,
+    student,
+    wait_active,
+)
 
 ROOT = Path(__file__).parent.parent
 
 
-def during_dump(monkeypatch, action):
-    original = snapshot.dump
-
-    def wrapped(*args):
-        action()
-        original(*args)
-
-    monkeypatch.setattr(snapshot, "dump", wrapped)
+def error_of(call):
+    try:
+        call()
+    except Exception as err:
+        return err
 
 
-def test_c10_reset_during_freeze_conflicts(pg, store, send, work, monkeypatch):
+def test_c10_reset_during_dump_conflicts(pg, store, send, work, monkeypatch):
     seen = []
-
-    def reset():
-        try:
-            submit.reset(pg, store, work.name, 1)
-        except Exception as err:
-            seen.append(err)
-
-    during_dump(monkeypatch, reset)
-    assert send(work) == "succeeded"
+    spy(monkeypatch, "dump", before=lambda *args: seen.append(error_of(lambda: submit.reset(pg, store, work.name, 1))))
+    outcome = Background(lambda: send(work)).wait(90)
     assert [type(err) for err in seen] == [submit.Conflict]
+    assert outcome.result == "succeeded"
     assert ledger.environment(work.name) == (work.env.db, 1)
 
 
-def test_c10_ac_006_07_old_generation_is_not_committed(pg, store, send, work, monkeypatch):
-    bump = "UPDATE environment SET generation = 2 WHERE name = %s"
-    during_dump(monkeypatch, lambda: ledger.rows(bump, work.name))
+def test_c10_reset_during_drain_conflicts(pg, store, send, work, monkeypatch):
+    seen = []
+
+    def reset(*args):
+        if not seen:
+            seen.append(error_of(lambda: submit.reset(pg, store, work.name, 1)))
+
+    spy(monkeypatch, "terminate", before=reset)
+    monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", 0.5)
+    writer = Background(lambda: run_sql(work.env, "SELECT pg_sleep(10) /* c10 */"))
+    wait_active(work.env.db, "c10")
+    outcome = Background(lambda: send(work)).wait(90)
+    writer.wait()
+    assert [type(err) for err in seen] == [submit.Conflict]
+    assert outcome.result == "succeeded"
+
+
+BUMP = "UPDATE environment SET generation = 2 WHERE name = %s"
+
+
+def test_c10_ac_006_07_old_generation_is_not_committed(send, work, monkeypatch):
+    dumped = spy(monkeypatch, "dump", before=lambda *args: ledger.rows(BUMP, work.name))
     assert send(work) == "failed"
+    assert dumped
     assert ledger.submissions(work.attempt) == []
+
+
+def test_c10_commit_waits_for_concurrent_generation_change(pg, store, work):
+    op = submit.accept(pg, work.attempt, "k1")
+    manifest = submit.take(pg, store, work.env.db)
+    with ledger.app(autocommit=False) as other:
+        other.execute(BUMP, [work.name])
+        call = Background(lambda: submit.commit(store, op, manifest))
+        time.sleep(0.5)
+        other.commit()
+    assert isinstance(call.wait().error, submit.Conflict)
+    assert ledger.submissions(work.attempt) == []
+
+
+def test_c11_second_operation_cannot_take_over_freeze(pg, work):
+    first, second = uuid.uuid4(), uuid.uuid4()
+    snapshot.freeze(pg, work.env.db, first)
+    try:
+        with pytest.raises(snapshot.SnapshotError):
+            snapshot.freeze(pg, work.env.db, second)
+        snapshot.unfreeze(pg, work.env.db, second)
+        with pytest.raises(psycopg.Error):
+            student(work.env).close()
+    finally:
+        snapshot.unfreeze(pg, work.env.db, first)
+    run_sql(work.env, "SELECT 1")
 
 
 def test_c11_stale_unfreeze_keeps_new_freeze(pg, work):
@@ -83,73 +129,124 @@ def kill_worker(pg, store, op, point):
     assert done.returncode == -signal.SIGKILL
 
 
-@pytest.mark.parametrize("point", ["after_freeze", "after_dump", "after_seal", "after_commit"])
+POINTS = ["mid_freeze", "after_freeze", "after_dump", "before_seal", "after_seal", "after_commit", "after_fail"]
+
+
+@pytest.mark.parametrize("point", POINTS)
 def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
     op = submit.accept(pg, work.attempt, "k1")
     kill_worker(pg, store, op, point)
-    assert submit.run(pg, store, op) == "succeeded"
+    with pytest.raises(psycopg.OperationalError):
+        student(work.env).close()
+    outcome = submit.run(pg, store, op)
+    if outcome == "failed":
+        assert_clean_failure(work)
+        return
+    assert outcome == "succeeded" and point != "after_fail"
     assert len(ledger.submissions(work.attempt)) == 1
     assert ledger.rows("SELECT count(*) FROM artifact WHERE attempt = %s", work.attempt) == [(1,)]
     assert ledger.rows("SELECT count(*) FROM outbox WHERE attempt = %s", work.attempt) == [(1,)]
     run_sql(work.env, "CREATE TABLE agro.after (n int)")
 
 
-def assert_nothing_published(store, work):
-    assert ledger.submissions(work.attempt) == []
-    assert [m for m in store.sealed() if m["db"] == work.env.db] == []
+@pytest.mark.parametrize("dump_fails", [False, True])
+def test_b12_failed_unfreeze_is_repeated(pg, store, work, monkeypatch, dump_fails):
+    original = snapshot.unfreeze
+    calls = []
+
+    def flaky(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise psycopg.OperationalError("control channel is down")
+        original(*args)
+
+    def broken(*args):
+        raise snapshot.DumpFailed("injected")
+
+    monkeypatch.setattr(snapshot, "unfreeze", flaky)
+    if dump_fails:
+        monkeypatch.setattr(snapshot, "dump", broken)
+    op = submit.accept(pg, work.attempt, "k1")
+    error_of(lambda: submit.run(pg, store, op))
+    assert calls
+    assert submit.run(pg, store, op) == ("failed" if dump_fails else "succeeded")
     run_sql(work.env, "CREATE TABLE agro.after (n int)")
 
 
-def test_b13_truncated_dump_is_not_sealed(pg, store, send, work, monkeypatch):
-    original = snapshot.dump
+def assert_nothing_published(store, work):
+    assert_clean_failure(work)
+    assert [m for m in store.sealed() if m["db"] == work.env.db] == []
 
-    def truncated(pg, db, path):
-        original(pg, db, path)
-        os.truncate(path, path.stat().st_size // 2)
 
-    monkeypatch.setattr(snapshot, "dump", truncated)
+def overwrite(path, data):
+    path.chmod(0o644)
+    path.write_bytes(data)
+
+
+def test_b13_truncated_dump_is_not_sealed(store, send, work, monkeypatch):
+    dumped = spy(monkeypatch, "dump", after=lambda pg, db, path: os.truncate(path, path.stat().st_size // 2))
     assert send(work) == "failed"
+    assert dumped
     assert_nothing_published(store, work)
 
 
-def test_b13_object_changed_before_seal(pg, store, send, work, monkeypatch):
+def test_b13_object_changed_before_seal(store, send, work, monkeypatch):
     original = storage.Store.add
+    added = []
 
     def damaged(self, manifest, name, path):
-        sha = original(self, manifest, name, path)
-        self.object(sha).write_bytes(b"damaged")
-        return sha
+        added.append(original(self, manifest, name, path))
+        overwrite(self.object(added[-1]), b"damaged")
+        return added[-1]
 
     monkeypatch.setattr(storage.Store, "add", damaged)
     assert send(work) == "failed"
+    assert added
     assert_nothing_published(store, work)
 
 
 def test_b13_oversized_dump_is_not_sealed(store, send, work, monkeypatch):
     monkeypatch.setattr(snapshot, "MAX_DUMP", 1024)
+    dumped = spy(monkeypatch, "dump")
     assert send(work) == "failed"
+    assert dumped
     assert_nothing_published(store, work)
 
 
 def test_b13_dump_timeout_is_not_sealed(store, send, work, monkeypatch):
     monkeypatch.setattr(snapshot, "DUMP_TIMEOUT", 3)
-    with cluster.admin(work.env.db) as conn, conn.transaction():
+    dumped = spy(monkeypatch, "dump")
+    query = "SELECT count(*) FROM pg_stat_activity WHERE datname = %s AND application_name = 'pg_dump'"
+    with cluster.admin() as watcher, cluster.admin(work.env.db) as conn, conn.transaction():
         conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
         assert send(work) == "failed"
+        # проверка при удержанной блокировке: после неё зависший дамп мог бы незаметно доработать
+        deadline = time.monotonic() + 3
+        while watcher.execute(query, [work.env.db]).fetchone() != (0,):
+            assert time.monotonic() < deadline, "pg_dump backend is still alive"
+            time.sleep(0.1)
+    assert dumped
     assert_nothing_published(store, work)
-    query = "SELECT count(*) FROM pg_stat_activity WHERE datname = %s AND application_name = 'pg_dump'"
-    with cluster.admin() as conn:
-        assert conn.execute(query, [work.env.db]).fetchone() == (0,)
 
 
 def test_b13_replaced_object_is_not_restored(pg, store, send, work):
     assert send(work) == "succeeded"
     manifest = ledger.submissions(work.attempt)[0][2]
     other = pg.create_env()
-    with student(other) as conn:
-        conn.execute("CREATE TABLE agro.foreign_data (n int)")
-    path = store.fetch(manifest, submit.DUMP)
-    path.write_bytes(store.fetch(submit.take(pg, store, other.db), submit.DUMP).read_bytes())
+    run_sql(other, "CREATE TABLE agro.foreign_data (n int)")
+    foreign = store.fetch(submit.take(pg, store, other.db), submit.DUMP).read_bytes()
+    overwrite(store.fetch(manifest, submit.DUMP), foreign)
+    before = leftovers()
     with pytest.raises(storage.Broken):
         submit.check_copy(pg, store, work.attempt)
-    assert db_exists(work.env.db)
+    assert leftovers() == before
+
+
+def test_b13_truncated_dump_is_not_restored(pg, work, tmp_path):
+    path = tmp_path / "db.dump"
+    snapshot.dump(pg, work.env.db, path)
+    os.truncate(path, path.stat().st_size // 2)
+    before = leftovers()
+    with pytest.raises(snapshot.RestoreFailed):
+        snapshot.restore(pg, path)
+    assert leftovers() == before
