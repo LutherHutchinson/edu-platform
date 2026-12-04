@@ -106,13 +106,12 @@ def test_c05_login_past_role_check_cannot_write_after_freeze(pg, work):
     time.sleep(1)
     assert login.is_alive()
     try:
+        # freeze обязан дождаться такого входа и закрыть его, а не просто отказаться
         with frozen(pg, work.env.db):
             login.wait()
             if login.error is None:
                 assert_write_rejected(login.result)
             assert log_count(work.env.db) == 0
-    except snapshot.SnapshotError:
-        pass
     finally:
         login.wait()
         if login.result:

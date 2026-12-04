@@ -46,7 +46,7 @@ Freeze/drain/pin/manifest/commit; сбои на границах. Подгото
 
 ### Процедура
 1. Pin: операция, generation и версия движка
-2. Freeze с токеном операции: `ALTER ROLE ... NOLOGIN`, drain, завершение оставшихся backend, пока в `pg_stat_activity` не останется ни одного. Режим read-only барьером не считается: роль снимает его сама
+2. Freeze с токеном операции: `ALTER ROLE ... NOLOGIN`, drain, завершение оставшихся backend, пока в `pg_stat_activity` не останется ни одного, затем переименование базы и обратно: оно отказывает, пока к базе идёт уже начатый вход. Режим read-only барьером не считается: роль снимает его сама. Переименование добавлено владельцем 2026-12-04 по итогам RED
 3. Дамп, SHA-256, seal манифеста
 4. Commit: Submission, артефакт и outbox одной транзакцией
 5. Unfreeze только своим токеном
@@ -132,4 +132,4 @@ RED на наивной реализации: [red.txt](evidence/WORK-POC-06/red
 
 Наблюдения на PostgreSQL 18.6, разовые пробы вне набора тестов:
 - Соединение, прошедшее проверку `LOGIN` и задержанное `post_auth_delay`, после `ALTER ROLE ... NOLOGIN` не находится в `pg_stat_activity` по роли, затем входит и пишет. Условие freeze из процедуры недостаточно
-- `ALTER DATABASE ... RENAME` при таком соединении отказывает с `ObjectInUse`. Пригодность как барьера не проверена
+- `ALTER DATABASE ... RENAME` при таком соединении отказывает с `ObjectInUse`: [проба](evidence/WORK-POC-06/probe-login-race.txt), скрипт `poc/WORK-POC-06/probes/login_race.py`

@@ -1,3 +1,4 @@
+import contextlib
 import os
 import signal
 import subprocess
@@ -129,7 +130,7 @@ def kill_worker(pg, store, op, point):
     assert done.returncode == -signal.SIGKILL
 
 
-POINTS = ["mid_freeze", "after_freeze", "after_dump", "before_seal", "after_seal", "after_commit", "after_fail"]
+POINTS = ["mid_freeze", "mid_rename", "after_freeze", "after_dump", "before_seal", "after_seal", "after_commit", "after_fail"]
 
 
 @pytest.mark.parametrize("point", POINTS)
@@ -143,6 +144,7 @@ def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
         assert_clean_failure(work)
         return
     assert outcome == "succeeded" and point != "after_fail"
+    assert len([m for m in store.sealed() if m["db"] == work.env.db]) == 1
     assert len(ledger.submissions(work.attempt)) == 1
     assert ledger.rows("SELECT count(*) FROM artifact WHERE attempt = %s", work.attempt) == [(1,)]
     assert ledger.rows("SELECT count(*) FROM outbox WHERE attempt = %s", work.attempt) == [(1,)]
@@ -215,10 +217,15 @@ def test_b13_oversized_dump_is_not_sealed(store, send, work, monkeypatch):
 
 def test_b13_dump_timeout_is_not_sealed(store, send, work, monkeypatch):
     monkeypatch.setattr(snapshot, "DUMP_TIMEOUT", 3)
-    dumped = spy(monkeypatch, "dump")
     query = "SELECT count(*) FROM pg_stat_activity WHERE datname = %s AND application_name = 'pg_dump'"
-    with cluster.admin() as watcher, cluster.admin(work.env.db) as conn, conn.transaction():
-        conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
+    with cluster.admin() as watcher, contextlib.ExitStack() as held:
+
+        def lock(*args):
+            conn = held.enter_context(cluster.admin(work.env.db))
+            held.enter_context(conn.transaction())
+            conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
+
+        dumped = spy(monkeypatch, "dump", before=lock)
         assert send(work) == "failed"
         # проверка при удержанной блокировке: после неё зависший дамп мог бы незаметно доработать
         deadline = time.monotonic() + 3
