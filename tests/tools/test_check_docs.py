@@ -167,3 +167,8 @@ def test_broken_json(repo):
     write(repo, "docs/bad.schema.json", "{")
     errors = cd.check_json(repo)
     assert len(errors) == 1 and errors[0].startswith("json: docs/bad.schema.json")
+
+
+def test_local_pdf_not_in_manifest(repo):
+    write(repo, "sources/local.pdf", "private\n")
+    assert cd.check_manifest(repo) == []

@@ -10,3 +10,5 @@ __pycache__/
 .ruff_cache/
 node_modules/
 *.sqlite3
+# PDF РПД содержат подписи и ФИО сотрудников
+sources/*.pdf
