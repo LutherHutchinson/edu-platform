@@ -32,4 +32,4 @@ records:
 - id: WORK-ADR-004
   family: EXEC
   path: adr/WORK-ADR-004-snapshot-copy.md
-  status: proposed
+  status: provisional
