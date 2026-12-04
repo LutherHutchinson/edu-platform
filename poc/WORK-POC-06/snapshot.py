@@ -128,9 +128,10 @@ def unfreeze(pg, db, token):
                 _rename(conn, db + FROZEN_SUFFIX, db)
             if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [db]).fetchone():
                 # права на базу могли пропасть, если копирование оборвалось после DROP OWNED
+                # роль без базы остаётся закрытой: на неё могли сослаться права в чужом снимке
                 if cluster._db_exists(conn, db):
                     _grant(conn, db, db)
-                _set_login(conn, db, True)
+                    _set_login(conn, db, True)
         lock.execute("UPDATE environment SET frozen_by = NULL WHERE db = %s", [db])
 
 

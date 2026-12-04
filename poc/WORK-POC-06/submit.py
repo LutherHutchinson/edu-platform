@@ -200,13 +200,20 @@ def reset(pg, name, expected_generation):
 
 def _replace(pg, old, new):
     try:
-        pg.drop_env(old)
+        _drop(pg, old)
+    except psycopg.Error:
+        pg.drop_env(new)
+        raise
+
+
+def _drop(pg, env):
+    """Отказ удалить роль после удаления базы не отменяет операцию."""
+    try:
+        pg.drop_env(env)
     except psycopg.Error as err:
-        if snapshot.exists(pg, old.db):
-            pg.drop_env(new)
+        if snapshot.exists(pg, env.db):
             raise
-        # базы уже нет, новая среда единственная рабочая
-        log.warning("old role is left: role=%s err=%r", old.role, err)
+        log.warning("role is left: role=%s err=%r", env.role, err)
 
 
 def archive(pg, name):
@@ -220,7 +227,7 @@ def archive(pg, name):
             snap = take(pg, db)
             ledger.rows("UPDATE environment SET archive = %s WHERE name = %s", snap, name)
             # удаляется под замороженным именем: возврат имени открыл бы вход, уже прошедший проверку LOGIN
-            pg.drop_env(cluster.Env(snapshot.current_name(pg, db), db, "", generation))
+            _drop(pg, cluster.Env(snapshot.current_name(pg, db), db, "", generation))
             snapshot.crash("after_drop")
         finally:
             _thaw(pg, db, token)
