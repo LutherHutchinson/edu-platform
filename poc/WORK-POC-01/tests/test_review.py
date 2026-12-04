@@ -108,11 +108,11 @@ def test_c13_late_result_of_old_generation_dropped(pg, svc, env, make_request, m
         svc.get(req.execution_id, make_token(reused))
 
 
-def _raise(pid):
+def _raise(pid, db):
     raise cluster.psycopg.OperationalError("runner_ctl unavailable")
 
 
-@pytest.mark.parametrize("terminate", [_raise, lambda pid: False], ids=["error", "not-confirmed"])
+@pytest.mark.parametrize("terminate", [_raise, lambda pid, db: False], ids=["error", "not-confirmed"])
 def test_b10_failed_terminate_is_unknown(svc, env, make_request, make_token, monkeypatch, terminate):
     monkeypatch.setattr(cluster, "terminate_backend", terminate)
     req = make_request(env, SWALLOW_CANCEL, timeout_ms=1000)

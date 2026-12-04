@@ -1,5 +1,8 @@
+import contextlib
 import os
 import secrets
+import socket
+import threading
 from dataclasses import dataclass, field
 
 import psycopg
@@ -7,10 +10,12 @@ from psycopg import sql
 
 HOST = "127.0.0.1"
 PORT = 55432
+CONTROL_PORT = PORT
 PLATFORM_DB = "platform_db"
 TEMPLATE_DB = "tpl_agro"
 CANARY = "canary-platform"
 TERMINATE_WAIT_MS = 1000
+CONTROL_DEADLINE = 3.0
 _CTL_PASSWORD = secrets.token_hex(16)
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 
@@ -33,16 +38,45 @@ def admin(db="postgres"):
     return connect(db, "postgres", os.environ["POC_PG_PASSWORD"])
 
 
-def terminate_backend(pid):
-    """True, только если backend завершился за отведённое время."""
-    with connect("postgres", "runner_ctl", _CTL_PASSWORD) as conn:
-        return conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS]).fetchone()[0]
+def terminate_backend(pid, db):
+    """True: завершён, None: своего backend уже нет, False: завершение не подтверждено."""
+    # проверка владельца и остановка одним запросом: переиспользованный pid не заденет чужой backend
+    query = (
+        "SELECT pg_terminate_backend(pid, %s) FROM pg_stat_activity WHERE pid = %s AND datname = %s AND usename = %s"
+    )
+    # роль среды называется так же, как база
+    row = _control(query, [TERMINATE_WAIT_MS, pid, db, db])
+    return row[0] if row else None
 
 
 def backend_alive(pid, db):
-    query = "SELECT 1 FROM pg_stat_activity WHERE pid = %s AND datname = %s"
-    with connect("postgres", "runner_ctl", _CTL_PASSWORD) as conn:
-        return conn.execute(query, [pid, db]).fetchone() is not None
+    query = "SELECT 1 FROM pg_stat_activity WHERE pid = %s AND datname = %s AND usename = %s"
+    return _control(query, [pid, db, db]) is not None
+
+
+def disconnect(conn):
+    """Рвёт сокет, чтобы поток, ждущий ответа, получил ошибку."""
+    with contextlib.suppress(psycopg.Error, OSError):
+        with socket.socket(fileno=os.dup(conn.fileno())) as sock:
+            sock.shutdown(socket.SHUT_RDWR)
+
+
+def _control(query, params):
+    kw = {"port": CONTROL_PORT, "sslmode": "disable", "connect_timeout": 2}
+    with connect("postgres", "runner_ctl", _CTL_PASSWORD, **kw) as conn, _deadline(conn, CONTROL_DEADLINE):
+        return conn.execute(query, params).fetchone()
+
+
+@contextlib.contextmanager
+def _deadline(conn, seconds):
+    # connect_timeout не ограничивает запрос, а statement_timeout не спасает от потерянного ответа
+    timer = threading.Timer(seconds, disconnect, [conn])
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        timer.join()
 
 
 class Cluster:

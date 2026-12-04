@@ -23,7 +23,7 @@ LONG_STUBBORN = (
 )
 
 
-def broken_terminate(pid):
+def broken_terminate(pid, db):
     raise cluster.psycopg.OperationalError("runner_ctl unavailable")
 
 
@@ -154,11 +154,11 @@ class FlakyTerminate:
         self.attempts = 0
         self._real = cluster.terminate_backend
 
-    def __call__(self, pid):
+    def __call__(self, pid, db):
         self.attempts += 1
         if self.attempts <= self.failures:
-            broken_terminate(pid)
-        return self._real(pid)
+            broken_terminate(pid, db)
+        return self._real(pid, db)
 
 
 def test_ac_007_07_stop_is_retried_without_requests(svc, env, make_request, make_token, monkeypatch):

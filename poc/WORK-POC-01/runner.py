@@ -1,7 +1,5 @@
 import contextlib
 import logging
-import os
-import socket
 import threading
 from dataclasses import dataclass
 
@@ -96,12 +94,15 @@ class Runner:
     def _settle(self, owner=None):
         """Пытается завершить backend запусков с неизвестным исходом."""
         for execution_id, pid, db in self._registry.suspects(owner):
+            if self._closed.is_set():
+                return
             try:
-                gone = not cluster.backend_alive(pid, db) or cluster.terminate_backend(pid)
+                # проверка отдельно: запрос мог закончиться сам, даже если остановить его не получается
+                stopped = cluster.terminate_backend(pid, db) if cluster.backend_alive(pid, db) else None
             except psycopg.Error as err:
                 log.warning("backend state unknown: execution=%s err=%r", execution_id, err)
                 continue
-            if gone:
+            if stopped is not False:
                 self._registry.release(execution_id)
 
     def _retry(self):
@@ -206,15 +207,14 @@ class _Watchdog:
             return
         # граница потока: любая ошибка должна дойти до основного
         try:
-            self.terminated = cluster.terminate_backend(self._pid)
-            if not self.terminated:
+            stopped = cluster.terminate_backend(self._pid, self._conn.info.dbname)
+            self.terminated = stopped is True
+            if stopped is False:
                 self.failure = RuntimeError("termination not confirmed")
         except Exception as err:
             self.failure = err
-        if self.failure and not self._done.is_set():
-            self._disconnect()
-
-    def _disconnect(self):
-        """Рвёт сокет, чтобы основной поток не ждал конца запроса."""
-        with socket.socket(fileno=os.dup(self._conn.fileno())) as sock, contextlib.suppress(OSError):
-            sock.shutdown(socket.SHUT_RDWR)
+        # без сбоя даём ответу или ошибке время дойти, дальше ждать нечего
+        if self.failure is None and self._done.wait(CANCEL_GRACE):
+            return
+        if not self._done.is_set():
+            cluster.disconnect(self._conn)

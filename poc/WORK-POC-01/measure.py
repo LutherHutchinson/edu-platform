@@ -41,7 +41,7 @@ def terminate(pg, env, monitor):
     confirmed = []
 
     def kill(conn):
-        if not cluster.terminate_backend(conn.info.backend_pid):
+        if not cluster.terminate_backend(conn.info.backend_pid, conn.info.dbname):
             raise RuntimeError("termination not confirmed")
         confirmed.append(time.perf_counter())
 
