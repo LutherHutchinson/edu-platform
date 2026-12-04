@@ -1,0 +1,55 @@
+date: 2026-12-04 14:22 MSK
+base commit: e6f218ebfb827ff80782157bc828e43919877a54, second review tests, Runner accepts the registry argument and ignores it
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests/test_recovery.py -v --tb=short -p no:cacheprovider
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 6 items
+
+poc/WORK-POC-01/tests/test_recovery.py::test_c13_swap_between_authorization_and_lookup FAILED [ 16%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b10_unconfirmed_stop_blocks_environment FAILED [ 33%]
+poc/WORK-POC-01/tests/test_recovery.py::test_reset_unblocks_environment PASSED [ 50%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b15_cut_during_update_stops_orphan FAILED [ 66%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-stopped] FAILED [ 83%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-alive] FAILED [100%]
+
+=================================== FAILURES ===================================
+________________ test_c13_swap_between_authorization_and_lookup ________________
+poc/WORK-POC-01/tests/test_recovery.py:57: in test_c13_swap_between_authorization_and_lookup
+    assert not (swapped_inside and result), "old rows returned after the environment was replaced"
+E   AssertionError: old rows returned after the environment was replaced
+E   assert not (True and Result(status='succeeded', rows=[('canary-env_afc99f72e832176a',)], error=None))
+_________________ test_b10_unconfirmed_stop_blocks_environment _________________
+poc/WORK-POC-01/tests/test_recovery.py:70: in test_b10_unconfirmed_stop_blocks_environment
+    assert_blocked(svc, env, make_request, make_token)
+poc/WORK-POC-01/tests/test_recovery.py:24: in assert_blocked
+    with pytest.raises(runner.Rejected, match="environment_blocked"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+------------------------------ Captured log call -------------------------------
+WARNING  runner:runner.py:125 terminate failed: execution=50a13cf0-60b5-4f10-a89d-7959eef5c623 err=OperationalError('runner_ctl unavailable')
+___________________ test_b15_cut_during_update_stops_orphan ____________________
+poc/WORK-POC-01/tests/test_recovery.py:98: in test_b15_cut_during_update_stops_orphan
+    assert not running(env, "slow")
+E   AssertionError: assert not True
+E    +  where True = running(Env(db='env_ec622440fa79fe90', role='env_ec622440fa79fe90', generation=1), 'slow')
+_______________ test_c16_restart_does_not_rerun[orphan-stopped] ________________
+poc/WORK-POC-01/tests/test_recovery.py:133: in test_c16_restart_does_not_rerun
+    assert svc.get(req.execution_id, token).status == "unknown"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'status'
+________________ test_c16_restart_does_not_rerun[orphan-alive] _________________
+poc/WORK-POC-01/tests/test_recovery.py:133: in test_c16_restart_does_not_rerun
+    assert svc.get(req.execution_id, token).status == "unknown"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'status'
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_c13_swap_between_authorization_and_lookup
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_b10_unconfirmed_stop_blocks_environment
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_b15_cut_during_update_stops_orphan
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-stopped]
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-alive]
+========================= 5 failed, 1 passed in 6.34s ==========================
+exit: 1
