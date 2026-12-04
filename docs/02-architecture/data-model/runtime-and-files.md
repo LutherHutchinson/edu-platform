@@ -4,9 +4,11 @@
 | Сущность | Поля | Ограничения и состояния | Сценарии |
 |---|---|---|---|
 | EnvironmentTemplate | engine, engine_version, init_script, checksum | неизменяем | AC-006-01 |
-| Workspace | owner, offering_uuid, kind, scope_uuid | unique owner, offering, kind, scope; kind: practice, sandbox; scope: задание или серия, для sandbox пусто (уникальность через nulls not distinct) | AC-006-02, 10 |
+| Workspace | owner, offering_uuid, kind, scope_uuid | unique owner, offering, kind, scope; kind: practice, sandbox, check; scope: задание или серия, для check запуск проверки, для sandbox пусто (уникальность через nulls not distinct) | AC-006-02, 10 |
 | Environment | workspace, template, profile, current_generation, status, last_activity_at | одна на workspace; status: provisioning, ready, resetting, archiving, archived, failed | AC-006-08, 13, 17 |
 | EnvironmentGeneration | environment, number, db_name, db_role, origin, restored_from, archive | unique environment и number; db_name уникален и случаен; origin: template, snapshot, archive | AC-006-03, 07, 11, 14, 16 |
+
+Среда kind check создаётся из снимка отправки на время проверки и студенту не видна.
 
 Операция с номером поколения, отличным от текущего, отклоняется (fencing). Очистка по неактивности переводит среду в archiving условным обновлением по version; для серии база удаляется только после записи archive (AC-006-15).
 

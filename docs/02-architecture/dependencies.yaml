@@ -113,5 +113,6 @@ events:
 - name: SubmissionAccepted
   producer: assignments
   consumers:
+  - assessment
   - notifications
   delivery: outbox

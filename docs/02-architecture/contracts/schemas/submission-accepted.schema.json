@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubmissionAccepted",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "type",
+    "version",
+    "occurred_at",
+    "correlation_id",
+    "submission",
+    "enrollment",
+    "assignment"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "SubmissionAccepted"
+    },
+    "version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "submission": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "enrollment": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignment": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}
