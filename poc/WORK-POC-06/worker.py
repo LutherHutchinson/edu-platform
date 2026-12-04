@@ -23,6 +23,8 @@ if __name__ == "__main__":
     command, target = sys.argv[1:]
     if command == "run":
         submit.run(pg, uuid.UUID(target))
+    elif command == "take":
+        submit.take(pg, target)
     elif command == "restore":
         submit.check_copy(pg, uuid.UUID(target))
     else:

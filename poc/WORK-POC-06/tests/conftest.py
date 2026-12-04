@@ -253,12 +253,27 @@ def fingerprint(db):
         "SELECT sequencename, last_value FROM pg_sequences WHERE schemaname = 'agro' ORDER BY 1",
         "SELECT loid, pageno, encode(data, 'hex') FROM pg_largeobject ORDER BY 1, 2",
     ]
+    # имя роли среды совпадает с именем базы и различается у копии
+    rights = [
+        "SELECT nspname, ARRAY(SELECT replace(a::text, current_database(), 'self')"
+        " FROM unnest(coalesce(nspacl, acldefault('n', nspowner))) a ORDER BY 1)"
+        " FROM pg_namespace WHERE nspname = 'agro'",
+        "SELECT relname, relpersistence, ARRAY(SELECT replace(a::text, current_database(), 'self')"
+        " FROM unnest(coalesce(relacl, acldefault(CASE relkind WHEN 'S' THEN 's' ELSE 'r' END::\"char\", relowner))) a"
+        " ORDER BY 1) FROM pg_class WHERE relnamespace = 'agro'::regnamespace ORDER BY 1",
+        "SELECT tablename, policyname, permissive, cmd, qual, with_check,"
+        " ARRAY(SELECT replace(r::text, current_database(), 'self') FROM unnest(roles) r ORDER BY 1)"
+        " FROM pg_policies ORDER BY 1, 2",
+        "SELECT defaclnamespace::regnamespace::text, defaclobjtype::text,"
+        " ARRAY(SELECT replace(a::text, current_database(), 'self') FROM unnest(defaclacl) a ORDER BY 1)"
+        " FROM pg_default_acl ORDER BY 1, 2",
+    ]
     tables = (
         "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname = 'agro'"
         " UNION SELECT format('%I.%I', schemaname, matviewname) FROM pg_matviews WHERE schemaname = 'agro' ORDER BY 1"
     )
     with cluster.admin(db) as conn:
-        state = [conn.execute(query).fetchall() for query in schema]
+        state = [conn.execute(query).fetchall() for query in [*schema, *rights]]
         for (table,) in conn.execute(tables).fetchall():
             digest = f"SELECT count(*), md5(string_agg(t::text, ',' ORDER BY t::text)) FROM {table} t"
             state.append((table, conn.execute(digest).fetchone()))
