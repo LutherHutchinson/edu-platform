@@ -243,9 +243,20 @@ def discard(pg, name):
         with ledger.app(autocommit=False) as conn:
             # удаление строки первым: внешний ключ не даст убрать нужный снимок
             conn.execute("DELETE FROM db_copy WHERE name = %s", [name])
+            _stop_copy(pg, name)
             pg.drop_env(cluster.Env(name, name, ""))
     except psycopg.errors.ForeignKeyViolation as err:
         raise SnapshotError(f"snapshot is referenced: {name}") from err
+
+
+def _stop_copy(pg, name):
+    """Дожидается конца копирования, пережившего своего клиента: иначе база появится уже после удаления."""
+    query = "SELECT pid FROM pg_stat_activity WHERE application_name = %s AND pid <> pg_backend_pid()"
+    with control(pg) as conn:
+        for pid in [row[0] for row in conn.execute(query, [name]).fetchall()]:
+            terminate(conn, pid)
+        if conn.execute(query, [name]).fetchone():
+            raise SnapshotError(f"copy is still running: {name}")
 
 
 @contextlib.contextmanager
@@ -269,7 +280,7 @@ def _discard(pg, name):
     # ошибка уборки не должна заслонить причину отказа, остаток заберёт cleanup
     try:
         discard(pg, name)
-    except psycopg.Error:
+    except (psycopg.Error, SnapshotError):
         log.exception("failed to drop copy: db=%s", name)
 
 
@@ -282,6 +293,8 @@ def _create_holder(conn, name):
 def _copy(conn, source, target):
     ms = max(1, int(COPY_TIMEOUT * 1000))
     conn.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(ms)))
+    # по имени копии discard находит копирование, оставшееся без клиента
+    conn.execute(sql.SQL("SET application_name = {}").format(sql.Literal(target)))
     query = sql.SQL("CREATE DATABASE {} TEMPLATE {} ALLOW_CONNECTIONS false")
     with cluster._deadline(conn, COPY_TIMEOUT + CONTROL_LIMIT):
         conn.execute(query.format(sql.Identifier(target), sql.Identifier(source)))
