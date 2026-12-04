@@ -32,8 +32,8 @@ gates:
   - id: G1-01
     release: M1a
     requirement: PG isolation
-    evidence: null
-    status: not_verified
+    evidence: docs/06-quality/poc/WORK-POC-01.md, Conditional Pass, отмечено владельцем 2026-12-04
+    status: verified
   - id: G1-02
     release: M2
     requirement: Python isolation или явное исключение
