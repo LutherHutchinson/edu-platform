@@ -191,8 +191,13 @@ def reset(pg, name, expected_generation):
                 env = snapshot.restore(pg, last[0][0], expected_generation + 1)
             else:
                 env = pg.create_env(expected_generation + 1)
-            _replace(pg, cluster.Env(db, db, "", expected_generation), env)
-            _move(name, env)
+            try:
+                with _fenced(name, token) as conn:
+                    _replace(pg, cluster.Env(db, db, "", expected_generation), env)
+                    _move(conn, name, env)
+            except Conflict:
+                pg.drop_env(env)
+                raise
         finally:
             ledger.rows("UPDATE environment SET frozen_by = NULL WHERE name = %s AND frozen_by = %s", name, token)
     return env
@@ -225,13 +230,25 @@ def archive(pg, name):
             snapshot.freeze(pg, db, token)
             snapshot.crash("after_freeze")
             snap = take(pg, db)
-            ledger.rows("UPDATE environment SET archive = %s WHERE name = %s", snap, name)
-            # удаляется под замороженным именем: возврат имени открыл бы вход, уже прошедший проверку LOGIN
-            _drop(pg, cluster.Env(snapshot.current_name(pg, db), db, "", generation))
-            snapshot.crash("after_drop")
+            # ссылка фиксируется до удаления базы и переживает гибель процесса
+            ledger.rows("UPDATE environment SET archive = %s WHERE name = %s AND frozen_by = %s", snap, name, token)
+            with _fenced(name, token):
+                # удаляется под замороженным именем: возврат имени открыл бы вход, уже прошедший проверку LOGIN
+                _drop(pg, cluster.Env(snapshot.current_name(pg, db), db, "", generation))
+                snapshot.crash("after_drop")
         finally:
             _thaw(pg, db, token)
     return snap
+
+
+@contextlib.contextmanager
+def _fenced(name, token):
+    """Держит claim среды на время необратимого шага: unfreeze ждёт ту же строку."""
+    with ledger.app(autocommit=False) as conn:
+        query = "SELECT 1 FROM environment WHERE name = %s AND frozen_by = %s FOR UPDATE"
+        if not conn.execute(query, [name, token]).fetchone():
+            raise Conflict("superseded")
+        yield conn
 
 
 def _claim(name, generation, token):
@@ -246,12 +263,13 @@ def _claim(name, generation, token):
 def reopen(pg, name, snap):
     _, generation = ledger.environment(name)
     env = snapshot.restore(pg, snap, generation + 1)
-    _move(name, env)
+    with ledger.app() as conn:
+        _move(conn, name, env)
     return env
 
 
-def _move(name, env):
-    ledger.rows("UPDATE environment SET db = %s, generation = %s WHERE name = %s", env.db, env.generation, name)
+def _move(conn, name, env):
+    conn.execute("UPDATE environment SET db = %s, generation = %s WHERE name = %s", [env.db, env.generation, name])
 
 
 def _open_transaction(pg, db):
