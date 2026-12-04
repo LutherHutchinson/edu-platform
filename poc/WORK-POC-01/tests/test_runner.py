@@ -106,12 +106,11 @@ def test_c13_reset_fences_running_query(pg, svc, env, make_request, make_token):
         assert conn.execute("SELECT to_regclass('agro.counter')").fetchone() == (None,)
 
 
-def test_b15_lost_response_is_unknown_and_not_resent(key, registry, env, make_request, make_token):
+def test_b15_lost_response_is_unknown_and_not_resent(make_runner, env, make_request, make_token):
     make_counter(env)
     proxy = CutProxy(UPDATE)
     try:
-        svc = runner.Runner(key, registry, port=proxy.port)
-        svc.register(env)
+        svc = make_runner(env, port=proxy.port)
         req = make_request(env, UPDATE)
         token = make_token(req)
         assert svc.execute(req, token).status == "unknown"

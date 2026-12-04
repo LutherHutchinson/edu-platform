@@ -1,5 +1,6 @@
 import multiprocessing
 import threading
+import time
 
 import cluster
 import pytest
@@ -12,6 +13,13 @@ SLOW_UPDATE = f"SELECT pg_sleep(4) /* slow */; {UPDATE}"
 STUBBORN = (
     "DO $$ BEGIN PERFORM pg_sleep(8) /* stubborn */;"
     f" EXCEPTION WHEN query_canceled THEN PERFORM pg_sleep(3); {UPDATE}; END $$"
+)
+
+
+LONG_UPDATE = f"SELECT pg_sleep(30) /* slow */; {UPDATE}"
+LONG_STUBBORN = (
+    "DO $$ BEGIN PERFORM pg_sleep(8) /* stubborn */;"
+    f" EXCEPTION WHEN query_canceled THEN PERFORM pg_sleep(30); {UPDATE}; END $$"
 )
 
 
@@ -86,12 +94,11 @@ def test_reset_unblocks_environment(pg, svc, env, make_request, make_token, monk
     assert_accepts(svc, new, make_request, make_token)
 
 
-def test_b15_cut_during_update_stops_orphan(key, registry, env, make_request, make_token):
+def test_b15_cut_during_update_stops_orphan(make_runner, env, make_request, make_token):
     make_counter(env)
     proxy = CutProxy("slow", on_request=True)
     try:
-        svc = runner.Runner(key, registry, port=proxy.port)
-        svc.register(env)
+        svc = make_runner(env, port=proxy.port)
         req = make_request(env, SLOW_UPDATE)
         token = make_token(req)
         assert svc.execute(req, token).status == "unknown"
@@ -120,7 +127,7 @@ def kill_runner_mid_update(key, registry, env, req, token):
 
 
 @pytest.mark.parametrize("stoppable", [True, False], ids=["orphan-stopped", "orphan-alive"])
-def test_c16_restart_does_not_rerun(key, registry, env, make_request, make_token, monkeypatch, stoppable):
+def test_c16_restart_does_not_rerun(key, registry, make_runner, env, make_request, make_token, monkeypatch, stoppable):
     make_counter(env)
     req = make_request(env, SLOW_UPDATE)
     token = make_token(req)
@@ -128,8 +135,7 @@ def test_c16_restart_does_not_rerun(key, registry, env, make_request, make_token
     if not stoppable:
         monkeypatch.setattr(cluster, "terminate_backend", broken_terminate)
 
-    svc = runner.Runner(key, registry)
-    svc.register(env)
+    svc = make_runner(env)
     assert svc.get(req.execution_id, token).status == "unknown"
     assert svc.execute(req, token).status == "unknown"
     if not stoppable:
@@ -138,3 +144,56 @@ def test_c16_restart_does_not_rerun(key, registry, env, make_request, make_token
     assert counter(env) == (0 if stoppable else 1)
     assert_accepts(svc, env, make_request, make_token)
     assert counter(env) == (0 if stoppable else 1)
+
+
+class FlakyTerminate:
+    """Канал управления, который не работает заданное число попыток."""
+
+    def __init__(self, failures):
+        self.failures = failures
+        self.attempts = 0
+        self._real = cluster.terminate_backend
+
+    def __call__(self, pid):
+        self.attempts += 1
+        if self.attempts <= self.failures:
+            broken_terminate(pid)
+        return self._real(pid)
+
+
+def test_ac_007_07_stop_is_retried_without_requests(svc, env, make_request, make_token, monkeypatch):
+    make_counter(env)
+    terminate = FlakyTerminate(failures=2)
+    monkeypatch.setattr(cluster, "terminate_backend", terminate)
+    req = make_request(env, LONG_STUBBORN, timeout_ms=1000)
+    assert svc.execute(req, make_token(req)).status == "unknown"
+
+    wait_gone(env, "stubborn", timeout=5)
+    assert terminate.attempts == 3
+    assert counter(env) == 0
+    assert_accepts(svc, env, make_request, make_token)
+
+
+def test_ac_007_07_orphan_stopped_after_restart(key, registry, make_runner, env, make_request, make_token, monkeypatch):
+    make_counter(env)
+    req = make_request(env, LONG_UPDATE)
+    kill_runner_mid_update(key, registry, env, req, make_token(req))
+    terminate = FlakyTerminate(failures=2)
+    monkeypatch.setattr(cluster, "terminate_backend", terminate)
+
+    make_runner(env)
+
+    wait_gone(env, "slow", timeout=5)
+    assert counter(env) == 0
+
+
+def test_close_stops_retries(svc, env, make_request, make_token, monkeypatch):
+    terminate = FlakyTerminate(failures=1000)
+    monkeypatch.setattr(cluster, "terminate_backend", terminate)
+    req = make_request(env, STUBBORN, timeout_ms=1000)
+    svc.execute(req, make_token(req))
+
+    svc.close()
+    attempts = terminate.attempts
+    time.sleep(2.5)
+    assert terminate.attempts == attempts

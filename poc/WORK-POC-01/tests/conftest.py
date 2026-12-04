@@ -41,10 +41,23 @@ def registry(tmp_path):
 
 
 @pytest.fixture
-def svc(key, registry, env):
-    r = runner.Runner(key, registry)
-    r.register(env)
-    return r
+def make_runner(key, registry):
+    created = []
+
+    def make(env, **kw):
+        r = runner.Runner(key, registry, **kw)
+        r.register(env)
+        created.append(r)
+        return r
+
+    yield make
+    for r in created:
+        r.close()
+
+
+@pytest.fixture
+def svc(make_runner, env):
+    return make_runner(env)
 
 
 @pytest.fixture

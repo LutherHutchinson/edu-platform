@@ -13,6 +13,7 @@ from registry import Registry
 __all__ = ["AUDIENCE", "Rejected", "Request", "Result", "Runner", "sign"]
 
 CANCEL_GRACE = 1.0
+RETRY_INTERVAL = 1.0
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +43,15 @@ class Runner:
         # строки результата на диск не пишутся, после перезапуска доступен только статус
         self._rows = {}
         self._lock = threading.Lock()
+        self._closed = threading.Event()
         self._settle()
+        # таймаут запроса должен сработать и без новых обращений к runner
+        self._retrier = threading.Thread(target=self._retry, daemon=True)
+        self._retrier.start()
+
+    def close(self):
+        self._closed.set()
+        self._retrier.join()
 
     def register(self, env, replaces=None):
         with self._lock:
@@ -94,6 +103,14 @@ class Runner:
                 continue
             if gone:
                 self._registry.release(execution_id)
+
+    def _retry(self):
+        while not self._closed.wait(RETRY_INTERVAL):
+            # граница потока: после любой ошибки повторы должны продолжаться
+            try:
+                self._settle()
+            except Exception:
+                log.exception("retry of backend termination failed")
 
     def _lookup(self, execution_id, owner):
         record = self._registry.find(execution_id)
