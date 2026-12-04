@@ -1,1 +1,1 @@
-Копия основы из WORK-POC-01, коммит 7140b18: `cluster.py`, `runner.py`, `registry.py`, `capability.py`, `pg_hba.conf`, `compose.yaml`, `tests/proxy.py`. Изменены имя проекта, порт и `drop_env` в `cluster.py`: удаление без `FORCE` и возврат входа при отказе.
+Копия основы из WORK-POC-01, коммит 7140b18: `cluster.py`, `runner.py`, `registry.py`, `capability.py`, `pg_hba.conf`, `compose.yaml`, `tests/proxy.py`. Изменены имя проекта, порт и `drop_env` в `cluster.py`: удаление без `FORCE`, возврат входа при отказе, безопасный повторный вызов.
