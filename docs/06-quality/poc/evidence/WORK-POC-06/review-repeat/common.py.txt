@@ -1,0 +1,33 @@
+import sys, tempfile, time, uuid, logging, traceback
+sys.path.insert(0, "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/tests")
+import cluster, ledger, snapshot, storage, submit
+from conftest import run_sql, student, db_exists, leftovers, fingerprint, actual_name, Work, spy
+
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+
+def setup():
+    pg = cluster.Cluster(); pg.bootstrap(); ledger.setup()
+    return pg
+
+def work(pg):
+    env = pg.create_env(); ledger.register(env)
+    return Work(env, ledger.new_attempt(env.db))
+
+def store():
+    return storage.Store(tempfile.mkdtemp(dir="/private/tmp/claude-501/s/375930357484/scratchpad/review2"))
+
+def err(fn):
+    try:
+        return ("ok", fn())
+    except Exception as e:
+        return ("raised", f"{type(e).__name__}: {str(e).strip()[-300:]}")
+
+def state(w):
+    row = ledger.rows("SELECT db, generation, frozen_by FROM environment WHERE name=%s", w.name)[0]
+    db = row[0]
+    with cluster.admin() as c:
+        dbs = [r[0] for r in c.execute("SELECT datname FROM pg_database WHERE datname LIKE %s", [db + "%"])]
+        role = c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [db]).fetchone()
+    att = ledger.rows("SELECT status FROM attempt WHERE id=%s", w.attempt)[0][0]
+    ops = [r[0] for r in ledger.rows("SELECT status FROM operation WHERE attempt=%s", w.attempt)]
+    return f"databases={dbs} role_canlogin={role and role[0]} frozen_by={'set' if row[2] else None} gen={row[1]} attempt={att} ops={ops}"

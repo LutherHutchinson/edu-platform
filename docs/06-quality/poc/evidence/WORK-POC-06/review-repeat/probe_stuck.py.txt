@@ -1,0 +1,73 @@
+"""Frozen environment after unexpected errors and failed unfreeze, reset non-idempotence."""
+import os
+from common import *
+
+pg = setup()
+
+print("== B artifact write failure (read-only object store)")
+w, s = work(pg), store()
+os.chmod(s.root / "objects", 0o555)
+op = submit.accept(pg, w.attempt, "k1")
+for i in range(3):
+    print("delivery", i + 1, err(lambda: submit.run(pg, s, op)))
+print(state(w))
+print("student login:", err(lambda: student(w.env).close()))
+print("new key:", err(lambda: submit.accept(pg, w.attempt, "k2")))
+os.chmod(s.root / "objects", 0o755)
+
+print("== B2 control channel error between freeze and dump")
+w, s = work(pg), store()
+orig = snapshot.current_name
+def down(*a):
+    import psycopg
+    raise psycopg.OperationalError("control channel is down")
+snapshot.current_name = down
+op = submit.accept(pg, w.attempt, "k1")
+print("run:", err(lambda: submit.run(pg, s, op)))
+snapshot.current_name = orig
+print(state(w))
+
+print("== C foreign session in frozen database during commit")
+w, s = work(pg), store()
+held = []
+original = submit.commit
+def commit(*a, **kw):
+    original(*a, **kw)
+    held.append(cluster.admin(w.env.db + snapshot.FROZEN_SUFFIX))
+submit.commit = commit
+op = submit.accept(pg, w.attempt, "k1")
+print("run:", err(lambda: submit.run(pg, s, op)))
+submit.commit = original
+held[0].close()
+time.sleep(1)
+print("after session is gone:", state(w))
+print("redelivery:", err(lambda: submit.run(pg, s, op)), state(w))
+
+print("== D foreign session during archive")
+w, s = work(pg), store()
+held = []
+spy_orig = snapshot.verify
+def verify(p, path):
+    spy_orig(p, path)
+    held.append(cluster.admin(w.env.db + snapshot.FROZEN_SUFFIX))
+snapshot.verify = verify
+print("archive:", err(lambda: submit.archive(pg, s, w.name)))
+snapshot.verify = spy_orig
+held[0].close()
+time.sleep(1)
+print("after session is gone:", state(w))
+print("archive again:", err(lambda: submit.archive(pg, s, w.name)))
+print("reset:", err(lambda: submit.reset(pg, s, w.name, 1)))
+
+print("== E DROP ROLE fails after DROP DATABASE during reset (shared dependency injected by superuser)")
+w, s = work(pg), store()
+with cluster.admin() as c:
+    c.execute(f'GRANT CONNECT ON DATABASE postgres TO "{w.env.role}"')
+before = leftovers()
+print("reset:", err(lambda: submit.reset(pg, s, w.name, 1)))
+print(state(w))
+print("new databases/roles:", leftovers() - before, "removed:", before - leftovers())
+with cluster.admin() as c:
+    c.execute(f'REVOKE CONNECT ON DATABASE postgres FROM "{w.env.role}"')
+print("reset after cause is removed:", err(lambda: submit.reset(pg, s, w.name, 1)))
+print(state(w))

@@ -1,0 +1,18 @@
+== A1 deterministic: submission accepted, check copy and reset fail
+run: succeeded
+submissions: 1
+check_copy: ('raised', 'RestoreFailed: pg_restore: error: COPY failed for table "c": ERROR:  not a trial restore\nCONTEXT:  PL/pgSQL function agro.t(integer) line 1 at RAISE\nCOPY c, line 1: "1"')
+reset: ('raised', 'RestoreFailed: pg_restore: error: COPY failed for table "c": ERROR:  not a trial restore\nCONTEXT:  PL/pgSQL function agro.t(integer) line 1 at RAISE\nCOPY c, line 1: "1"')
+== A2 deterministic: archive deletes the database, reopen fails
+archive: ok
+db exists: False frozen copy exists: False
+reopen: ('raised', 'RestoreFailed: pg_restore: error: COPY failed for table "c": ERROR:  not a trial restore\nCONTEXT:  PL/pgSQL function agro.t(integer) line 1 at RAISE\nCOPY c, line 1: "1"')
+== A3 check copy silently differs from snapshot
+run: succeeded
+check_copy: ok
+answers in source: [(1,), (2,), (3,)]
+answers in copy:   [(1,), (2,), (3,), (999,)]
+fingerprint equal: False
+== A4 non-malicious: CHECK against current time
+archive: ok db exists: False
+reopen: ('raised', 'RestoreFailed: pg_restore: error: COPY failed for table "booking": ERROR:  new row for relation "booking" violates check constraint "booking_until_check"\nDETAIL:  Failing row contains (2026-12-04 18:49:09.476766+00).\nCONTEXT:  COPY booking, line 1: "2026-12-04 18:49:09.476766+00"')

@@ -1,0 +1,27 @@
+WARNING unfreeze failed: db=env_881881502dcb396e token=3d3ee269-16bf-4898-8aa6-27e9ba649f4e err=ObjectInUse('database "env_881881502dcb396e_frz" is being accessed by other users\nDETAIL:  There is 1 other session using the database.')
+WARNING unfreeze failed: db=env_e05e1e19e362420b token=addbc1f6-1cb0-4d59-8d8e-eb05ddf739b1 err=ObjectInUse('database "env_e05e1e19e362420b_frz" is being accessed by other users\nDETAIL:  There is 1 other session using the database.')
+== B artifact write failure (read-only object store)
+delivery 1 ('raised', "PermissionError: [Errno 13] Permission denied: '/private/tmp/claude-501/s/375930357484/scratchpad/review2/tmpn7hco4rc/objects/.eb61ff15fb4344b8a454c01bde1cfc89'")
+delivery 2 ('raised', "PermissionError: [Errno 13] Permission denied: '/private/tmp/claude-501/s/375930357484/scratchpad/review2/tmpn7hco4rc/objects/.e0e978136ce24604a47da98353b3b9b9'")
+delivery 3 ('raised', "PermissionError: [Errno 13] Permission denied: '/private/tmp/claude-501/s/375930357484/scratchpad/review2/tmpn7hco4rc/objects/.5ab2f735099f4ee38a784b05792b9dba'")
+databases=['env_3925440717f50b28_frz'] role_canlogin=False frozen_by=set gen=1 attempt=submitting ops=['running']
+student login: ('raised', 'OperationalError: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  role "env_3925440717f50b28" is not permitted to log in')
+new key: ('raised', 'Conflict: attempt')
+== B2 control channel error between freeze and dump
+run: ('raised', 'OperationalError: control channel is down')
+databases=['env_7a3789bd86ea9bb0_frz'] role_canlogin=False frozen_by=set gen=1 attempt=submitting ops=['running']
+== C foreign session in frozen database during commit
+run: ('ok', 'succeeded')
+after session is gone: databases=['env_881881502dcb396e_frz'] role_canlogin=False frozen_by=set gen=1 attempt=submitted ops=['succeeded']
+redelivery: ('ok', 'succeeded') databases=['env_881881502dcb396e'] role_canlogin=True frozen_by=None gen=1 attempt=submitted ops=['succeeded']
+== D foreign session during archive
+archive: ('raised', 'ObjectInUse: database "env_e05e1e19e362420b_frz" is being accessed by other users\nDETAIL:  There is 1 other session using the database.')
+after session is gone: databases=['env_e05e1e19e362420b_frz'] role_canlogin=False frozen_by=set gen=1 attempt=in_progress ops=[]
+archive again: ('raised', 'FreezeFailed: environment is busy')
+reset: ('raised', 'Conflict: frozen')
+== E DROP ROLE fails after DROP DATABASE during reset (shared dependency injected by superuser)
+reset: ('raised', 'DependentObjectsStillExist: role "env_685bd8119645d5a0" cannot be dropped because some objects depend on it\nDETAIL:  privileges for database postgres')
+databases=[] role_canlogin=False frozen_by=None gen=1 attempt=in_progress ops=[]
+new databases/roles: set() removed: {('db', 'env_685bd8119645d5a0')}
+reset after cause is removed: ('raised', 'InvalidCatalogName: database "env_685bd8119645d5a0" does not exist')
+databases=[] role_canlogin=False frozen_by=None gen=1 attempt=in_progress ops=[]

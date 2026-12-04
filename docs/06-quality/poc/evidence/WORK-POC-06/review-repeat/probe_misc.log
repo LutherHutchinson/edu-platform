@@ -1,0 +1,29 @@
+== F kill during trial restore
+worker exit: -9
+redelivery: succeeded
+left after successful redelivery: {('role', 'env_928433f578b69e94'), ('db', 'env_928433f578b69e94')}
+role can login: (True,)
+== G N07: statement running inside an open transaction
+accept: ok
+run: succeeded
+session error: AdminShutdown
+rows after: [(0,)]
+== H P2-7 stale materialized view
+run: succeeded
+source: [(1,)] copy: [(2,)]
+fingerprint equal: False
+== I platform_app
+DROP SCHEMA public CASCADE -> raised InsufficientPrivilege
+DROP DATABASE platform_db -> raised InsufficientPrivilege
+CREATE TABLE x (n int) -> raised InsufficientPrivilege
+CREATE SCHEMA x -> raised InsufficientPrivilege
+ALTER TABLE grade ADD COLUMN x int -> raised InsufficientPrivilege
+ALTER DATABASE platform_db OWNER TO platform_app -> raised InsufficientPrivilege
+TRUNCATE submission -> raised InsufficientPrivilege
+CREATE TEMP TABLE x (n int) -> raised InsufficientPrivilege
+ALTER TABLE grade OWNER TO platform_app -> raised InsufficientPrivilege
+memberships/attrs: (False, False, False, 0)
+== J P1-6 what happens to the stalled login
+login error: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  database "env_58f9d359c0d7063a" does not exist
+login error: NONE (logged in)
+login error: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  database "env_74cafb91208daa86" does not exist

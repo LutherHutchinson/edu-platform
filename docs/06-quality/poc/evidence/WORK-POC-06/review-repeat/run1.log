@@ -1,0 +1,110 @@
+run 1 HEAD 3100efc
+Fri Dec  4 21:32:27 MSK 2026
+21:32  up  2:59, 1 user, load averages: 12.31 10.04 7.34
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 85 items
+
+poc/WORK-POC-06/tests/test_archive.py::test_b18_ac_006_14_archived_state_is_restored PASSED [  1%]
+poc/WORK-POC-06/tests/test_archive.py::test_b18_acl_of_dropped_role_does_not_block_reopen PASSED [  2%]
+poc/WORK-POC-06/tests/test_archive.py::test_b18_write_during_archive_is_not_lost PASSED [  3%]
+poc/WORK-POC-06/tests/test_archive.py::test_b18_ac_006_15_failed_snapshot_keeps_database PASSED [  4%]
+poc/WORK-POC-06/tests/test_archive.py::test_b18_truncated_dump_keeps_database PASSED [  5%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_reset_during_dump_conflicts PASSED [  7%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_reset_during_drain_conflicts PASSED [  8%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_ac_006_07_old_generation_is_not_committed PASSED [  9%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_commit_waits_for_concurrent_generation_change PASSED [ 10%]
+poc/WORK-POC-06/tests/test_failures.py::test_c11_second_operation_cannot_take_over_freeze PASSED [ 11%]
+poc/WORK-POC-06/tests/test_failures.py::test_c11_stale_unfreeze_keeps_new_freeze PASSED [ 12%]
+poc/WORK-POC-06/tests/test_failures.py::test_c11_late_commit_of_failed_operation_rejected PASSED [ 14%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_freeze] PASSED [ 15%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_rename] PASSED [ 16%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_freeze] PASSED [ 17%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_dump] PASSED [ 18%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[before_seal] PASSED [ 20%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_seal] PASSED [ 21%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit] PASSED [ 22%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_fail] PASSED [ 23%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_failed_unfreeze_is_repeated[False] PASSED [ 24%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_failed_unfreeze_is_repeated[True] PASSED [ 25%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_truncated_dump_is_not_sealed PASSED [ 27%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_object_changed_before_seal PASSED [ 28%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_oversized_dump_is_not_sealed PASSED [ 29%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_dump_timeout_is_not_sealed PASSED [ 30%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_replaced_object_is_not_restored PASSED [ 31%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_truncated_dump_is_not_restored PASSED [ 32%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_reset_survives_autovacuum PASSED [ 34%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_failed_drop_keeps_old_environment PASSED [ 35%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_sealed_manifest_cannot_be_recreated PASSED [ 36%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_commit_requires_own_freeze PASSED [ 37%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_superseded_worker_cannot_change_submission PASSED [ 38%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_4_write_after_failed_commit_is_not_lost PASSED [ 40%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_unrestorable_snapshot_is_not_submitted PASSED [ 41%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_archive_keeps_database_with_unrestorable_snapshot PASSED [ 42%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_6_login_before_database_is_taken_cannot_write PASSED [ 43%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_idle_session_cannot_write_after_freeze PASSED [ 44%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_running_write_is_whole_or_absent[6.0-100] PASSED [ 45%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_running_write_is_whole_or_absent[0.3-0] PASSED [ 47%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_ac_009_15_no_commit_after_freeze_confirmed PASSED [ 48%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c05_connect_racing_freeze_leaves_no_writer PASSED [ 49%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c05_login_past_role_check_cannot_write_after_freeze PASSED [ 50%]
+poc/WORK-POC-06/tests/test_freeze.py::test_n06_student_settings_do_not_bypass_freeze PASSED [ 51%]
+poc/WORK-POC-06/tests/test_freeze.py::test_n06_new_password_does_not_bypass_freeze PASSED [ 52%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c08_dump_waits_for_unknown_backend PASSED [ 54%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c08_unconfirmed_termination_means_no_dump PASSED [ 55%]
+poc/WORK-POC-06/tests/test_freeze.py::test_b09_drain_over_limit_fails_submission PASSED [ 56%]
+poc/WORK-POC-06/tests/test_freeze.py::test_b09_lost_control_requests_fail_submission PASSED [ 57%]
+poc/WORK-POC-06/tests/test_freeze.py::test_b09_closed_control_port_fails_submission PASSED [ 58%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[check_set_config] PASSED [ 60%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[check_reset_role] PASSED [ 61%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[domain] PASSED [ 62%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[index] PASSED [ 63%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[matview] PASSED [ 64%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_trap_really_runs_during_restore[check_set_config] PASSED [ 65%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_trap_really_runs_during_restore[check_reset_role] PASSED [ 67%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_trap_really_runs_during_restore[domain] PASSED [ 68%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_trap_really_runs_during_restore[index] PASSED [ 69%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_trap_really_runs_during_restore[matview] PASSED [ 70%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_slow_restore_is_stopped_and_cleaned PASSED [ 71%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[forced_rls] PASSED [ 72%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[revoked_select] PASSED [ 74%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_dump_error_is_reported PASSED [ 75%]
+poc/WORK-POC-06/tests/test_submit.py::test_p01_submission_restores_same_state PASSED [ 76%]
+poc/WORK-POC-06/tests/test_submit.py::test_p02_later_changes_do_not_reach_snapshot PASSED [ 77%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_check_copy_is_new_database_and_role PASSED [ 78%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_ac_006_16_reset_returns_last_submission PASSED [ 80%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_reset_without_submission_uses_template PASSED [ 81%]
+poc/WORK-POC-06/tests/test_submit.py::test_n07_open_transaction_blocks_accept PASSED [ 82%]
+poc/WORK-POC-06/tests/test_submit.py::test_c14_same_key_concurrently_gives_one_result PASSED [ 83%]
+poc/WORK-POC-06/tests/test_submit.py::test_c14_redelivery_during_dump_keeps_environment_frozen PASSED [ 84%]
+poc/WORK-POC-06/tests/test_submit.py::test_c14_different_keys_conflict PASSED [ 85%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE submission SET manifest = 'x'] PASSED [ 87%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM submission] PASSED [ 88%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE artifact SET sha256 = 'x'] PASSED [ 89%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM artifact] PASSED [ 90%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE grade SET score = 0] PASSED [ 91%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM grade] PASSED [ 92%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[INSERT INTO grade VALUES (3, 0)] PASSED [ 94%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[TRUNCATE grade] PASSED [ 95%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE grade] PASSED [ 96%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE submission] PASSED [ 97%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DROP TABLE artifact] PASSED [ 98%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_ac_012_09_sealed_object_survives_delete PASSED [100%]
+
+============================= slowest 10 durations =============================
+11.24s call     tests/test_freeze.py::test_c05_login_past_role_check_cannot_write_after_freeze
+10.70s call     tests/test_failures.py::test_b13_dump_timeout_is_not_sealed
+10.04s call     tests/test_freeze.py::test_c05_connect_racing_freeze_leaves_no_writer
+9.79s call     tests/test_freeze.py::test_c08_dump_waits_for_unknown_backend
+8.92s call     tests/test_freeze.py::test_c04_running_write_is_whole_or_absent[6.0-100]
+8.12s call     tests/test_freeze.py::test_b09_drain_over_limit_fails_submission
+7.18s call     tests/test_final_review.py::test_p1_1_failed_drop_keeps_old_environment
+7.15s call     tests/test_submit.py::test_p03_ac_006_16_reset_returns_last_submission
+5.92s call     tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[before_seal]
+5.34s call     tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit]
+======================== 85 passed in 327.68s (0:05:27) ========================
+exit 0
+Fri Dec  4 21:37:58 MSK 2026
+21:37  up  3:04, 1 user, load averages: 13.89 12.40 9.32
