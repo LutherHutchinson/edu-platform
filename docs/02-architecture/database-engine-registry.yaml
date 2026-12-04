@@ -27,5 +27,5 @@ engines:
     procedures: false
     jsonb: version_dependent_sqlite_format
     multi_session: limited
-version_policy: Версии и разрешённые возможности подтверждаются M0; реестр не является
+version_policy: Версии и разрешённые возможности подтверждаются до M1b; реестр не является
   разрешением на выполнение.

@@ -301,7 +301,7 @@ requirements:
   title: Валидация SQLite
   description: Проверить изоляцию и контракт адаптера.
   acceptance:
-  - Отчёт содержит воспроизводимые проверки и решение о допустимости M1.
+  - Отчёт содержит воспроизводимые проверки и решение о допустимости M1b.
   decision_status: accepted_direction
   document_status: draft
   validation: not_run
