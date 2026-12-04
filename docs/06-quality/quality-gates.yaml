@@ -3,7 +3,7 @@ note: G0 по WORK-CR-001; G1 восстановлен по сводке; кри
 gates:
 - id: G0
   title: Baseline
-  status: not_passed
+  status: passed
   criteria:
   - id: G0-01
     requirement: Требования M1a с критериями Given/When/Then
@@ -19,12 +19,12 @@ gates:
     status: verified
   - id: G0-04
     requirement: Окружение разработки описано и воспроизводимо
-    evidence: null
-    status: not_verified
+    evidence: docs/05-development/environment.md; uv sync --locked в CI https://github.com/LutherHutchinson/edu-platform/actions/runs/47317704453 (b17659e)
+    status: verified
   - id: G0-05
     requirement: CI проверяет целостность документов, идентичность инструкций и ацикличность зависимостей
-    evidence: null
-    status: not_verified
+    evidence: CI https://github.com/LutherHutchinson/edu-platform/actions/runs/47317704453 (b17659e)
+    status: verified
 - id: G1
   title: Feasibility
   status: not_passed

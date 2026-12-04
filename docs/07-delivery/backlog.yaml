@@ -26,20 +26,20 @@ items:
   title: Окружение и CI документации
   depends_on:
   - WORK-M0-001
-  status: review
+  status: done
   acceptance: Проверки G0-04 и G0-05 воспроизводимы
 - id: WORK-M0-006
   title: G0 review
   depends_on:
   - WORK-M0-004
   - WORK-M0-005
-  status: blocked
+  status: done
   acceptance: Все критерии G0 подтверждены
 - id: WORK-M0-007
   title: PoC M1a
   depends_on:
   - WORK-M0-006
-  status: blocked
+  status: ready
   acceptance: WORK-POC-01, 06, 07, 11, 15 имеют уточнённые паспорта и доказательства
 - id: WORK-M0-008
   title: G1 review
