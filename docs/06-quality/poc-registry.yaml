@@ -5,7 +5,7 @@ items:
   path: docs/06-quality/poc/WORK-POC-01.md
   priority: P0
   status: specified_draft
-  outcome: not_run
+  outcome: failed
 - id: WORK-POC-02
   release: M2
   path: docs/06-quality/poc/WORK-POC-02.md

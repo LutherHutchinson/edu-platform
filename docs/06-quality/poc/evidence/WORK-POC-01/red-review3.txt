@@ -1,0 +1,43 @@
+date: 2026-12-04 15:29 MSK
+base commit: 311a01a1650bd735246ede559c855dfdb66a3b96, third review tests, Runner has an empty close() and no retries
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests/test_recovery.py -k 'ac_007_07 or close' -v --tb=short -p no:cacheprovider
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 9 items / 6 deselected / 3 selected
+
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_stop_is_retried_without_requests FAILED [ 33%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_orphan_stopped_after_restart FAILED [ 66%]
+poc/WORK-POC-01/tests/test_recovery.py::test_close_stops_retries PASSED  [100%]
+
+=================================== FAILURES ===================================
+_______________ test_ac_007_07_stop_is_retried_without_requests ________________
+poc/WORK-POC-01/tests/test_recovery.py:171: in test_ac_007_07_stop_is_retried_without_requests
+    wait_gone(env, "stubborn", timeout=5)
+poc/WORK-POC-01/tests/conftest.py:126: in wait_gone
+    assert time.monotonic() < deadline, f"query is still running: {marker}"
+E   AssertionError: query is still running: stubborn
+E   assert 307583.351415083 < 307583.323704916
+E    +  where 307583.351415083 = <built-in function monotonic>()
+E    +    where <built-in function monotonic> = time.monotonic
+------------------------------ Captured log call -------------------------------
+WARNING  runner:runner.py:157 terminate failed: execution=8afe2c57-1331-4846-b502-bb5a02a39ad9 err=OperationalError('runner_ctl unavailable')
+WARNING  runner:runner.py:96 backend state unknown: execution=8afe2c57-1331-4846-b502-bb5a02a39ad9 err=OperationalError('runner_ctl unavailable')
+_________________ test_ac_007_07_orphan_stopped_after_restart __________________
+poc/WORK-POC-01/tests/test_recovery.py:186: in test_ac_007_07_orphan_stopped_after_restart
+    wait_gone(env, "slow", timeout=5)
+poc/WORK-POC-01/tests/conftest.py:126: in wait_gone
+    assert time.monotonic() < deadline, f"query is still running: {marker}"
+E   AssertionError: query is still running: slow
+E   assert 307589.133655125 < 307589.054584333
+E    +  where 307589.133655125 = <built-in function monotonic>()
+E    +    where <built-in function monotonic> = time.monotonic
+------------------------------ Captured log call -------------------------------
+WARNING  runner:runner.py:96 backend state unknown: execution=499fc1f6-5744-4231-a336-68201e56f6d8 err=OperationalError('runner_ctl unavailable')
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_stop_is_retried_without_requests
+FAILED poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_orphan_stopped_after_restart
+================== 2 failed, 1 passed, 6 deselected in 17.99s ==================
+exit: 1
