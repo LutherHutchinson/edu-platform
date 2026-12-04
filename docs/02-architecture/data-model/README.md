@@ -1,6 +1,6 @@
 # Модель данных M1a
 
-Статус: Draft, на приёмке владельцем (WORK-M0-003). Это логическая модель: моделей Django и миграций нет, типы проверяются на реальном PostgreSQL до G2.
+Статус: принята владельцем 2026-12-04 (WORK-M0-003). Это логическая модель: моделей Django и миграций нет, типы проверяются на реальном PostgreSQL до G2.
 
 ## Документы
 - [access-and-course.md](access-and-course.md) — identity, academic_structure, courses, knowledge

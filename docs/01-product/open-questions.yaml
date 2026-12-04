@@ -133,12 +133,12 @@ questions:
 - id: OQ-W24
   question: Округление итогового балла
   blocking_before: G4
-  status: open
+  status: resolved
   proposal: До двух знаков, половина округляется вверх; округляется только итог.
-  resolution: null
+  resolution: Принято предложение владельцем 2026-12-04.
 - id: OQ-W25
   question: Сохраняется ли время принятия, если операция отправки окончательно провалилась по вине платформы
   blocking_before: G0
-  status: open
+  status: resolved
   proposal: Сохраняется, пока студент не изменил черновик и файлы; новая отправка того же содержимого считается поданной в исходное время.
-  resolution: null
+  resolution: Принято предложение владельцем 2026-12-04.

@@ -7,7 +7,7 @@
 | Assignment | course, series, series_position, slug, kind, current_version | unique course и slug; unique series и series_position; kind: graded, trainer | |
 | AssignmentVersion | assignment, number, statement, engine, engine_version, environment_template, max_score, max_attempts | неизменяема после публикации; unique assignment и number | AC-006-01; AC-009-07 |
 | LatePolicyVersion | assignment, number, mode, percent_per_day, max_penalty, cap_percent, set_by | неизменяема; mode: deduction, cap, manual; параметры заполнены строго по mode, проценты 0–100 | AC-003-14, 15, 16 |
-| Attempt | assignment, assignment_version, enrollment, number, status, environment, submit_accepted_at, submit_operation | assignment дублируется ради ограничений и совпадает с версией; unique enrollment, assignment и number; одна незавершённая на enrollment и assignment; status: in_progress, submitting, submitted | AC-009-02, 07; AC-002-08 |
+| Attempt | assignment, assignment_version, enrollment, number, status, environment, submit_accepted_at, submit_content_hash, submit_operation | assignment дублируется ради ограничений и совпадает с версией; unique enrollment, assignment и number; одна незавершённая на enrollment и assignment; status: in_progress, submitting, submitted | AC-009-02, 07; AC-002-08 |
 | AttemptAnswer | attempt, slot, content, revision | unique attempt и slot; сохранение только с ожидаемой revision | AC-009-05; AC-003-11 |
 | Submission | attempt, idempotency_key, payload_hash, accepted_at, engine, engine_version, manifest, deadline, due_at, cutoff_at, late_policy, is_late | неизменяема; attempt уникален; unique attempt и idempotency_key | AC-009-01, 08, 13, 14, 17 |
 | SubmissionArtifact | submission, kind, manifest_entry | неизменяема; kind: code, file, db_snapshot | AC-009-12 |
@@ -17,7 +17,7 @@
 2. Вне транзакции: заморозка записи в среду, снимок, манифест.
 3. Транзакция: Submission, SubmissionArtifact, статус submitted, SubmissionAccepted в outbox.
 
-Сбой на шаге 2 возвращает in_progress без Submission. submit_accepted_at сохраняется для повторов той же операции (AC-009-11).
+Сбой на шаге 2 возвращает in_progress без Submission. submit_accepted_at сохраняется для повторов операции и после её окончательного сбоя по вине платформы, пока submit_content_hash совпадает с черновиком и файлами (AC-009-11, 20, 21).
 
 ## assessment
 | Сущность | Поля | Ограничения и состояния | Сценарии |
@@ -40,6 +40,8 @@ Remark в M1a не создаётся: замечания нужны проек�
 | deduction | raw × (1 − min(days × percent_per_day, max_penalty) / 100) |
 | cap | min(raw, max_score × cap_percent / 100) |
 | manual | raw: просроченная отправка возможна только по личному продлению |
+
+final_score округляется до двух знаков, половина вверх; промежуточные значения не округляются (AC-010-22).
 
 days: число начатых суток после due_at. Для cap в penalty_percent пишется 0, потолок восстанавливается по версии политики.
 
