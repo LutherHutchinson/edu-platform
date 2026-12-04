@@ -1,0 +1,33 @@
+date: 2026-12-04 13:56 MSK
+base commit: db0cefbab61c5445d12cdceb8f9854e145eb9c9e, PoC files not committed
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+host: 27.2.1 arm64, docker cpus 8 mem 8321798144, container 2 cpu 2g
+command: uv run --project poc/WORK-POC-01 python poc/WORK-POC-01/measure.py
+sha256:
+183bf0118a9dcbc56e007fa25e180efea950f0ba431548f55afceadd859f7bba  poc/WORK-POC-01/measure.py
+748174171d365ea4cc275578d4b3939bedc2f2190281e15ce631585b74a6d346  poc/WORK-POC-01/cluster.py
+44ab8beebc98a28523dcc24e72d0fff3b853faa7d238ac65df2bf3dea0731a82  poc/WORK-POC-01/runner.py
+66629dbd4c2fd842f3591084ca06b76898c4e043fb7426950b42ca88d053d6b8  poc/WORK-POC-01/compose.yaml
+50e3627a8fe3302e70a1ca7c880b81baa462c7c04a444c0e3d885186a475e507  poc/WORK-POC-01/pg_hba.conf
+be28929af44f5ffdc12fb1989262caa6b131734ab36019932cc3c848990b6d2d  poc/WORK-POC-01/uv.lock
+
+template size: 8517311 bytes
+warmup 10, series 3 x 100, ms
+operation  series      p50      p95      p99      max
+create     1          40.5     49.8     55.4    173.1
+create     2          38.7     45.1    114.1    117.4
+create     3          38.9     44.8     54.6    107.6
+create     all        39.2     47.3    107.7    173.1
+connect    1           4.1      5.2      5.6      8.3
+connect    2           4.0      5.2      5.9      8.1
+connect    3           4.0      6.6     17.5     49.5
+connect    all         4.0      5.5     12.4     49.5
+cancel     1           2.7      4.8      7.7     11.1
+cancel     2           3.2      6.7      9.3     10.2
+cancel     3           2.4      5.0      6.0     10.0
+cancel     all         2.7      5.8      9.3     11.1
+terminate  1          11.4     15.3     19.9     21.6
+terminate  2          11.7     16.7     26.6     51.3
+terminate  3           9.4     16.9     23.0     28.2
+terminate  all        11.1     16.7     23.0     51.3
+exit: 0
