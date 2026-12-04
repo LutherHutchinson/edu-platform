@@ -7,7 +7,7 @@
 | set_late_policy(assignment, mode, params) | преподаватель области | новая LatePolicyVersion | validation | AC-003-14, 15, 16 |
 | start_attempt(enrollment, assignment) | студент-владелец | Attempt и среда; повторный вызов возвращает незавершённую | conflict, attempts_exhausted, closed | AC-006-01, 10, 12; AC-009-02, 07; AC-003-11 |
 | save_answer(attempt, slot, content, expected_revision) | владелец | новая revision | version_conflict, conflict | AC-009-05; AC-002-08; AC-003-11 |
-| accept_submit(attempt, files, expected_revision, idempotency_key) | владелец | проверки, фиксация времени, Operation | closed, too_late, attempts_exhausted, version_conflict, session_open, idempotency_mismatch | AC-009-01, 04, 05, 06, 07, 10, 13, 14, 18, 19, 20, 21; AC-003-08, 09, 13 |
+| accept_submit(attempt, files, expected_revision, idempotency_key) | владелец | проверки, фиксация времени, Operation | closed, too_late, attempts_exhausted, version_conflict, session_open, idempotency_mismatch | AC-009-01, 04, 05, 06, 07, 10, 13, 14, 18, 19, 20, 21, 22; AC-003-08, 09, 13 |
 | complete_submit(operation, manifest) | сервисная роль | Submission и SubmissionAccepted в одной транзакции | conflict | AC-009-01, 03, 11, 12, 16, 17; AC-002-09, 11 |
 | fail_submit(operation, reason) | сервисная роль | попытка снова in_progress | | AC-009-09, 20 |
 | can_review(actor, submission) | модули | входит ли отправка в область преподавателя | | AC-010-03, 06; AC-012-02 |

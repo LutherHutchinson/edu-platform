@@ -7,16 +7,16 @@ gates:
   criteria:
   - id: G0-01
     requirement: Требования M1a с критериями Given/When/Then
-    evidence: null
-    status: not_verified
+    evidence: docs/01-product/acceptance/ принят владельцем 2026-12-04
+    status: verified
   - id: G0-02
     requirement: Модель данных M1a
-    evidence: null
-    status: not_verified
+    evidence: docs/02-architecture/data-model/ принята владельцем 2026-12-04
+    status: verified
   - id: G0-03
     requirement: Контракты M1a
-    evidence: null
-    status: not_verified
+    evidence: docs/02-architecture/contracts/ приняты владельцем 2026-12-04
+    status: verified
   - id: G0-04
     requirement: Окружение разработки описано и воспроизводимо
     evidence: null

@@ -31,7 +31,7 @@
 ## Отправка работы
 | Шаг | Действие | При сбое |
 |---|---|---|
-| 1 | assignments.accept_submit в транзакции; открытая транзакция в SQL-сессии даёт session_open (OQ-W26) | ничего не изменено |
+| 1 | assignments.accept_submit в транзакции; открытая транзакция в SQL-сессии даёт session_open (AC-009-22) | ничего не изменено |
 | 2 | environments.freeze, ожидание текущих запусков, закрытие сессий | fail_submit, unfreeze |
 | 3 | environments.snapshot и storage.seal вне транзакции | fail_submit, unfreeze, незапечатанное удаляется очисткой |
 | 4 | assignments.complete_submit | повтор шага с тем же манифестом |

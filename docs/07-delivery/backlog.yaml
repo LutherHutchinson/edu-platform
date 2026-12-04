@@ -20,7 +20,7 @@ items:
   title: Контракты M1a
   depends_on:
   - WORK-M0-003
-  status: review
+  status: done
   acceptance: Публичные команды, запросы и контракт runner описаны
 - id: WORK-M0-005
   title: Окружение и CI документации

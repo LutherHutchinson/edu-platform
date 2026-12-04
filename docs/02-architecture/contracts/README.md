@@ -1,6 +1,6 @@
 # Контракты M1a
 
-Статус: Draft, на приёмке владельцем (WORK-M0-004). Это проект интерфейсов, кода нет.
+Статус: приняты владельцем 2026-12-04 (WORK-M0-004). Это проект интерфейсов, кода нет.
 
 ## Документы
 - [access-and-course.md](access-and-course.md) — identity, academic_structure, courses, knowledge
