@@ -21,6 +21,8 @@ from conftest import (
     db_exists,
     fingerprint,
     leftovers,
+    log_count,
+    make_log,
     owners,
     privileges,
     role_row,
@@ -489,21 +491,76 @@ def test_b22_partial_drop_on_reset_keeps_working_environment(reset, work):
                 conn.execute(f"REVOKE TEMPORARY ON DATABASE postgres FROM {work.env.role}")
 
 
-@pytest.mark.parametrize("busy", [False, True])
-def test_n07_explicit_transaction_blocks_accept(pg, work, busy):
+def test_n07_idle_transaction_blocks_accept(pg, work):
     with student(work.env, autocommit=False) as conn:
         conn.execute("SELECT 1")
-        running = None
-        if busy:
-            running = Background(lambda: conn.execute("SELECT pg_sleep(3) /* n07 */"))
-            wait_active(work.env.db, "n07")
-        try:
-            with pytest.raises(submit.Conflict, match="session_open"):
-                submit.accept(pg, work.attempt, "k1")
-        finally:
-            if running:
-                assert running.wait().error is None
+        with pytest.raises(submit.Conflict, match="session_open"):
+            submit.accept(pg, work.attempt, "k1")
         conn.rollback()
+
+
+def begin_separately(conn):
+    conn.execute("BEGIN")
+    conn.execute("INSERT INTO agro.log SELECT 1 FROM pg_sleep(3) /* n07 */")
+
+
+def begin_in_one_message(conn):
+    conn.execute("BEGIN; INSERT INTO agro.log SELECT 1 FROM pg_sleep(3) /* n07 */")
+
+
+def assert_transaction_kept(pg, work, conn, caplog):
+    assert "session_open" in caplog.text
+    assert_clean_failure(work)
+    conn.execute("COMMIT")
+    assert run_sql(work.env, "SELECT n FROM agro.log") == [(1,)]
+    submit.accept(pg, work.attempt, "k2")
+
+
+@pytest.mark.parametrize("begin", [begin_separately, begin_in_one_message])
+def test_n07_running_transaction_fails_after_drain(pg, deliver, work, caplog, begin):
+    make_log(work.env)
+    with student(work.env) as conn:
+        running = Background(lambda: begin(conn))
+        wait_active(work.env.db, "n07")
+        op = submit.accept(pg, work.attempt, "k1")
+        assert running.is_alive()
+        assert deliver(op) == "failed"
+        assert running.wait().error is None
+        assert_transaction_kept(pg, work, conn, caplog)
+
+
+def test_n07_transaction_opened_after_accept_is_not_rolled_back(pg, deliver, work, caplog):
+    make_log(work.env)
+    op = submit.accept(pg, work.attempt, "k1")
+    with student(work.env) as conn:
+        conn.execute("BEGIN")
+        conn.execute("INSERT INTO agro.log VALUES (1)")
+        assert deliver(op) == "failed"
+        assert_transaction_kept(pg, work, conn, caplog)
+
+
+def test_n07_transaction_longer_than_drain_is_rolled_back(pg, send, copy_of, work, monkeypatch):
+    make_log(work.env)
+    monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", 0.5)
+    with student(work.env) as conn:
+        running = Background(lambda: begin_separately(conn))
+        wait_active(work.env.db, "n07")
+        assert send(work) == "succeeded"
+        assert running.wait().error is not None
+    assert log_count(copy_of(work).db) == 0
+
+
+def test_n07_open_transaction_does_not_block_archive(pg, archive, reopen, work):
+    make_log(work.env)
+    # без with: выход из блока попытался бы закрыть транзакцию на уже разорванном соединении
+    conn = student(work.env)
+    try:
+        conn.execute("BEGIN")
+        conn.execute("INSERT INTO agro.log VALUES (1)")
+        snap = archive(work)
+    finally:
+        conn.close()
+    assert log_count(reopen(work, snap).db) == 0
 
 
 @pytest.mark.parametrize("params", [None, [2]])
