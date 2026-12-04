@@ -38,10 +38,89 @@ questions:
 - id: OQ-W08
   question: Нужны ли M1b целиком к старту пилота и в каком семестре понадобится проект
   blocking_before: G2
-  status: open
-  resolution: null
+  status: partially_resolved
+  resolution: На старте пилота нужен M1a. Семестр, в котором понадобится проект, не определён.
 - id: OQ-W09
   question: Попытки, опоздания, зачётная попытка и смена контекста проекта
   blocking_before: G4
   status: open
+  proposal: Число попыток задаётся в задании; после срока отправка отклоняется без индивидуального продления; в зачёт идёт лучшая попытка; контекст проекта меняет только преподаватель с причиной.
+  resolution: null
+- id: OQ-W10
+  question: Свойства кода вступления
+  blocking_before: G0
+  status: open
+  proposal: Привязан к потоку и группе, срок обязателен, лимит использований необязателен; создаёт и отключает преподаватель своей области.
+  resolution: null
+- id: OQ-W11
+  question: Подтверждение email
+  blocking_before: G0
+  status: open
+  proposal: Ссылка одноразовая, действует 24 часа; без подтверждения вступить по коду нельзя.
+  resolution: null
+- id: OQ-W12
+  question: Кто переводит студента и кто после этого видит его историю
+  blocking_before: G0
+  status: open
+  proposal: Переводит администратор с отдельным правом; доступ получает преподаватель новой группы, прежний теряет.
+  resolution: null
+- id: OQ-W13
+  question: Сроки и незавершённые работы при переводе
+  blocking_before: G0
+  status: open
+  proposal: Черновики переходят на сроки новой группы; принятые отправки не пересчитываются.
+  resolution: null
+- id: OQ-W14
+  question: Черновик после закрытия задания
+  blocking_before: G0
+  status: open
+  proposal: Черновик сохраняется и доступен на чтение; запуск и отправка отклоняются.
+  resolution: null
+- id: OQ-W15
+  question: Момент, по которому отправка своевременна
+  blocking_before: G0
+  status: open
+  proposal: Серверное время принятия запроса, не позже срока включительно, по зафиксированной версии срока; длительность снимка не учитывается.
+  resolution: null
+- id: OQ-W16
+  question: Жизненный цикл сред практики и песочницы
+  blocking_before: G0
+  status: open
+  proposal: Практика по среде на студента и задание, песочница одна на студента в потоке; сброс создаёт новое поколение.
+  resolution: null
+- id: OQ-W17
+  question: Численные лимиты
+  blocking_before: G2
+  status: open
+  proposal: Единый реестр лимитов, значения после WORK-POC-01 и WORK-POC-15.
+  resolution: null
+- id: OQ-W18
+  question: Что такое согласованное состояние БД в отправке
+  blocking_before: G0
+  status: open
+  proposal: Запись в среду замораживается, снимается согласованный дамп базы; способ подтверждает WORK-POC-06.
+  resolution: null
+- id: OQ-W19
+  question: Правила сравнения SQL-решений
+  blocking_before: G0
+  status: open
+  proposal: Сравнивается поведение; порядок строк важен только по условию, дубликаты учитываются, имена колонок и числовой допуск задаются критерием; изменения проверяются по итоговому состоянию; превышение лимита времени решением не является техническим сбоем.
+  resolution: null
+- id: OQ-W20
+  question: Экспертная оценка в M1a
+  blocking_before: G0
+  status: open
+  proposal: Только ручная ревизия оценки с причиной, рубрики позже; запоздалая автопроверка ручную ревизию не перекрывает.
+  resolution: null
+- id: OQ-W21
+  question: Как загружаются материалы в M1a и нужны ли интерактивные примеры
+  blocking_before: G0
+  status: open
+  proposal: Служебная команда загружает Markdown из репозитория с версиями; интерактивные примеры переносятся в M1b.
+  resolution: null
+- id: OQ-W22
+  question: Письмо подтверждения без модуля уведомлений
+  blocking_before: G0
+  status: open
+  proposal: В M1a письмо отправляет identity напрямую фоновой операцией.
   resolution: null

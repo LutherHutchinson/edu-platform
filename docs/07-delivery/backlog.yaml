@@ -2,13 +2,13 @@ items:
 - id: WORK-M0-001
   title: Аудит восстановления
   depends_on: []
-  status: review
+  status: done
   acceptance: Владелец принимает результаты сверки baseline 0.9.5
 - id: WORK-M0-002
   title: Требования M1a
   depends_on:
   - WORK-M0-001
-  status: ready
+  status: review
   acceptance: У каждого требования M1a есть сценарии Given/When/Then, принятые владельцем
 - id: WORK-M0-003
   title: Модель данных M1a
@@ -40,7 +40,7 @@ items:
   depends_on:
   - WORK-M0-006
   status: blocked
-  acceptance: WORK-POC-01, 06, 11, 15 имеют уточнённые паспорта и доказательства
+  acceptance: WORK-POC-01, 06, 07, 11, 15 имеют уточнённые паспорта и доказательства
 - id: WORK-M0-008
   title: G1 review
   depends_on:

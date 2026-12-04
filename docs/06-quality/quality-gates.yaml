@@ -60,7 +60,7 @@ gates:
     evidence: null
     status: not_verified
   - id: G1-07
-    release: pending_owner
+    release: M1a
     requirement: Assessment
     evidence: null
     status: not_verified
