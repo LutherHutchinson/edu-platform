@@ -130,7 +130,16 @@ def kill_worker(pg, store, op, point):
     assert done.returncode == -signal.SIGKILL
 
 
-POINTS = ["mid_freeze", "mid_rename", "after_freeze", "after_dump", "before_seal", "after_seal", "after_commit", "after_fail"]
+POINTS = [
+    "mid_freeze",
+    "mid_rename",
+    "after_freeze",
+    "after_dump",
+    "before_seal",
+    "after_seal",
+    "after_commit",
+    "after_fail",
+]
 
 
 @pytest.mark.parametrize("point", POINTS)
