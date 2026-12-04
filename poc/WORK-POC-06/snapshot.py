@@ -1,12 +1,12 @@
-"""Заморозка, дамп и восстановление учебной базы."""
+"""Заморозка учебной базы, снимок и восстановление копированием."""
 
 import contextlib
 import logging
 import os
 import secrets
 import signal
-import subprocess
 import time
+import uuid
 from pathlib import Path
 
 import cluster
@@ -20,9 +20,8 @@ CONNECT_TIMEOUT = 2
 CONTROL_LIMIT = 10.0
 DRAIN_TIMEOUT = 6.0
 FREEZE_TIMEOUT = 15.0
-DUMP_TIMEOUT = 60
-RESTORE_TIMEOUT = 60
-MAX_DUMP = 100 * 1024 * 1024
+COPY_TIMEOUT = 60.0
+MAX_SIZE = 100 * 1024 * 1024
 TERMINATE_WAIT_MS = 1000
 FROZEN_SUFFIX = "_frz"
 
@@ -37,7 +36,7 @@ class FreezeFailed(SnapshotError):
     pass
 
 
-class DumpFailed(SnapshotError):
+class CopyFailed(SnapshotError):
     pass
 
 
@@ -91,6 +90,9 @@ def unfreeze(pg, db, token):
             if _current_name(conn, db) != db:
                 _rename(conn, db + FROZEN_SUFFIX, db)
             if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [db]).fetchone():
+                # права на базу могли пропасть, если копирование оборвалось после DROP OWNED
+                if cluster._db_exists(conn, db):
+                    _grant(conn, db, db)
                 _set_login(conn, db, True)
         lock.execute("UPDATE environment SET frozen_by = NULL WHERE db = %s", [db])
 
@@ -99,6 +101,11 @@ def current_name(pg, db):
     """Имя базы в кластере: у замороженной среды оно отличается."""
     with control(pg) as conn:
         return _current_name(conn, db)
+
+
+def exists(pg, db):
+    with control(pg) as conn:
+        return cluster._db_exists(conn, db)
 
 
 def _current_name(conn, db):
@@ -140,69 +147,130 @@ def _rename(conn, old, new):
     conn.execute(sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(old), sql.Identifier(new)))
 
 
-def dump(pg, db, path):
-    # lock-wait-timeout меньше общего: сервер сам снимет ожидание, даже если клиент уже убит
-    wait = f"--lock-wait-timeout={int(DUMP_TIMEOUT * 800)}"
-    name = current_name(pg, db)
-    with open(path, "wb") as out:
-        done = _run(pg, DUMP_TIMEOUT, ["pg_dump", "-Fc", wait, "-d", name], stdout=out)
-    if done.returncode:
-        raise DumpFailed(_stderr(done))
-    if path.stat().st_size > MAX_DUMP:
-        raise DumpFailed("dump is too large")
+def take(pg, db):
+    """Копия базы под ролью-держателем без входа, возвращает имя снимка."""
+    name = f"snap_{secrets.token_hex(8)}"
+    with _tracked(pg, name, "snapshot", db):
+        try:
+            with pg.provisioner() as conn:
+                source = _current_name(conn, db)
+                size = conn.execute("SELECT pg_database_size(%s)", [source]).fetchone()[0]
+                if size > MAX_SIZE:
+                    raise CopyFailed(f"database is too large: {size} bytes")
+                _create_holder(conn, name)
+                _copy(conn, source, name)
+            crash("after_clone")
+            _reassign(pg, name, db, name)
+            with pg.provisioner() as conn:
+                _grant(conn, source, db)
+                _allow(conn, name, False)
+        except psycopg.Error as err:
+            raise CopyFailed(str(err)) from err
+        crash("before_ready")
+        ledger.rows("UPDATE db_copy SET ready = true WHERE name = %s", name)
+    crash("after_copy")
+    return name
 
 
-def verify(pg, path):
-    """Пробное восстановление: читаемый архив ещё не значит восстановимый."""
-    try:
-        env = restore(pg, path)
-    except RestoreFailed as err:
-        raise DumpFailed(f"snapshot is not restorable: {err}") from err
-    pg.drop_env(env)
-
-
-def restore(pg, path, generation=1):
-    """Новая база и роль из дампа."""
+def restore(pg, snap, generation=1):
+    """Новая база и роль из снимка."""
     name = f"env_{secrets.token_hex(8)}"
     env = cluster.Env(name, name, secrets.token_hex(16), generation)
-    ident = sql.Identifier(name)
-    try:
-        with pg.provisioner() as conn:
-            cluster._create_role(conn, env)
-            conn.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(ident))
-            cluster._revoke_public(conn, name)
-            conn.execute(sql.SQL("GRANT CONNECT, TEMPORARY, CREATE ON DATABASE {} TO {}").format(ident, ident))
-        # только под самой ролью: код из дампа не может выйти в чужие права
-        args = ["pg_restore", "--exit-on-error", "--no-owner", "--no-privileges", "-d", name]
-        with open(path, "rb") as src:
-            done = _run(pg, RESTORE_TIMEOUT, args, user=name, password=env.password, stdin=src)
-        if done.returncode:
-            raise RestoreFailed(_stderr(done))
-        with pg.provisioner() as conn:
-            conn.execute(sql.SQL("REVOKE CREATE ON DATABASE {} FROM {}").format(ident, ident))
-        # код из дампа выполнялся под этой ролью и мог сменить ей пароль
-        pg.set_password(env)
-    except BaseException:
-        _discard(pg, env)
-        raise
+    with _tracked(pg, name, "environment", None):
+        if not ledger.rows("SELECT 1 FROM db_copy WHERE name = %s AND kind = 'snapshot' AND ready", snap):
+            raise RestoreFailed(f"snapshot is not available: {snap}")
+        try:
+            with pg.provisioner() as conn:
+                cluster._create_role(conn, env)
+                _copy(conn, snap, name)
+            _reassign(pg, name, snap, name)
+            with pg.provisioner() as conn:
+                _grant(conn, name, name)
+        except psycopg.Error as err:
+            raise RestoreFailed(str(err)) from err
+        # выданная копия живёт своей жизнью, учитывается только недостроенная
+        ledger.rows("DELETE FROM db_copy WHERE name = %s", name)
     return env
 
 
-def _discard(pg, env):
-    # ошибка уборки не должна заслонить причину отказа
+def discard(pg, name):
+    """Удаляет копию, на которую никто не ссылается."""
     try:
-        pg.drop_env(env)
+        with ledger.app(autocommit=False) as conn:
+            # удаление строки первым: внешний ключ не даст убрать нужный снимок
+            conn.execute("DELETE FROM db_copy WHERE name = %s", [name])
+            pg.drop_env(cluster.Env(name, name, ""))
+    except psycopg.errors.ForeignKeyViolation as err:
+        raise SnapshotError(f"snapshot is referenced: {name}") from err
+
+
+@contextlib.contextmanager
+def _tracked(pg, name, kind, source):
+    """Учитывает копию до создания, чтобы после гибели процесса её можно было найти."""
+    held = ledger.rows("SELECT frozen_by FROM environment WHERE db = %s AND frozen_by IS NOT NULL", source)
+    token = held[0][0] if held else uuid.uuid4()
+    # блокировку токена заморозки уже держит вызывающий
+    with contextlib.nullcontext() if held else ledger.try_lock(token):
+        ledger.rows(
+            "INSERT INTO db_copy (name, kind, source, creator) VALUES (%s, %s, %s, %s)", name, kind, source, token
+        )
+        try:
+            yield
+        except BaseException:
+            _discard(pg, name)
+            raise
+
+
+def _discard(pg, name):
+    # ошибка уборки не должна заслонить причину отказа, остаток заберёт cleanup
+    try:
+        discard(pg, name)
     except psycopg.Error:
-        log.exception("failed to drop environment: db=%s", env.db)
+        log.exception("failed to drop copy: db=%s", name)
 
 
-def _run(pg, timeout, args, user="provisioner", password=None, **kw):
-    # timeout внутри контейнера: если убить docker exec снаружи, pg_dump останется работать
-    cmd = ["docker", "compose", "-f", str(COMPOSE), "exec", "-T", "-e", "PGPASSWORD", "pg", "timeout", str(timeout)]
-    cmd += [args[0], "-h", "127.0.0.1", "-U", user, *args[1:]]
-    env = os.environ | {"PGPASSWORD": password or pg._password}
-    return subprocess.run(cmd, env=env, stderr=subprocess.PIPE, **kw)
+def _create_holder(conn, name):
+    role = sql.Identifier(name)
+    conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(role))
+    conn.execute(sql.SQL("GRANT {} TO provisioner WITH INHERIT TRUE, SET TRUE").format(role))
 
 
-def _stderr(done):
-    return done.stderr.decode(errors="replace") or f"exit code {done.returncode}"
+def _copy(conn, source, target):
+    ms = max(1, int(COPY_TIMEOUT * 1000))
+    conn.execute(sql.SQL("SET statement_timeout = {}").format(sql.Literal(ms)))
+    query = sql.SQL("CREATE DATABASE {} TEMPLATE {} ALLOW_CONNECTIONS false")
+    with cluster._deadline(conn, COPY_TIMEOUT + CONTROL_LIMIT):
+        conn.execute(query.format(sql.Identifier(target), sql.Identifier(source)))
+    conn.execute("RESET statement_timeout")
+    cluster._revoke_public(conn, target)
+
+
+def _reassign(pg, db, old, new):
+    """Передаёт объекты копии новому владельцу, код из базы при этом не выполняется."""
+    ident, was, to = sql.Identifier(db), sql.Identifier(old), sql.Identifier(new)
+    schemas = (
+        "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%%' AND nspname <> 'information_schema'"
+        " AND pg_get_userbyid(nspowner) = %s"
+    )
+    with pg.provisioner() as conn:
+        _allow(conn, db, True)
+    with pg.provisioner(db) as conn:
+        # без CREATE на базе и схемах новый владелец не может принять объекты
+        conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(ident, to))
+        for (schema,) in conn.execute(schemas, [old]).fetchall():
+            conn.execute(sql.SQL("GRANT CREATE ON SCHEMA {} TO {}").format(sql.Identifier(schema), to))
+        conn.execute(sql.SQL("REASSIGN OWNED BY {} TO {}").format(was, to))
+        crash("mid_reassign")
+        # отзывает и права на общих объектах, в том числе CONNECT на исходную базу
+        conn.execute(sql.SQL("DROP OWNED BY {}").format(was))
+        conn.execute(sql.SQL("REVOKE CREATE ON DATABASE {} FROM {}").format(ident, to))
+
+
+def _grant(conn, db, role):
+    query = sql.SQL("GRANT CONNECT, TEMPORARY ON DATABASE {} TO {}")
+    conn.execute(query.format(sql.Identifier(db), sql.Identifier(role)))
+
+
+def _allow(conn, db, allowed):
+    query = sql.SQL("ALTER DATABASE {} ALLOW_CONNECTIONS {}")
+    conn.execute(query.format(sql.Identifier(db), sql.SQL("true" if allowed else "false")))

@@ -9,7 +9,6 @@ import ledger
 import pytest
 import runner
 import snapshot
-import storage
 import submit
 
 
@@ -36,14 +35,18 @@ def records_unchanged(pg):
     """Оценки и ранее принятые отправки не меняются, что бы ни сломалось в тесте."""
     queries = [
         "SELECT id, score, xmin::text FROM grade",
-        "SELECT attempt, manifest, generation, xmin::text FROM submission",
-        "SELECT attempt, kind, sha256, xmin::text FROM artifact",
+        "SELECT attempt, snapshot, generation, xmin::text FROM submission",
+        "SELECT attempt, kind, ref, xmin::text FROM artifact",
     ]
     before = [set(ledger.rows(q)) for q in queries]
     yield
     grades, *accepted = [set(ledger.rows(q)) for q in queries]
     assert grades == before[0]
     assert all(old <= new for old, new in zip(before[1:], accepted, strict=True))
+    lost = "SELECT snapshot FROM submission WHERE snapshot NOT IN (SELECT unnest(%s::text[]))"
+    with cluster.admin() as conn:
+        names = [row[0] for row in conn.execute("SELECT datname FROM pg_database")]
+    assert ledger.rows(lost, names) == []
 
 
 @pytest.fixture
@@ -54,15 +57,10 @@ def work(pg):
 
 
 @pytest.fixture
-def store(tmp_path):
-    return storage.Store(tmp_path / "store")
-
-
-@pytest.fixture
-def send(pg, store):
+def send(pg):
     def make(work, key="k1"):
         op = submit.accept(pg, work.attempt, key)
-        return submit.run(pg, store, op)
+        return submit.run(pg, op)
 
     return make
 
@@ -96,28 +94,28 @@ def make_runner():
 
 
 @pytest.fixture
-def copy_of(pg, store):
-    return lambda work: submit.check_copy(pg, store, work.attempt)
+def copy_of(pg):
+    return lambda work: submit.check_copy(pg, work.attempt)
 
 
 @pytest.fixture
-def deliver(pg, store):
-    return lambda op: submit.run(pg, store, op)
+def deliver(pg):
+    return lambda op: submit.run(pg, op)
 
 
 @pytest.fixture
-def archive(pg, store):
-    return lambda work: submit.archive(pg, store, work.name)
+def archive(pg):
+    return lambda work: submit.archive(pg, work.name)
 
 
 @pytest.fixture
-def reopen(pg, store):
-    return lambda work, snap: submit.reopen(pg, store, work.name, snap)
+def reopen(pg):
+    return lambda work, snap: submit.reopen(pg, work.name, snap)
 
 
 @pytest.fixture
-def reset(pg, store):
-    return lambda work, generation: submit.reset(pg, store, work.name, generation)
+def reset(pg):
+    return lambda work, generation: submit.reset(pg, work.name, generation)
 
 
 def student(env, **kw):

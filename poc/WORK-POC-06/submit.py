@@ -2,17 +2,20 @@
 
 import contextlib
 import logging
-import tempfile
 import uuid
-from pathlib import Path
 
 import cluster
 import ledger
 import psycopg
 import snapshot
-import storage
 
-DUMP = "db.dump"
+MAX_TRIES = 3
+UNREFERENCED = (
+    "NOT EXISTS (SELECT 1 FROM submission s WHERE s.snapshot = c.name)"
+    " AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.archive = c.name)"
+    " AND NOT EXISTS (SELECT 1 FROM operation o WHERE o.snapshot = c.name)"
+)
+GARBAGE = f"SELECT c.name, c.creator FROM db_copy c WHERE (NOT c.ready OR c.kind = 'snapshot') AND {UNREFERENCED}"
 
 log = logging.getLogger(__name__)
 
@@ -43,32 +46,38 @@ def accept(pg, attempt, key):
         return op
 
 
-def run(pg, store, op):
+def run(pg, op):
     """Шаги worker после accept, повторная доставка вызывает снова."""
     with _exclusive(op):
         worker = uuid.uuid4()
-        ledger.rows("UPDATE operation SET worker = %s WHERE id = %s", worker, op)
-        attempt, status, generation, manifest, name = ledger.rows(
-            "SELECT o.attempt, o.status, o.generation, o.manifest, a.environment FROM operation o"
+        ledger.rows("UPDATE operation SET worker = %s, tries = tries + 1 WHERE id = %s", worker, op)
+        attempt, status, generation, snap, tries, name = ledger.rows(
+            "SELECT o.attempt, o.status, o.generation, o.snapshot, o.tries, a.environment FROM operation o"
             " JOIN attempt a ON a.id = o.attempt WHERE o.id = %s",
             op,
         )[0]
         db, current = ledger.environment(name)
         if status == "running":
-            # непредвиденная ошибка оставляет среду замороженной: на этом держится повторное использование манифеста
             try:
+                if tries > MAX_TRIES:
+                    raise Conflict("deliveries exhausted")
                 if current != generation:
                     raise Conflict("generation")
                 snapshot.freeze(pg, db, op)
                 snapshot.crash("after_freeze")
-                if manifest is None:
-                    manifest = take(pg, store, db)
-                    _record(op, worker, manifest)
-                snapshot.crash("after_seal")
-                commit(store, op, manifest, worker)
+                if snap is None:
+                    snap = take(pg, db)
+                    _record(op, worker, snap)
+                commit(op, snap, worker)
                 snapshot.crash("after_commit")
-            except (snapshot.SnapshotError, storage.Broken, Conflict) as err:
+            except (snapshot.SnapshotError, Conflict) as err:
                 log.warning("submission failed: operation=%s err=%r", op, err)
+                fail(op, worker)
+            except Exception:
+                # до исчерпания доставок среда остаётся замороженной и снимок переиспользуется
+                if tries < MAX_TRIES:
+                    raise
+                log.exception("submission failed after retries: operation=%s", op)
                 fail(op, worker)
         status = ledger.rows("SELECT status FROM operation WHERE id = %s", op)[0][0]
         if status != "running":
@@ -76,24 +85,11 @@ def run(pg, store, op):
         return status
 
 
-def take(pg, store, db):
-    """Дамп базы в запечатанный манифест."""
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / DUMP
-        snapshot.dump(pg, db, path)
-        snapshot.crash("after_dump")
-        snapshot.verify(pg, path)
-        manifest = store.create(db=db, engine_version=ledger.ENGINE_VERSION)
-        store.add(manifest, DUMP, path)
-        snapshot.crash("before_seal")
-    store.seal(manifest)
-    return manifest
+def take(pg, db):
+    return snapshot.take(pg, db)
 
 
-def commit(store, op, manifest, worker=None):
-    if not store.is_sealed(manifest):
-        raise Conflict("manifest")
-    sha = store.read(manifest)["entries"][DUMP]
+def commit(op, snap, worker=None):
     with ledger.app(autocommit=False) as conn:
         query = (
             "SELECT attempt, key, generation, engine_version, status, worker FROM operation WHERE id = %s FOR UPDATE"
@@ -102,19 +98,22 @@ def commit(store, op, manifest, worker=None):
         if status != "running" or worker not in (None, owner):
             raise Conflict("operation")
         query = (
-            "SELECT e.generation, e.frozen_by FROM environment e JOIN attempt a ON a.environment = e.name"
+            "SELECT e.db, e.generation, e.frozen_by FROM environment e JOIN attempt a ON a.environment = e.name"
             " WHERE a.id = %s FOR UPDATE OF e"
         )
-        current, frozen_by = conn.execute(query, [attempt]).fetchone()
+        db, current, frozen_by = conn.execute(query, [attempt]).fetchone()
         if current != generation:
             raise Conflict("generation")
         if frozen_by != op:
             raise Conflict("freeze")
+        query = "SELECT 1 FROM db_copy WHERE name = %s AND kind = 'snapshot' AND source = %s AND ready"
+        if not conn.execute(query, [snap, db]).fetchone():
+            raise Conflict("snapshot")
         conn.execute(
             "INSERT INTO submission VALUES (%s, %s, %s, %s, %s, %s)",
-            [attempt, key, op, generation, version, manifest],
+            [attempt, key, op, generation, version, snap],
         )
-        conn.execute("INSERT INTO artifact VALUES (%s, 'db_snapshot', %s)", [attempt, sha])
+        conn.execute("INSERT INTO artifact VALUES (%s, 'db_snapshot', %s)", [attempt, snap])
         conn.execute("INSERT INTO outbox (kind, attempt) VALUES ('SubmissionAccepted', %s)", [attempt])
         conn.execute("UPDATE attempt SET status = 'submitted' WHERE id = %s", [attempt])
         conn.execute("UPDATE operation SET status = 'succeeded' WHERE id = %s", [op])
@@ -123,7 +122,7 @@ def commit(store, op, manifest, worker=None):
 def fail(op, worker=None):
     with ledger.app(autocommit=False) as conn:
         query = (
-            "UPDATE operation SET status = 'failed' WHERE id = %s AND status = 'running'"
+            "UPDATE operation SET status = 'failed', snapshot = NULL WHERE id = %s AND status = 'running'"
             " AND (%s::uuid IS NULL OR worker = %s) RETURNING attempt"
         )
         if row := conn.execute(query, [op, worker, worker]).fetchone():
@@ -131,17 +130,17 @@ def fail(op, worker=None):
     snapshot.crash("after_fail")
 
 
-def _record(op, worker, manifest):
-    query = "UPDATE operation SET manifest = %s WHERE id = %s AND worker = %s AND status = 'running' RETURNING 1"
-    if not ledger.rows(query, manifest, op, worker):
+def _record(op, worker, snap):
+    query = "UPDATE operation SET snapshot = %s WHERE id = %s AND worker = %s AND status = 'running' RETURNING 1"
+    if not ledger.rows(query, snap, op, worker):
         raise Conflict("superseded")
 
 
 @contextlib.contextmanager
-def _exclusive(op):
-    # блокировка живёт вместе с соединением: после гибели worker она снимается сама
-    with ledger.app() as conn:
-        if not conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", [str(op)]).fetchone()[0]:
+def _exclusive(token):
+    # после гибели worker блокировка снимается сама
+    with ledger.try_lock(token) as taken:
+        if not taken:
             raise Conflict("operation is running")
         yield
 
@@ -150,51 +149,82 @@ def _thaw(pg, db, token):
     try:
         snapshot.unfreeze(pg, db, token)
     except psycopg.Error as err:
-        # исход уже записан, unfreeze повторит следующая доставка
+        # исход уже записан, unfreeze повторит следующая доставка или recover
         log.warning("unfreeze failed: db=%s token=%s err=%r", db, token, err)
 
 
-def check_copy(pg, store, attempt):
-    manifest = ledger.submissions(attempt)[0][2]
-    return snapshot.restore(pg, store.fetch(manifest, DUMP))
+def recover(pg):
+    """Снимает заморозки, за которыми не стоит ни живой процесс, ни незавершённая операция."""
+    for db, token in ledger.rows("SELECT db, frozen_by FROM environment WHERE frozen_by IS NOT NULL"):
+        with ledger.try_lock(token) as free:
+            if free and not ledger.rows("SELECT 1 FROM operation WHERE id = %s AND status = 'running'", token):
+                _thaw(pg, db, token)
 
 
-def reset(pg, store, name, expected_generation):
+def cleanup(pg):
+    """Удаляет недостроенные копии и снимки без ссылок, чей создатель уже не работает."""
+    for name, creator in ledger.rows(GARBAGE):
+        with ledger.try_lock(creator) as free:
+            if not free or not ledger.rows(f"{GARBAGE} AND c.name = %s", name):
+                continue
+            try:
+                snapshot.discard(pg, name)
+            except (psycopg.Error, snapshot.SnapshotError) as err:
+                log.warning("cleanup failed: db=%s err=%r", name, err)
+
+
+def check_copy(pg, attempt):
+    return snapshot.restore(pg, ledger.submissions(attempt)[0][2])
+
+
+def reset(pg, name, expected_generation):
     token = uuid.uuid4()
-    db = _claim(name, expected_generation, token)
-    try:
-        last = ledger.rows(
-            "SELECT s.manifest FROM submission s JOIN attempt a ON a.id = s.attempt"
-            " JOIN outbox o ON o.attempt = s.attempt WHERE a.environment = %s ORDER BY o.id DESC LIMIT 1",
-            name,
-        )
-        if last:
-            env = snapshot.restore(pg, store.fetch(last[0][0], DUMP), expected_generation + 1)
-        else:
-            env = pg.create_env(expected_generation + 1)
+    with _exclusive(token):
+        db = _claim(name, expected_generation, token)
         try:
-            pg.drop_env(cluster.Env(db, db, "", expected_generation))
-        except psycopg.Error:
-            pg.drop_env(env)
-            raise
-        _move(name, env)
-    finally:
-        ledger.rows("UPDATE environment SET frozen_by = NULL WHERE name = %s AND frozen_by = %s", name, token)
+            last = ledger.rows(
+                "SELECT s.snapshot FROM submission s JOIN attempt a ON a.id = s.attempt"
+                " JOIN outbox o ON o.attempt = s.attempt WHERE a.environment = %s ORDER BY o.id DESC LIMIT 1",
+                name,
+            )
+            if last:
+                env = snapshot.restore(pg, last[0][0], expected_generation + 1)
+            else:
+                env = pg.create_env(expected_generation + 1)
+            _replace(pg, cluster.Env(db, db, "", expected_generation), env)
+            _move(name, env)
+        finally:
+            ledger.rows("UPDATE environment SET frozen_by = NULL WHERE name = %s AND frozen_by = %s", name, token)
     return env
 
 
-def archive(pg, store, name):
+def _replace(pg, old, new):
+    try:
+        pg.drop_env(old)
+    except psycopg.Error as err:
+        if snapshot.exists(pg, old.db):
+            pg.drop_env(new)
+            raise
+        # базы уже нет, новая среда единственная рабочая
+        log.warning("old role is left: role=%s err=%r", old.role, err)
+
+
+def archive(pg, name):
     """Снимок среды серии, затем удаление базы."""
     db, generation = ledger.environment(name)
     token = uuid.uuid4()
-    try:
-        snapshot.freeze(pg, db, token)
-        manifest = take(pg, store, db)
-        # удаляется под замороженным именем: возврат имени открыл бы вход, уже прошедший проверку LOGIN
-        pg.drop_env(cluster.Env(snapshot.current_name(pg, db), db, "", generation))
-    finally:
-        _thaw(pg, db, token)
-    return manifest
+    with _exclusive(token):
+        try:
+            snapshot.freeze(pg, db, token)
+            snapshot.crash("after_freeze")
+            snap = take(pg, db)
+            ledger.rows("UPDATE environment SET archive = %s WHERE name = %s", snap, name)
+            # удаляется под замороженным именем: возврат имени открыл бы вход, уже прошедший проверку LOGIN
+            pg.drop_env(cluster.Env(snapshot.current_name(pg, db), db, "", generation))
+            snapshot.crash("after_drop")
+        finally:
+            _thaw(pg, db, token)
+    return snap
 
 
 def _claim(name, generation, token):
@@ -206,9 +236,9 @@ def _claim(name, generation, token):
     raise Conflict("version_conflict" if ledger.environment(name)[1] != generation else "frozen")
 
 
-def reopen(pg, store, name, manifest):
+def reopen(pg, name, snap):
     _, generation = ledger.environment(name)
-    env = snapshot.restore(pg, store.fetch(manifest, DUMP), generation + 1)
+    env = snapshot.restore(pg, snap, generation + 1)
     _move(name, env)
     return env
 

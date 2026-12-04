@@ -39,7 +39,7 @@ def test_c04_idle_session_cannot_write_after_freeze(pg, work):
 
 
 @pytest.mark.parametrize("drain, expected", [(6.0, 100), (0.3, 0)])
-def test_c04_running_write_is_whole_or_absent(pg, store, send, work, monkeypatch, drain, expected):
+def test_c04_running_write_is_whole_or_absent(pg, send, work, monkeypatch, drain, expected):
     make_log(work.env)
     monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", drain)
     # sleep зависит от строки, иначе планировщик выполнит его один раз
@@ -50,7 +50,7 @@ def test_c04_running_write_is_whole_or_absent(pg, store, send, work, monkeypatch
     assert send(work) == "succeeded"
     writer.wait()
     assert (writer.error is None) == (expected == 100)
-    assert log_count(submit.check_copy(pg, store, work.attempt).db) == expected
+    assert log_count(submit.check_copy(pg, work.attempt).db) == expected
 
 
 def test_c04_ac_009_15_no_commit_after_freeze_confirmed(pg, work):
@@ -156,33 +156,33 @@ def unknown_run(pg, work, make_runner, tmp_path, monkeypatch):
     return proxy
 
 
-def test_c08_dump_waits_for_unknown_backend(pg, send, work, make_runner, tmp_path, monkeypatch):
+def test_c08_copy_waits_for_unknown_backend(pg, send, work, make_runner, tmp_path, monkeypatch):
     proxy = unknown_run(pg, work, make_runner, tmp_path, monkeypatch)
     alive = []
 
-    def look(pg, db, path):
+    def look(pg, db):
         with cluster.admin() as conn:
             alive.extend(snapshot.backends(conn, db))
 
-    dumped = spy(monkeypatch, "dump", before=look)
+    copied = spy(monkeypatch, "take", before=look)
     try:
         assert send(work) == "succeeded"
     finally:
         proxy.close()
-    assert dumped and alive == []
+    assert copied and alive == []
 
 
-def test_c08_unconfirmed_termination_means_no_dump(pg, send, work, make_runner, tmp_path, monkeypatch):
+def test_c08_unconfirmed_termination_means_no_copy(pg, send, work, make_runner, tmp_path, monkeypatch):
     proxy = unknown_run(pg, work, make_runner, tmp_path, monkeypatch)
     monkeypatch.setattr(snapshot, "terminate", lambda conn, pid: None)
     monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", 0.5)
     monkeypatch.setattr(snapshot, "FREEZE_TIMEOUT", 2.0)
-    dumped = spy(monkeypatch, "dump")
+    copied = spy(monkeypatch, "take")
     try:
         assert send(work) == "failed"
     finally:
         proxy.close()
-    assert dumped == []
+    assert copied == []
     assert ledger.submissions(work.attempt) == []
 
 
@@ -197,29 +197,29 @@ def test_b09_drain_over_limit_fails_submission(pg, send, work, monkeypatch):
     assert_clean_failure(work)
 
 
-def run_with_broken_control(pg, store, work, monkeypatch, port):
+def run_with_broken_control(pg, work, monkeypatch, port):
     op = submit.accept(pg, work.attempt, "k1")
     healthy = snapshot.PORT
     monkeypatch.setattr(snapshot, "PORT", port)
     monkeypatch.setattr(snapshot, "FREEZE_TIMEOUT", 3.0)
-    call = Background(lambda: submit.run(pg, store, op)).wait(30)
+    call = Background(lambda: submit.run(pg, op)).wait(30)
     assert (call.error, call.result) == (None, "failed")
     monkeypatch.setattr(snapshot, "PORT", healthy)
-    assert submit.run(pg, store, op) == "failed"
+    assert submit.run(pg, op) == "failed"
     assert_clean_failure(work)
 
 
-def test_b09_lost_control_requests_fail_submission(pg, store, work, monkeypatch):
+def test_b09_lost_control_requests_fail_submission(pg, work, monkeypatch):
     # теряются все запросы списка backend: freeze не должен ждать ответ бесконечно
     proxy = BlackholeProxy("pg_stat_activity", times=1000)
     try:
-        run_with_broken_control(pg, store, work, monkeypatch, proxy.port)
+        run_with_broken_control(pg, work, monkeypatch, proxy.port)
     finally:
         proxy.close()
     assert proxy.seen >= 1
 
 
-def test_b09_closed_control_port_fails_submission(pg, store, work, monkeypatch):
+def test_b09_closed_control_port_fails_submission(pg, work, monkeypatch):
     with socket.create_server((cluster.HOST, 0)) as srv:
         port = srv.getsockname()[1]
-    run_with_broken_control(pg, store, work, monkeypatch, port)
+    run_with_broken_control(pg, work, monkeypatch, port)

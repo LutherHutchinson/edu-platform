@@ -120,23 +120,25 @@ class Cluster:
         return self.create_env(old.generation + 1)
 
     def drop_env(self, env):
+        """Повторный вызов после частичного удаления безопасен."""
         role = sql.Identifier(env.role)
         with self.provisioner() as conn:
             query = "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s"
-            could_login = conn.execute(query, [env.role]).fetchone() == (True,)
+            found = conn.execute(query, [env.role]).fetchone()
             # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
-            conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
+            if found:
+                conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
             try:
                 conn.execute(
                     "SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity WHERE usename = %s", [env.role]
                 )
                 # без FORCE: autovacuum сервер останавливает сам, а FORCE требует на это прав
-                conn.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(env.db)))
+                conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(env.db)))
             except psycopg.Error:
-                if could_login:
+                if found == (True,):
                     conn.execute(sql.SQL("ALTER ROLE {} LOGIN").format(role))
                 raise
-            conn.execute(sql.SQL("DROP ROLE {}").format(role))
+            conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
 
     def set_password(self, env):
         with self.provisioner() as conn:

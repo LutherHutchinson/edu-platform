@@ -169,8 +169,10 @@ def assert_snapshot_protected(pg, env, snap):
     with cluster.admin() as conn:
         query = "SELECT datallowconn FROM pg_database WHERE datname = %s"
         assert conn.execute(query, [snap]).fetchone() == (False,)
-        query = "SELECT pg_has_role(%s, %s, 'MEMBER')"
-        assert conn.execute(query, [env.role, snap]).fetchone() == (False,)
+        # после архивации роли студента уже нет, тогда и строк нет
+        query = "SELECT 1 FROM pg_roles WHERE rolname = %s AND pg_has_role(oid, %s, 'MEMBER')"
+        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [env.role]).fetchone():
+            assert conn.execute(query, [env.role, snap]).fetchone() is None
     assert not public_can_connect(snap)
     assert role_row(snap)[0] is False
     with pytest.raises(Exception, match="referenced"):
@@ -299,7 +301,7 @@ def test_b12_b21_kill_during_copy(pg, deliver, copy_of, work, point):
     op = submit.accept(pg, work.attempt, "k1")
     kill_worker(pg, point, "run", op)
     # убийство застало копию: база уже есть, учтена и не готова
-    [partial] = [name for kind, name in leftovers() - before if kind == "db"]
+    [partial] = [name for kind, name in leftovers() - before if kind == "db" and name.startswith("snap_")]
     assert partial in unready()
     with pytest.raises(submit.Conflict):
         submit.commit(op, partial)

@@ -9,7 +9,6 @@ import ledger
 import psycopg
 import pytest
 import snapshot
-import storage
 import submit
 from conftest import Background, db_exists, leftovers, log_count, make_log, run_sql, spy, student
 
@@ -18,16 +17,6 @@ SLOW_VACUUM = (
     "ALTER TABLE agro.reading SET (autovacuum_vacuum_threshold = 0, autovacuum_vacuum_scale_factor = 0,"
     " autovacuum_vacuum_cost_delay = 100, autovacuum_vacuum_cost_limit = 1)"
 )
-# имя без схемы разрешается при вставке, но не при восстановлении с пустым search_path
-UNRESTORABLE = [
-    "SET search_path = agro",
-    "CREATE TABLE allowed (n int)",
-    "INSERT INTO allowed VALUES (1)",
-    "CREATE FUNCTION agro.ok(v int) RETURNS boolean LANGUAGE plpgsql AS"
-    " 'BEGIN RETURN EXISTS (SELECT 1 FROM allowed WHERE n = v); END'",
-    "CREATE TABLE checked (n int CHECK (agro.ok(n)))",
-    "INSERT INTO checked VALUES (1)",
-]
 
 
 @pytest.fixture
@@ -49,37 +38,29 @@ def wait_autovacuum(db):
             time.sleep(0.05)
 
 
-def test_p1_1_reset_survives_autovacuum(pg, store, work, fast_autovacuum):
+def test_p1_1_reset_survives_autovacuum(pg, work, fast_autovacuum):
     run_sql(work.env, SLOW_VACUUM, "UPDATE agro.reading SET value = value + 1")
     wait_autovacuum(work.env.db)
-    new = submit.reset(pg, store, work.name, 1)
+    new = submit.reset(pg, work.name, 1)
     assert run_sql(new, "SELECT 1") == [(1,)]
     assert not db_exists(work.env.db)
 
 
-def test_p1_1_failed_drop_keeps_old_environment(pg, store, work):
+def test_p1_1_failed_drop_keeps_old_environment(pg, work):
     before = leftovers()
     with cluster.admin(work.env.db):
         with pytest.raises(psycopg.Error):
-            submit.reset(pg, store, work.name, 1)
+            submit.reset(pg, work.name, 1)
     assert run_sql(work.env, "SELECT 1") == [(1,)]
     assert ledger.environment(work.name) == (work.env.db, 1)
     assert leftovers() == before
 
 
-def test_p1_2_sealed_manifest_cannot_be_recreated(store, send, work):
-    assert send(work) == "succeeded"
-    manifest = ledger.submissions(work.attempt)[0][2]
-    with pytest.raises(storage.Broken):
-        store.create(manifest, db=work.env.db)
-    assert store.read(manifest)["status"] == "sealed"
-
-
-def test_p1_2_commit_requires_own_freeze(pg, store, work):
+def test_p1_2_commit_requires_own_freeze(pg, work):
     op = submit.accept(pg, work.attempt, "k1")
-    manifest = submit.take(pg, store, work.env.db)
+    snap = submit.take(pg, work.env.db)
     with pytest.raises(submit.Conflict):
-        submit.commit(store, op, manifest)
+        submit.commit(op, snap)
     assert ledger.submissions(work.attempt) == []
 
 
@@ -89,7 +70,7 @@ def drop_operation_lock():
         assert conn.execute(query).fetchall() == [(True,)]
 
 
-def test_p1_2_superseded_worker_cannot_change_submission(pg, store, work, monkeypatch):
+def test_p1_2_superseded_worker_cannot_change_submission(pg, work, monkeypatch):
     make_log(work.env)
     op = submit.accept(pg, work.attempt, "k1")
     second = []
@@ -99,21 +80,20 @@ def test_p1_2_superseded_worker_cannot_change_submission(pg, store, work, monkey
             return
         second.append(None)
         drop_operation_lock()
-        second[0] = submit.run(pg, store, op)
+        second[0] = submit.run(pg, op)
         run_sql(work.env, INSERT)
 
-    spy(monkeypatch, "dump", before=supersede)
-    with contextlib.suppress(psycopg.Error, submit.Conflict):
-        submit.run(pg, store, op)
+    spy(monkeypatch, "take", before=supersede)
+    with contextlib.suppress(psycopg.Error, submit.Conflict, snapshot.SnapshotError):
+        submit.run(pg, op)
     assert second == ["succeeded"]
-    [(_, _, manifest)] = ledger.submissions(work.attempt)
-    sha = store.read(manifest)["entries"][submit.DUMP]
-    assert ledger.rows("SELECT sha256 FROM artifact WHERE attempt = %s", work.attempt) == [(sha,)]
-    assert log_count(submit.check_copy(pg, store, work.attempt).db) == 0
+    [(_, _, snap)] = ledger.submissions(work.attempt)
+    assert ledger.rows("SELECT ref FROM artifact WHERE attempt = %s", work.attempt) == [(snap,)]
+    assert log_count(submit.check_copy(pg, work.attempt).db) == 0
     run_sql(work.env, INSERT)
 
 
-def test_p1_4_write_after_failed_commit_is_not_lost(pg, store, work, monkeypatch):
+def test_p1_4_write_after_failed_commit_is_not_lost(pg, work, monkeypatch):
     make_log(work.env)
     op = submit.accept(pg, work.attempt, "k1")
     original = submit.commit
@@ -127,30 +107,13 @@ def test_p1_4_write_after_failed_commit_is_not_lost(pg, store, work, monkeypatch
 
     monkeypatch.setattr(submit, "commit", blip)
     with pytest.raises(psycopg.OperationalError):
-        submit.run(pg, store, op)
+        submit.run(pg, op)
     accepted = []
     with contextlib.suppress(psycopg.Error):
         run_sql(work.env, INSERT)
         accepted.append(1)
-    assert submit.run(pg, store, op) == "succeeded"
-    assert log_count(submit.check_copy(pg, store, work.attempt).db) == len(accepted)
-
-
-def test_p1_5_unrestorable_snapshot_is_not_submitted(send, work):
-    run_sql(work.env, *UNRESTORABLE)
-    before = leftovers()
-    assert send(work) == "failed"
-    assert ledger.submissions(work.attempt) == []
-    assert leftovers() == before
-    run_sql(work.env, "SELECT 1")
-
-
-def test_p1_5_archive_keeps_database_with_unrestorable_snapshot(pg, store, work):
-    run_sql(work.env, *UNRESTORABLE)
-    with pytest.raises(snapshot.SnapshotError):
-        submit.archive(pg, store, work.name)
-    assert db_exists(work.env.db)
-    run_sql(work.env, "SELECT 1")
+    assert submit.run(pg, op) == "succeeded"
+    assert log_count(submit.check_copy(pg, work.attempt).db) == len(accepted)
 
 
 def signal_backend(name, pid):

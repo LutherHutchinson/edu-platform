@@ -1,7 +1,6 @@
 import csv
 import statistics
 import sys
-import tempfile
 import threading
 import time
 import uuid
@@ -10,7 +9,6 @@ from pathlib import Path
 import cluster
 import ledger
 import snapshot
-import storage
 import submit
 
 OUT = Path(__file__).resolve().parents[2] / "docs/06-quality/poc/evidence/WORK-POC-06"
@@ -41,26 +39,17 @@ def freeze_drain(bench):
     return spent
 
 
-def dump_seal(bench):
-    path = bench.tmp / submit.DUMP
-    dumped, _ = timed(lambda: snapshot.dump(bench.pg, bench.env.db, path))
-
-    def seal():
-        snapshot.verify(bench.pg, path)
-        manifest = bench.store.create(db=bench.env.db, engine_version=ledger.ENGINE_VERSION)
-        bench.store.add(manifest, submit.DUMP, path)
-        bench.store.seal(manifest)
-        return manifest
-
-    sealed, manifest = timed(seal)
-    bench.sizes.append(path.stat().st_size)
-    bench.manifest = manifest
-    return {"dump": dumped, "seal": sealed}
+def take(bench):
+    if bench.snapshot:
+        snapshot.discard(bench.pg, bench.snapshot)
+    spent, bench.snapshot = timed(lambda: snapshot.take(bench.pg, bench.env.db))
+    query = "SELECT pg_database_size(%s)"
+    bench.sizes.append(bench.monitor.execute(query, [bench.snapshot]).fetchone()[0])
+    return {"take": spent}
 
 
 def restore(bench):
-    path = bench.store.fetch(bench.manifest, submit.DUMP)
-    spent, copy = timed(lambda: snapshot.restore(bench.pg, path))
+    spent, copy = timed(lambda: snapshot.restore(bench.pg, bench.snapshot))
     bench.pg.drop_env(copy)
     return {"restore": spent}
 
@@ -70,20 +59,22 @@ def full(bench):
 
     def send():
         op = submit.accept(bench.pg, attempt, str(uuid.uuid4()))
-        return submit.run(bench.pg, bench.store, op)
+        return submit.run(bench.pg, op)
 
     spent, status = timed(send)
     if status != "succeeded":
         raise RuntimeError(f"submission {status}: attempt={attempt}")
+    # ссылки в учёте остаются, а место на диске освобождается: большие копии не помещаются сотнями
+    [(_, _, snap)] = ledger.submissions(attempt)
+    bench.pg.drop_env(cluster.Env(snap, snap, ""))
     return {"full": spent}
 
 
 class Bench:
-    def __init__(self, pg, env, monitor, tmp):
-        self.pg, self.env, self.monitor, self.tmp = pg, env, monitor, tmp
-        self.store = storage.Store(tmp / "store")
+    def __init__(self, pg, env, monitor):
+        self.pg, self.env, self.monitor = pg, env, monitor
         self.sizes = []
-        self.manifest = None
+        self.snapshot = None
 
 
 def _freeze(bench):
@@ -130,7 +121,7 @@ def measure(bench, size, rows):
     with cluster.admin() as conn:
         db_size = conn.execute("SELECT pg_database_size(%s)", [bench.env.db]).fetchone()[0]
     print(f"{size}: database {db_size} bytes, warmup {warmup}, series {count} x {length}, ms", flush=True)
-    for op in (freeze_idle, freeze_drain, dump_seal, restore, full):
+    for op in (freeze_idle, freeze_drain, take, restore, full):
         for _ in range(warmup):
             op(bench)
         total = {}
@@ -145,7 +136,7 @@ def measure(bench, size, rows):
                 report(size, name, series, values, last)
         for name, values in total.items():
             report(size, name, "all", values, last)
-    print(f"{size}: dump {min(bench.sizes)}..{max(bench.sizes)} bytes", flush=True)
+    print(f"{size}: snapshot {min(bench.sizes)}..{max(bench.sizes)} bytes", flush=True)
 
 
 def main(out_file):
@@ -158,8 +149,10 @@ def main(out_file):
         ledger.register(env)
         if size == "large":
             grow(env, LARGE_ROWS)
-        with cluster.admin() as monitor, tempfile.TemporaryDirectory() as tmp:
-            measure(Bench(pg, env, monitor, Path(tmp)), size, rows)
+        with cluster.admin() as monitor:
+            bench = Bench(pg, env, monitor)
+            measure(bench, size, rows)
+        snapshot.discard(pg, bench.snapshot)
         pg.drop_env(env)
     OUT.mkdir(parents=True, exist_ok=True)
     with (OUT / out_file).open("w", newline="") as f:

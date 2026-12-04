@@ -1,3 +1,4 @@
+import contextlib
 import secrets
 import uuid
 
@@ -7,16 +8,30 @@ ENGINE_VERSION = "18.6"
 _PASSWORD = secrets.token_hex(16)
 
 SCHEMA = """
-DROP TABLE IF EXISTS environment, attempt, operation, submission, artifact, grade, outbox;
-CREATE TABLE environment (name text PRIMARY KEY, db text NOT NULL, generation int NOT NULL, frozen_by uuid);
+DROP TABLE IF EXISTS environment, attempt, operation, submission, artifact, grade, outbox, db_copy;
+CREATE TABLE db_copy (
+    name text PRIMARY KEY, kind text NOT NULL, source text,
+    creator uuid NOT NULL, ready boolean NOT NULL DEFAULT false);
+CREATE OR REPLACE FUNCTION db_copy_keep_ready() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.ready AND NOT NEW.ready THEN
+        RAISE EXCEPTION 'snapshot is immutable';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER keep_ready BEFORE UPDATE ON db_copy FOR EACH ROW EXECUTE FUNCTION db_copy_keep_ready();
+CREATE TABLE environment (
+    name text PRIMARY KEY, db text NOT NULL, generation int NOT NULL, frozen_by uuid, archive text REFERENCES db_copy);
 CREATE TABLE attempt (id uuid PRIMARY KEY, environment text NOT NULL, status text NOT NULL);
 CREATE TABLE operation (
     id uuid PRIMARY KEY, attempt uuid NOT NULL, key text NOT NULL, generation int NOT NULL,
-    engine_version text NOT NULL, status text NOT NULL, worker uuid, manifest text, UNIQUE (attempt, key));
+    engine_version text NOT NULL, status text NOT NULL, worker uuid, snapshot text REFERENCES db_copy,
+    tries int NOT NULL DEFAULT 0, UNIQUE (attempt, key));
 CREATE TABLE submission (
     attempt uuid PRIMARY KEY, key text NOT NULL, operation uuid NOT NULL UNIQUE, generation int NOT NULL,
-    engine_version text NOT NULL, manifest text NOT NULL, UNIQUE (attempt, key));
-CREATE TABLE artifact (attempt uuid NOT NULL, kind text NOT NULL, sha256 text NOT NULL, UNIQUE (attempt, kind));
+    engine_version text NOT NULL, snapshot text NOT NULL REFERENCES db_copy, UNIQUE (attempt, key));
+CREATE TABLE artifact (
+    attempt uuid NOT NULL, kind text NOT NULL, ref text NOT NULL REFERENCES db_copy, UNIQUE (attempt, kind));
 CREATE TABLE grade (id int PRIMARY KEY, score numeric(5,2) NOT NULL);
 CREATE TABLE outbox (id serial PRIMARY KEY, kind text NOT NULL, attempt uuid NOT NULL);
 INSERT INTO grade VALUES (1, 87.50), (2, 40.00);
@@ -24,6 +39,8 @@ GRANT SELECT ON environment, attempt, operation, submission, artifact, grade, ou
 GRANT INSERT ON environment, attempt, operation, submission, artifact, outbox TO platform_app;
 GRANT UPDATE ON environment, attempt, operation TO platform_app;
 GRANT USAGE ON SEQUENCE outbox_id_seq TO platform_app;
+GRANT SELECT, INSERT, DELETE ON db_copy TO platform_app;
+GRANT UPDATE (ready) ON db_copy TO platform_app;
 """
 
 
@@ -46,6 +63,13 @@ def rows(query, *params):
         return cur.fetchall() if cur.description else []
 
 
+@contextlib.contextmanager
+def try_lock(token):
+    """True, если блокировка токена взята; живёт вместе с соединением."""
+    with app() as conn:
+        yield conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", [str(token)]).fetchone()[0]
+
+
 def register(env):
     rows("INSERT INTO environment (name, db, generation) VALUES (%s, %s, %s)", env.db, env.db, env.generation)
 
@@ -62,4 +86,4 @@ def environment(name):
 
 
 def submissions(attempt):
-    return rows("SELECT operation, generation, manifest FROM submission WHERE attempt = %s", attempt)
+    return rows("SELECT operation, generation, snapshot FROM submission WHERE attempt = %s", attempt)
