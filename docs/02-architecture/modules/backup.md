@@ -9,7 +9,7 @@ Freeze/drain/pin/validate/commit; восстановление новым пок
 RecoveryPoint
 
 ## Синхронные зависимости
-environments, storage, operations, audit
+environments, storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

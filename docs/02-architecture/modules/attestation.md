@@ -3,13 +3,13 @@
 Статус: Draft; рабочая консолидация, не реализация. Профиль: L3.
 
 ## Ответственность и инварианты
-Серверный дедлайн, отдельные попытки, фиксированный движок и вариант.
+Серверный дедлайн, отдельные попытки, фиксированный движок и вариант. Передачу экзаменационной работы в assessment выполняет workflow.
 
 ## Владение
 ExamAttempt, ExamSubmissionRef
 
 ## Синхронные зависимости
-courses, assessment, competencies, environments, operations, audit
+courses, assessment, competencies, environments, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

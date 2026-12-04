@@ -3,13 +3,13 @@
 Статус: Draft; рабочая консолидация, не реализация. Профиль: L3.
 
 ## Ответственность и инварианты
-Decimal, версии критериев и оценок; технический сбой не равен нулю; стратегии по движку.
+Decimal, версии критериев и оценок; технический сбой не равен нулю; стратегии по движку. Владеет версиями критериев и скрытыми наборами тестов; экзаменационную работу получает как DTO от workflow.
 
 ## Владение
-AssessmentRun, CriterionResult, Grade, GradeRevision, Remark
+AssessmentRun, CriterionResult, Grade, GradeRevision, Remark, CriteriaVersion, TestSet
 
 ## Синхронные зависимости
-assignments, projects, execution, storage, operations, audit
+assignments, projects, execution, storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

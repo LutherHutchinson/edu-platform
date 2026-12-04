@@ -64,4 +64,9 @@ owners:
   RecoveryPoint: backup
   Operation: operations
   AuditEvent: audit
-
+  Workspace: environments
+  AvailabilityRule: courses
+  Deadline: courses
+  InviteCode: courses
+  CriteriaVersion: assessment
+  TestSet: assessment

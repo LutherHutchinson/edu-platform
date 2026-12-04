@@ -3,13 +3,13 @@
 Статус: Draft; рабочая консолидация, не реализация. Профиль: L3.
 
 ## Ответственность и инварианты
-Одна неизменяемая Submission на Attempt; повторная сдача — новый Attempt.
+Одна неизменяемая Submission на Attempt; повторная сдача — новый Attempt. Тренажёр является неоцениваемым типом задания; о принятой отправке публикует SubmissionAccepted.
 
 ## Владение
 Assignment, Attempt, AttemptAnswer, Submission, SubmissionArtifact
 
 ## Синхронные зависимости
-courses, environments, notebooks, storage, operations, audit
+courses, environments, notebooks, storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

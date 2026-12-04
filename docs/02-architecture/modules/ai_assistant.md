@@ -9,7 +9,7 @@
 AIQuota, AIRequest
 
 ## Синхронные зависимости
-courses, knowledge, assignments, projects, notebooks, execution, operations, audit
+courses, knowledge, assignments, projects, notebooks, execution, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

@@ -15,67 +15,46 @@ flowchart TD
 ## Синхронные зависимости
 ```mermaid
 flowchart LR
- identity --> audit
- academic_structure --> identity
- academic_structure --> audit
- environments --> storage
- environments --> operations
- environments --> audit
- knowledge --> storage
  courses --> academic_structure
  courses --> knowledge
  courses --> audit
  courses --> identity
- execution --> environments
- execution --> storage
- execution --> operations
- execution --> audit
- backup --> environments
- backup --> storage
- backup --> operations
- backup --> audit
- notebooks --> storage
- notebooks --> operations
- notebooks --> audit
  assignments --> courses
  assignments --> environments
  assignments --> notebooks
  assignments --> storage
  assignments --> operations
  assignments --> audit
+ assignments --> identity
  projects --> courses
  projects --> environments
  projects --> notebooks
  projects --> storage
  projects --> operations
  projects --> audit
+ projects --> identity
  assessment --> assignments
  assessment --> projects
  assessment --> execution
  assessment --> storage
  assessment --> operations
  assessment --> audit
- competencies --> assessment
+ assessment --> identity
  attestation --> courses
  attestation --> assessment
  attestation --> competencies
  attestation --> environments
  attestation --> operations
  attestation --> audit
- ai_assistant --> courses
- ai_assistant --> knowledge
- ai_assistant --> assignments
- ai_assistant --> projects
- ai_assistant --> notebooks
- ai_assistant --> execution
- ai_assistant --> operations
- ai_assistant --> audit
- analytics --> academic_structure
- analytics --> operations
- analytics --> storage
- notifications --> identity
- notifications --> academic_structure
- notifications --> operations
+ attestation --> identity
+ competencies --> assessment
+ competencies --> identity
+ knowledge --> storage
+ knowledge --> identity
+ notebooks --> storage
+ notebooks --> operations
+ notebooks --> audit
+ notebooks --> identity
  content_management --> courses
  content_management --> knowledge
  content_management --> assignments
@@ -87,4 +66,40 @@ flowchart LR
  content_management --> storage
  content_management --> operations
  content_management --> audit
+ content_management --> identity
+ ai_assistant --> courses
+ ai_assistant --> knowledge
+ ai_assistant --> assignments
+ ai_assistant --> projects
+ ai_assistant --> notebooks
+ ai_assistant --> execution
+ ai_assistant --> operations
+ ai_assistant --> audit
+ ai_assistant --> identity
+ identity --> audit
+ academic_structure --> identity
+ academic_structure --> audit
+ analytics --> academic_structure
+ analytics --> operations
+ analytics --> storage
+ analytics --> identity
+ notifications --> identity
+ notifications --> academic_structure
+ notifications --> operations
+ environments --> storage
+ environments --> operations
+ environments --> audit
+ environments --> identity
+ execution --> environments
+ execution --> storage
+ execution --> operations
+ execution --> audit
+ execution --> identity
+ storage --> identity
+ backup --> environments
+ backup --> storage
+ backup --> operations
+ backup --> audit
+ backup --> identity
+ operations --> identity
 ```

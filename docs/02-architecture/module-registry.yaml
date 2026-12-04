@@ -14,6 +14,9 @@ modules:
   - CourseOffering
   - Enrollment
   - CourseTeacherAssignment
+  - AvailabilityRule
+  - Deadline
+  - InviteCode
   passport: modules/courses.md
 - name: assignments
   group: academic_core
@@ -25,6 +28,7 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - Assignment
   - Attempt
@@ -42,6 +46,7 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - Project
   - ProjectTopic
@@ -58,12 +63,15 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - AssessmentRun
   - CriterionResult
   - Grade
   - GradeRevision
   - Remark
+  - CriteriaVersion
+  - TestSet
   passport: modules/assessment.md
 - name: attestation
   group: academic_core
@@ -75,6 +83,7 @@ modules:
   - environments
   - operations
   - audit
+  - identity
   entities:
   - ExamAttempt
   - ExamSubmissionRef
@@ -84,6 +93,7 @@ modules:
   profile: L3
   sync_dependencies:
   - assessment
+  - identity
   entities:
   - Competency
   - CompetencyEvidence
@@ -93,6 +103,7 @@ modules:
   profile: L2
   sync_dependencies:
   - storage
+  - identity
   entities:
   - Lecture
   - ReferenceArticle
@@ -104,6 +115,7 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - NotebookTemplate
   - NotebookTemplateVersion
@@ -129,6 +141,7 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - ContentRelease
   passport: modules/content_management.md
@@ -144,6 +157,7 @@ modules:
   - execution
   - operations
   - audit
+  - identity
   entities:
   - AIQuota
   - AIRequest
@@ -175,6 +189,7 @@ modules:
   - academic_structure
   - operations
   - storage
+  - identity
   entities:
   - AnalyticsProjection
   passport: modules/analytics.md
@@ -195,10 +210,12 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - Environment
   - EnvironmentGeneration
   - EditingLease
+  - Workspace
   passport: modules/environments.md
 - name: execution
   group: technical_core
@@ -208,6 +225,7 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - ExecutionJob
   - ExecutionAttempt
@@ -220,7 +238,8 @@ modules:
 - name: storage
   group: technical_core
   profile: L2
-  sync_dependencies: []
+  sync_dependencies:
+  - identity
   entities:
   - StoredObject
   - File
@@ -239,13 +258,15 @@ modules:
   - storage
   - operations
   - audit
+  - identity
   entities:
   - RecoveryPoint
   passport: modules/backup.md
 - name: operations
   group: technical_core
   profile: L3
-  sync_dependencies: []
+  sync_dependencies:
+  - identity
   entities:
   - Operation
   passport: modules/operations.md

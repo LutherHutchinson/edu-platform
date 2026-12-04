@@ -9,7 +9,7 @@
 AnalyticsProjection
 
 ## Синхронные зависимости
-academic_structure, operations, storage
+academic_structure, operations, storage, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

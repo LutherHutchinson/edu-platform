@@ -3,10 +3,10 @@
 Статус: Draft; рабочая консолидация, не реализация. Профиль: L3.
 
 ## Ответственность и инварианты
-Версионируемые правила дисциплины; offering охватывает два семестра первой дисциплины, но не глобально.
+Версионируемые правила дисциплины; offering охватывает два семестра первой дисциплины, но не глобально. Доступность, сроки и коды вступления; регистрацию и вступление по коду связывает workflow.
 
 ## Владение
-CourseDefinition, CourseRelease, CourseOffering, Enrollment, CourseTeacherAssignment
+CourseDefinition, CourseRelease, CourseOffering, Enrollment, CourseTeacherAssignment, AvailabilityRule, Deadline, InviteCode
 
 ## Синхронные зависимости
 academic_structure, knowledge, audit, identity
