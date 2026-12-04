@@ -29,3 +29,7 @@ records:
   family: EXEC
   path: adr/WORK-ADR-003-execution-registry.md
   status: provisional
+- id: WORK-ADR-004
+  family: EXEC
+  path: adr/WORK-ADR-004-snapshot-copy.md
+  status: proposed
