@@ -95,6 +95,31 @@ def make_runner():
         r.close()
 
 
+@pytest.fixture
+def copy_of(pg, store):
+    return lambda work: submit.check_copy(pg, store, work.attempt)
+
+
+@pytest.fixture
+def deliver(pg, store):
+    return lambda op: submit.run(pg, store, op)
+
+
+@pytest.fixture
+def archive(pg, store):
+    return lambda work: submit.archive(pg, store, work.name)
+
+
+@pytest.fixture
+def reopen(pg, store):
+    return lambda work, snap: submit.reopen(pg, store, work.name, snap)
+
+
+@pytest.fixture
+def reset(pg, store):
+    return lambda work, generation: submit.reset(pg, store, work.name, generation)
+
+
 def student(env, **kw):
     return cluster.connect(env.db, env.role, env.password, **kw)
 

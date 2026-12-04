@@ -1,0 +1,700 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 37 items
+
+poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[check] FAILED [  2%]
+poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[domain] FAILED [  5%]
+poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[index] FAILED [  8%]
+poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[matview] FAILED [ 10%]
+poc/WORK-POC-06/tests/test_copy.py::test_b18_unqualified_check_function_is_restorable FAILED [ 13%]
+poc/WORK-POC-06/tests/test_copy.py::test_b18_expired_check_survives_archive FAILED [ 16%]
+poc/WORK-POC-06/tests/test_copy.py::test_p01_stale_matview_is_kept FAILED [ 18%]
+poc/WORK-POC-06/tests/test_copy.py::test_p01_public_grants_are_kept FAILED [ 21%]
+poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[forced_rls] FAILED [ 24%]
+poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[revoked_select] FAILED [ 27%]
+poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[revoked_schema] FAILED [ 29%]
+poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[default_privileges] PASSED [ 32%]
+poc/WORK-POC-06/tests/test_copy.py::test_n15_submission_snapshot_is_closed_and_kept FAILED [ 35%]
+poc/WORK-POC-06/tests/test_copy.py::test_c19_parallel_snapshots_and_restores PASSED [ 37%]
+poc/WORK-POC-06/tests/test_copy.py::test_b13_copy_over_limit_publishes_nothing[COPY_TIMEOUT-0.001] FAILED [ 40%]
+poc/WORK-POC-06/tests/test_copy.py::test_b13_copy_over_limit_publishes_nothing[MAX_SIZE-1024] FAILED [ 43%]
+poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[after_clone] FAILED [ 45%]
+poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[mid_reassign] FAILED [ 48%]
+poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[before_ready] FAILED [ 51%]
+poc/WORK-POC-06/tests/test_copy.py::test_b21_kill_during_restore_leaves_nothing_after_cleanup FAILED [ 54%]
+poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_releases_killed_archive FAILED [ 56%]
+poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_repeats_lost_unfreeze FAILED [ 59%]
+poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_keeps_running_operation_frozen FAILED [ 62%]
+poc/WORK-POC-06/tests/test_copy.py::test_b20_persistent_error_ends_in_clean_failure FAILED [ 64%]
+poc/WORK-POC-06/tests/test_copy.py::test_b22_partial_drop_on_reset_keeps_working_environment FAILED [ 67%]
+poc/WORK-POC-06/tests/test_copy.py::test_n07_explicit_transaction_blocks_accept[False] PASSED [ 70%]
+poc/WORK-POC-06/tests/test_copy.py::test_n07_explicit_transaction_blocks_accept[True] FAILED [ 72%]
+poc/WORK-POC-06/tests/test_copy.py::test_n07_single_statement_does_not_block_accept PASSED [ 75%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_reset_survives_autovacuum PASSED [ 78%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_1_failed_drop_keeps_old_environment PASSED [ 81%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_sealed_manifest_cannot_be_recreated PASSED [ 83%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_commit_requires_own_freeze PASSED [ 86%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_2_superseded_worker_cannot_change_submission PASSED [ 89%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_4_write_after_failed_commit_is_not_lost PASSED [ 91%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_unrestorable_snapshot_is_not_submitted PASSED [ 94%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_5_archive_keeps_database_with_unrestorable_snapshot PASSED [ 97%]
+poc/WORK-POC-06/tests/test_final_review.py::test_p1_6_login_before_database_is_taken_cannot_write PASSED [100%]
+
+=================================== FAILURES ===================================
+_______ test_n16_student_code_does_not_run_on_snapshot_or_restore[check] _______
+
+send = <function send.<locals>.make at 0x1082a3ba0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1082a3d80>
+work = Work(env=Env(db='env_6f9dc5c11011b848', role='env_6f9dc5c11011b848', generation=1), attempt=UUID('67faab2d-4bb1-4d04-a55d-8462efe084d6'))
+kind = 'check'
+
+    @pytest.mark.parametrize("kind", TRAPS)
+    def test_n16_student_code_does_not_run_on_snapshot_or_restore(send, copy_of, work, kind):
+        volatility, statements = TRAPS[kind]
+        run_sql(work.env, TRAP.format(volatility=volatility, source=work.env.db), *statements)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:83: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=7362016a-893c-47f7-ad27-84fc880f1e11 err=DumpFailed('snapshot is not restorable: pg_restore: error: COPY failed for table "t": ERROR:  student code ran\nCONTEXT:  PL/pgSQL function agro.trap(integer) line 1 at RAISE\nCOPY t, line 1: "1"\n')
+______ test_n16_student_code_does_not_run_on_snapshot_or_restore[domain] _______
+
+send = <function send.<locals>.make at 0x1082a3b00>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1082a3740>
+work = Work(env=Env(db='env_f0116f0b5ec9947c', role='env_f0116f0b5ec9947c', generation=1), attempt=UUID('077f2314-e812-4382-94a9-84dfaf35a2d0'))
+kind = 'domain'
+
+    @pytest.mark.parametrize("kind", TRAPS)
+    def test_n16_student_code_does_not_run_on_snapshot_or_restore(send, copy_of, work, kind):
+        volatility, statements = TRAPS[kind]
+        run_sql(work.env, TRAP.format(volatility=volatility, source=work.env.db), *statements)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:83: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=ba3c2af0-fbc6-4dc6-bb3e-01c9e046c9d3 err=DumpFailed('snapshot is not restorable: pg_restore: error: COPY failed for table "t": ERROR:  student code ran\nCONTEXT:  PL/pgSQL function agro.trap(integer) line 1 at RAISE\nCOPY t, line 1, column n: "1"\n')
+_______ test_n16_student_code_does_not_run_on_snapshot_or_restore[index] _______
+
+send = <function send.<locals>.make at 0x1082a1ee0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1082a1e40>
+work = Work(env=Env(db='env_a89a6871c8cfedcc', role='env_a89a6871c8cfedcc', generation=1), attempt=UUID('dd888456-199f-417e-bf4b-448f01a7b828'))
+kind = 'index'
+
+    @pytest.mark.parametrize("kind", TRAPS)
+    def test_n16_student_code_does_not_run_on_snapshot_or_restore(send, copy_of, work, kind):
+        volatility, statements = TRAPS[kind]
+        run_sql(work.env, TRAP.format(volatility=volatility, source=work.env.db), *statements)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:83: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=3a54b2c9-7c5b-4033-9343-fcbc9fbd6792 err=DumpFailed('snapshot is not restorable: pg_restore: error: could not execute query: ERROR:  student code ran\nCONTEXT:  PL/pgSQL function agro.trap(integer) line 1 at RAISE\nCommand was: CREATE INDEX t_trap_idx ON agro.t USING btree (agro.trap(n));\n\n\n')
+______ test_n16_student_code_does_not_run_on_snapshot_or_restore[matview] ______
+
+send = <function send.<locals>.make at 0x1082a1bc0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1082a1800>
+work = Work(env=Env(db='env_4663116701a8a60a', role='env_4663116701a8a60a', generation=1), attempt=UUID('6597898c-a897-4813-a877-f6f33e316939'))
+kind = 'matview'
+
+    @pytest.mark.parametrize("kind", TRAPS)
+    def test_n16_student_code_does_not_run_on_snapshot_or_restore(send, copy_of, work, kind):
+        volatility, statements = TRAPS[kind]
+        run_sql(work.env, TRAP.format(volatility=volatility, source=work.env.db), *statements)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:83: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=acb95cc6-ba96-42ae-86f3-973736f4d814 err=DumpFailed('snapshot is not restorable: pg_restore: error: could not execute query: ERROR:  student code ran\nCONTEXT:  PL/pgSQL function agro.trap(integer) line 1 at RAISE\nCommand was: REFRESH MATERIALIZED VIEW agro.m;\n\n\n')
+______________ test_b18_unqualified_check_function_is_restorable _______________
+
+send = <function send.<locals>.make at 0x108160540>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108160220>
+work = Work(env=Env(db='env_d5f03bba3e0fadd9', role='env_d5f03bba3e0fadd9', generation=1), attempt=UUID('c575d3cf-1215-48f9-8211-9b66d291cabd'))
+
+    def test_b18_unqualified_check_function_is_restorable(send, copy_of, work):
+        run_sql(work.env, *UNQUALIFIED_CHECK)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:90: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=803573ef-7116-4e37-b8da-010d4f6061c4 err=DumpFailed('snapshot is not restorable: pg_restore: error: COPY failed for table "checked": ERROR:  relation "allowed" does not exist\nLINE 1: EXISTS (SELECT 1 FROM allowed WHERE n = v)\n                              ^\nQUERY:  EXISTS (SELECT 1 FROM allowed WHERE n = v)\nCONTEXT:  PL/pgSQL function agro.ok(integer) line 1 at RETURN\nCOPY checked, line 1: "1"\n')
+___________________ test_b18_expired_check_survives_archive ____________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+path = PosixPath('/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/tmp0syob1et/db.dump')
+
+    def verify(pg, path):
+        """Пробное восстановление: читаемый архив ещё не значит восстановимый."""
+        try:
+>           env = restore(pg, path)
+                  ^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/snapshot.py:158:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+path = PosixPath('/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/tmp0syob1et/db.dump')
+generation = 1
+
+    def restore(pg, path, generation=1):
+        """Новая база и роль из дампа."""
+        name = f"env_{secrets.token_hex(8)}"
+        env = cluster.Env(name, name, secrets.token_hex(16), generation)
+        ident = sql.Identifier(name)
+        try:
+            with pg.provisioner() as conn:
+                cluster._create_role(conn, env)
+                conn.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(ident))
+                cluster._revoke_public(conn, name)
+                conn.execute(sql.SQL("GRANT CONNECT, TEMPORARY, CREATE ON DATABASE {} TO {}").format(ident, ident))
+            # только под самой ролью: код из дампа не может выйти в чужие права
+            args = ["pg_restore", "--exit-on-error", "--no-owner", "--no-privileges", "-d", name]
+            with open(path, "rb") as src:
+                done = _run(pg, RESTORE_TIMEOUT, args, user=name, password=env.password, stdin=src)
+            if done.returncode:
+>               raise RestoreFailed(_stderr(done))
+E               snapshot.RestoreFailed: pg_restore: error: COPY failed for table "expiring": ERROR:  new row for relation "expiring" violates check constraint "expiring_until_check"
+E               DETAIL:  Failing row contains (2026-12-04 19:12:08.051695+00).
+E               CONTEXT:  COPY expiring, line 1: "2026-12-04 19:12:08.051695+00"
+
+poc/WORK-POC-06/snapshot.py:180: RestoreFailed
+
+The above exception was the direct cause of the following exception:
+
+archive = <function archive.<locals>.<lambda> at 0x108160900>
+reopen = <function reopen.<locals>.<lambda> at 0x108160d60>
+work = Work(env=Env(db='env_4a3bd95bf398d9f5', role='env_4a3bd95bf398d9f5', generation=1), attempt=UUID('afdb86cf-e52a-4eef-ac2e-678e39befdfb'))
+
+    def test_b18_expired_check_survives_archive(archive, reopen, work):
+        run_sql(work.env, *EXPIRING)
+>       snap = archive(work)
+               ^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_copy.py:96:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:110: in <lambda>
+    return lambda work: submit.archive(pg, store, work.name)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/submit.py:192: in archive
+    manifest = take(pg, store, db)
+               ^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/submit.py:85: in take
+    snapshot.verify(pg, path)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+path = PosixPath('/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/tmp0syob1et/db.dump')
+
+    def verify(pg, path):
+        """Пробное восстановление: читаемый архив ещё не значит восстановимый."""
+        try:
+            env = restore(pg, path)
+        except RestoreFailed as err:
+>           raise DumpFailed(f"snapshot is not restorable: {err}") from err
+E           snapshot.DumpFailed: snapshot is not restorable: pg_restore: error: COPY failed for table "expiring": ERROR:  new row for relation "expiring" violates check constraint "expiring_until_check"
+E           DETAIL:  Failing row contains (2026-12-04 19:12:08.051695+00).
+E           CONTEXT:  COPY expiring, line 1: "2026-12-04 19:12:08.051695+00"
+
+poc/WORK-POC-06/snapshot.py:160: DumpFailed
+________________________ test_p01_stale_matview_is_kept ________________________
+
+send = <function send.<locals>.make at 0x1081620c0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108161e40>
+work = Work(env=Env(db='env_8445f12299b1f857', role='env_8445f12299b1f857', generation=1), attempt=UUID('e1c2542c-c067-4c4b-9c3e-6b7a00d37371'))
+
+    def test_p01_stale_matview_is_kept(send, copy_of, work):
+        run_sql(
+            work.env,
+            "CREATE TABLE agro.src (n int)",
+            "CREATE MATERIALIZED VIEW agro.stale AS SELECT count(*) AS n FROM agro.src",
+            "INSERT INTO agro.src VALUES (1)",
+        )
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 12 diff: ('agro.stale', (1, '7acce3193127d4b71a6c2b140c22dc95')) != ('agro.stale', (1, '2b0239075850078563ec7e976b50e1f8'))
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_copy.py:110: AssertionError
+_______________________ test_p01_public_grants_are_kept ________________________
+
+send = <function send.<locals>.make at 0x108162980>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108162fc0>
+work = Work(env=Env(db='env_347630ffbe829d9a', role='env_347630ffbe829d9a', generation=1), attempt=UUID('84fc25ee-fe2d-48c5-8dc2-3cdb958ad3a5'))
+
+    def test_p01_public_grants_are_kept(send, copy_of, work):
+        run_sql(work.env, "GRANT SELECT ON agro.field TO PUBLIC")
+        assert send(work) == "succeeded"
+        query = "SELECT has_table_privilege('public', 'agro.field', 'SELECT')"
+        with cluster.admin(copy_of(work).db) as conn:
+>           assert conn.execute(query).fetchone() == (True,)
+E           assert (False,) == (True,)
+E
+E             At index 0 diff: False != True
+E
+E             Full diff: (-: missing in left side, +: extra in left side)
+E               (
+E             -     True,
+E             +     False,
+E               )
+
+poc/WORK-POC-06/tests/test_copy.py:118: AssertionError
+_____________ test_n17_student_cannot_prevent_snapshot[forced_rls] _____________
+
+send = <function send.<locals>.make at 0x1081632e0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108163420>
+work = Work(env=Env(db='env_46a9c1170ae8c0ff', role='env_46a9c1170ae8c0ff', generation=1), attempt=UUID('7a6dfff5-6545-46ff-94a5-ddce1c0ba2d3'))
+kind = 'forced_rls'
+
+    @pytest.mark.parametrize("kind", HOSTILE)
+    def test_n17_student_cannot_prevent_snapshot(send, copy_of, work, kind):
+        run_sql(work.env, *HOSTILE[kind])
+        before = fingerprint(work.env.db)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:125: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=0468dd1b-84d3-41be-b227-a413ff980ee4 err=DumpFailed('pg_dump: error: query failed: ERROR:  query would be affected by row-level security policy for table "reading"\nHINT:  To disable the policy for the table\'s owner, use ALTER TABLE NO FORCE ROW LEVEL SECURITY.\npg_dump: detail: Query was: COPY agro.reading (sensor_id, at, value) TO stdout;\n')
+___________ test_n17_student_cannot_prevent_snapshot[revoked_select] ___________
+
+send = <function send.<locals>.make at 0x108163100>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1081639c0>
+work = Work(env=Env(db='env_6bc7337a81ac8487', role='env_6bc7337a81ac8487', generation=1), attempt=UUID('8eea56eb-3467-4334-94f2-60830f89b203'))
+kind = 'revoked_select'
+
+    @pytest.mark.parametrize("kind", HOSTILE)
+    def test_n17_student_cannot_prevent_snapshot(send, copy_of, work, kind):
+        run_sql(work.env, *HOSTILE[kind])
+        before = fingerprint(work.env.db)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:125: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=91c331eb-626f-467d-a20c-8151991fa905 err=DumpFailed('pg_dump: error: query failed: ERROR:  permission denied for table reading\npg_dump: detail: Query was: COPY agro.reading (sensor_id, at, value) TO stdout;\n')
+___________ test_n17_student_cannot_prevent_snapshot[revoked_schema] ___________
+
+send = <function send.<locals>.make at 0x108162480>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108162fc0>
+work = Work(env=Env(db='env_2731b15393905759', role='env_2731b15393905759', generation=1), attempt=UUID('718cea65-0efd-44e0-8bc7-392e7b8ed2c8'))
+kind = 'revoked_schema'
+
+    @pytest.mark.parametrize("kind", HOSTILE)
+    def test_n17_student_cannot_prevent_snapshot(send, copy_of, work, kind):
+        run_sql(work.env, *HOSTILE[kind])
+        before = fingerprint(work.env.db)
+>       assert send(work) == "succeeded"
+E       AssertionError: assert 'failed' == 'succeeded'
+E
+E         - succeeded
+E         + failed
+
+poc/WORK-POC-06/tests/test_copy.py:125: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:71 submission failed: operation=4f01cc9c-bcf6-49bd-8fd5-d3405ed267cf err=DumpFailed('pg_dump: error: query failed: ERROR:  permission denied for schema agro\npg_dump: detail: Query was: LOCK TABLE agro.field, agro.sensor, agro.reading, agro.canary IN ACCESS SHARE MODE\n')
+_______________ test_n15_submission_snapshot_is_closed_and_kept ________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+send = <function send.<locals>.make at 0x108160ea0>
+work = Work(env=Env(db='env_9bcd00448aaadc00', role='env_9bcd00448aaadc00', generation=1), attempt=UUID('3f66acf9-ed21-4670-ab2d-fa6b790bdaa6'))
+
+    def test_n15_submission_snapshot_is_closed_and_kept(pg, send, work):
+        assert send(work) == "succeeded"
+        [(_, _, snap)] = ledger.submissions(work.attempt)
+>       assert db_exists(snap)
+E       AssertionError: assert False
+E        +  where False = db_exists('da63d5ae0a0f4a2fa652453b4238b02c')
+
+poc/WORK-POC-06/tests/test_copy.py:134: AssertionError
+________ test_b13_copy_over_limit_publishes_nothing[COPY_TIMEOUT-0.001] ________
+
+send = <function send.<locals>.make at 0x1082a1940>
+work = Work(env=Env(db='env_9e3f98425aa50121', role='env_9e3f98425aa50121', generation=1), attempt=UUID('5ce6b8bd-626e-4810-8022-d0c55f36e788'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1080eed70>
+limit = 'COPY_TIMEOUT', value = 0.001
+
+    @pytest.mark.parametrize("limit, value", [("COPY_TIMEOUT", 0.001), ("MAX_SIZE", 1024)])
+    def test_b13_copy_over_limit_publishes_nothing(send, work, monkeypatch, limit, value):
+        monkeypatch.setattr(snapshot, limit, value, raising=False)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_copy.py:164: AssertionError
+__________ test_b13_copy_over_limit_publishes_nothing[MAX_SIZE-1024] ___________
+
+send = <function send.<locals>.make at 0x1081be7a0>
+work = Work(env=Env(db='env_b520fcccb2cd55a4', role='env_b520fcccb2cd55a4', generation=1), attempt=UUID('8cc6a16a-2b23-445b-b717-d605c2525b57'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1080eefd0>
+limit = 'MAX_SIZE', value = 1024
+
+    @pytest.mark.parametrize("limit, value", [("COPY_TIMEOUT", 0.001), ("MAX_SIZE", 1024)])
+    def test_b13_copy_over_limit_publishes_nothing(send, work, monkeypatch, limit, value):
+        monkeypatch.setattr(snapshot, limit, value, raising=False)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_copy.py:164: AssertionError
+__________________ test_b12_b21_kill_during_copy[after_clone] __________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+deliver = <function deliver.<locals>.<lambda> at 0x1081bd3a0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1081be340>
+work = Work(env=Env(db='env_4700743a53a1f504', role='env_4700743a53a1f504', generation=1), attempt=UUID('9972ad39-0bf0-43ea-90ef-9ce9a26c0223'))
+point = 'after_clone'
+
+    @pytest.mark.parametrize("point", ["after_clone", "mid_reassign", "before_ready"])
+    def test_b12_b21_kill_during_copy(pg, deliver, copy_of, work, point):
+        before = leftovers()
+        op = submit.accept(pg, work.attempt, "k1")
+>       kill_worker(pg, point, "run", op)
+
+poc/WORK-POC-06/tests/test_copy.py:183:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>, point = 'after_clone'
+args = ('run', UUID('05bd9a19-523f-4c8b-9bd2-5b50801b0b7c'))
+
+    def kill_worker(pg, point, *args):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", *map(str, args)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 0 == -<Signals.SIGKILL: 9>
+E        +  where 0 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', 'run', '05bd9a19-523f-4c8b-9bd2-5b50801b0b7c'], returncode=0).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_copy.py:176: AssertionError
+_________________ test_b12_b21_kill_during_copy[mid_reassign] __________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+deliver = <function deliver.<locals>.<lambda> at 0x1081bd6c0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1081be200>
+work = Work(env=Env(db='env_ad298f0a84c4ff2e', role='env_ad298f0a84c4ff2e', generation=1), attempt=UUID('0dae1881-7f87-4d7f-a844-7757165cf242'))
+point = 'mid_reassign'
+
+    @pytest.mark.parametrize("point", ["after_clone", "mid_reassign", "before_ready"])
+    def test_b12_b21_kill_during_copy(pg, deliver, copy_of, work, point):
+        before = leftovers()
+        op = submit.accept(pg, work.attempt, "k1")
+>       kill_worker(pg, point, "run", op)
+
+poc/WORK-POC-06/tests/test_copy.py:183:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>, point = 'mid_reassign'
+args = ('run', UUID('a1150cd8-1bae-4c09-97cd-288da81c4ec4'))
+
+    def kill_worker(pg, point, *args):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", *map(str, args)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 0 == -<Signals.SIGKILL: 9>
+E        +  where 0 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', 'run', 'a1150cd8-1bae-4c09-97cd-288da81c4ec4'], returncode=0).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_copy.py:176: AssertionError
+_________________ test_b12_b21_kill_during_copy[before_ready] __________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+deliver = <function deliver.<locals>.<lambda> at 0x1081bd580>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1081be0c0>
+work = Work(env=Env(db='env_2ac5c30ed4d8f572', role='env_2ac5c30ed4d8f572', generation=1), attempt=UUID('23634556-5961-40d1-afef-9e780397826c'))
+point = 'before_ready'
+
+    @pytest.mark.parametrize("point", ["after_clone", "mid_reassign", "before_ready"])
+    def test_b12_b21_kill_during_copy(pg, deliver, copy_of, work, point):
+        before = leftovers()
+        op = submit.accept(pg, work.attempt, "k1")
+>       kill_worker(pg, point, "run", op)
+
+poc/WORK-POC-06/tests/test_copy.py:183:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>, point = 'before_ready'
+args = ('run', UUID('ca922e46-b0e5-43c2-8ee5-126fabb15ad5'))
+
+    def kill_worker(pg, point, *args):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", *map(str, args)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 0 == -<Signals.SIGKILL: 9>
+E        +  where 0 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', 'run', 'ca922e46-b0e5-43c2-8ee5-126fabb15ad5'], returncode=0).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_copy.py:176: AssertionError
+__________ test_b21_kill_during_restore_leaves_nothing_after_cleanup ___________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+send = <function send.<locals>.make at 0x1081beac0>
+work = Work(env=Env(db='env_a937131fc8f226aa', role='env_a937131fc8f226aa', generation=1), attempt=UUID('22f35a50-8db9-4ca3-bda9-9b71101c966b'))
+
+    def test_b21_kill_during_restore_leaves_nothing_after_cleanup(pg, send, work):
+        assert send(work) == "succeeded"
+        before = leftovers()
+>       kill_worker(pg, "mid_reassign", "restore", work.attempt)
+
+poc/WORK-POC-06/tests/test_copy.py:195:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>, point = 'mid_reassign'
+args = ('restore', UUID('22f35a50-8db9-4ca3-bda9-9b71101c966b'))
+
+    def kill_worker(pg, point, *args):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", *map(str, args)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 1 == -<Signals.SIGKILL: 9>
+E        +  where 1 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', 'restore', '22f35a50-8db9-4ca3-bda9-9b71101c966b'], returncode=1).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_copy.py:176: AssertionError
+----------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/worker.py", line 24, in <module>
+    submit.run(pg, storage.Store(sys.argv[1]), uuid.UUID(sys.argv[2]))
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/submit.py", line 51, in run
+    attempt, status, generation, manifest, name = ledger.rows(
+                                                  ~~~~~~~~~~~~
+    ...<2 lines>...
+        op,
+        ~~~
+    )[0]
+    ~^^^
+IndexError: list index out of range
+___________________ test_b21_recover_releases_killed_archive ___________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+work = Work(env=Env(db='env_88d229b2c75d4e32', role='env_88d229b2c75d4e32', generation=1), attempt=UUID('927eaa2c-4887-4232-8ce4-f21728b63c86'))
+
+    def test_b21_recover_releases_killed_archive(pg, work):
+>       kill_worker(pg, "after_freeze", "archive", work.name)
+
+poc/WORK-POC-06/tests/test_copy.py:202:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x1080b6f90>, point = 'after_freeze'
+args = ('archive', 'env_88d229b2c75d4e32')
+
+    def kill_worker(pg, point, *args):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", *map(str, args)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 1 == -<Signals.SIGKILL: 9>
+E        +  where 1 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', 'archive', 'env_88d229b2c75d4e32'], returncode=1).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_copy.py:176: AssertionError
+----------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/worker.py", line 24, in <module>
+    submit.run(pg, storage.Store(sys.argv[1]), uuid.UUID(sys.argv[2]))
+                                               ~~~~~~~~~^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/uuid.py", line 181, in __init__
+    raise ValueError('badly formed hexadecimal UUID string')
+ValueError: badly formed hexadecimal UUID string
+____________________ test_b21_recover_repeats_lost_unfreeze ____________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+send = <function send.<locals>.make at 0x1081bf060>
+work = Work(env=Env(db='env_5e1123bf67f91944', role='env_5e1123bf67f91944', generation=1), attempt=UUID('304ed6c6-c3eb-431d-9972-2aec702af6f0'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1081c8290>
+
+    def test_b21_recover_repeats_lost_unfreeze(pg, send, work, monkeypatch):
+        original = snapshot.unfreeze
+
+        def lost(*args):
+            monkeypatch.setattr(snapshot, "unfreeze", original)
+            raise psycopg.OperationalError("control channel is down")
+
+        monkeypatch.setattr(snapshot, "unfreeze", lost)
+        assert send(work) == "succeeded"
+>       submit.recover(pg)
+        ^^^^^^^^^^^^^^
+E       AttributeError: module 'submit' has no attribute 'recover'
+
+poc/WORK-POC-06/tests/test_copy.py:218: AttributeError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:154 unfreeze failed: db=env_5e1123bf67f91944 token=f5688647-0484-48fa-8eb0-d7b04f17ebaa err=OperationalError('control channel is down')
+_______________ test_b21_recover_keeps_running_operation_frozen ________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+deliver = <function deliver.<locals>.<lambda> at 0x1081bf420>
+work = Work(env=Env(db='env_9b734a4fe2a82e9c', role='env_9b734a4fe2a82e9c', generation=1), attempt=UUID('ad00619d-004b-41e2-86a2-bd0e66c35da5'))
+
+    def test_b21_recover_keeps_running_operation_frozen(pg, deliver, work):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, "after_freeze", "run", op)
+>       submit.recover(pg)
+        ^^^^^^^^^^^^^^
+E       AttributeError: module 'submit' has no attribute 'recover'
+
+poc/WORK-POC-06/tests/test_copy.py:225: AttributeError
+_______________ test_b20_persistent_error_ends_in_clean_failure ________________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+deliver = <function deliver.<locals>.<lambda> at 0x1081bfe20>
+work = Work(env=Env(db='env_0956581cc393121a', role='env_0956581cc393121a', generation=1), attempt=UUID('ebf9f05c-3211-4c30-8109-896f0242ed17'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x108115260>
+
+    def test_b20_persistent_error_ends_in_clean_failure(pg, deliver, work, monkeypatch):
+        calls = []
+
+        def broken(*args):
+            calls.append(args)
+            raise OSError("storage is read only")
+
+        monkeypatch.setattr(submit, "take", broken)
+        op = submit.accept(pg, work.attempt, "k1")
+        for _ in range(2):
+            with pytest.raises(OSError):
+                deliver(op)
+>       assert deliver(op) == "failed"
+               ^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_copy.py:243:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:105: in <lambda>
+    return lambda op: submit.run(pg, store, op)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/submit.py:65: in run
+    manifest = take(pg, store, db)
+               ^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (<cluster.Cluster object at 0x1080b6f90>, <storage.Store object at 0x1082b4950>, 'env_0956581cc393121a')
+
+    def broken(*args):
+        calls.append(args)
+>       raise OSError("storage is read only")
+E       OSError: storage is read only
+
+poc/WORK-POC-06/tests/test_copy.py:236: OSError
+___________ test_b22_partial_drop_on_reset_keeps_working_environment ___________
+
+reset = <function reset.<locals>.<lambda> at 0x1081bf060>
+work = Work(env=Env(db='env_ba94f089213432b7', role='env_ba94f089213432b7', generation=1), attempt=UUID('b7fde951-de40-4a49-afa8-7f8c2b73764e'))
+
+    def test_b22_partial_drop_on_reset_keeps_working_environment(reset, work):
+        # грант на чужом объекте не даёт удалить роль после того, как база уже удалена
+        with cluster.admin() as conn:
+            conn.execute(f"GRANT TEMPORARY ON DATABASE postgres TO {work.env.role}")
+        try:
+            with contextlib.suppress(psycopg.Error):
+                reset(work, 1)
+            db, generation = ledger.environment(work.name)
+>           assert db_exists(db)
+E           AssertionError: assert False
+E            +  where False = db_exists('env_ba94f089213432b7')
+
+poc/WORK-POC-06/tests/test_copy.py:256: AssertionError
+______________ test_n07_explicit_transaction_blocks_accept[True] _______________
+
+pg = <cluster.Cluster object at 0x1080b6f90>
+work = Work(env=Env(db='env_a7972151b721f648', role='env_a7972151b721f648', generation=1), attempt=UUID('b4b35856-412a-428e-8960-0b521ce5b127'))
+busy = True
+
+    @pytest.mark.parametrize("busy", [False, True])
+    def test_n07_explicit_transaction_blocks_accept(pg, work, busy):
+        with student(work.env, autocommit=False) as conn:
+            conn.execute("SELECT 1")
+            running = None
+            if busy:
+                running = Background(lambda: conn.execute("SELECT pg_sleep(3) /* n07 */"))
+                wait_active(work.env.db, "n07")
+            try:
+>               with pytest.raises(submit.Conflict, match="session_open"):
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               Failed: DID NOT RAISE Conflict
+
+poc/WORK-POC-06/tests/test_copy.py:273: Failed
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[check]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[domain]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[index]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n16_student_code_does_not_run_on_snapshot_or_restore[matview]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b18_unqualified_check_function_is_restorable
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b18_expired_check_survives_archive
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_p01_stale_matview_is_kept - A...
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_p01_public_grants_are_kept - ...
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[forced_rls]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[revoked_select]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n17_student_cannot_prevent_snapshot[revoked_schema]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n15_submission_snapshot_is_closed_and_kept
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b13_copy_over_limit_publishes_nothing[COPY_TIMEOUT-0.001]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b13_copy_over_limit_publishes_nothing[MAX_SIZE-1024]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[after_clone]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[mid_reassign]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b12_b21_kill_during_copy[before_ready]
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b21_kill_during_restore_leaves_nothing_after_cleanup
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_releases_killed_archive
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_repeats_lost_unfreeze
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b21_recover_keeps_running_operation_frozen
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b20_persistent_error_ends_in_clean_failure
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_b22_partial_drop_on_reset_keeps_working_environment
+FAILED poc/WORK-POC-06/tests/test_copy.py::test_n07_explicit_transaction_blocks_accept[True]
+======================== 24 failed, 13 passed in 40.73s ========================

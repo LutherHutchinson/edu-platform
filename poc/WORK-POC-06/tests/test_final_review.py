@@ -161,7 +161,11 @@ def signal_backend(name, pid):
 @contextlib.contextmanager
 def stalled_login(env):
     """Вход, остановленный после проверки LOGIN и до того, как он занял базу."""
-    waiting = "SELECT pid FROM pg_locks WHERE NOT granted AND relation = 'pg_database'::regclass"
+    # без фильтра по типу можно остановить autovacuum launcher и ничего не проверить
+    waiting = (
+        "SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+        " WHERE NOT l.granted AND l.relation = 'pg_database'::regclass AND a.backend_type = 'client backend'"
+    )
     pid = None
     try:
         with cluster.admin() as conn, conn.transaction():
@@ -193,9 +197,7 @@ def test_p1_6_login_before_database_is_taken_cannot_write(pg, work):
         snapshot.freeze(pg, work.env.db, token)
         try:
             login = resume()
-            if login.error is None:
-                with login.result as conn, pytest.raises(psycopg.Error):
-                    conn.execute(INSERT)
+            assert "does not exist" in str(login.error)
             assert log_count(work.env.db) == 0
         finally:
             snapshot.unfreeze(pg, work.env.db, token)
