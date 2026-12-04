@@ -25,3 +25,7 @@ records:
   family: BE
   path: adr/WORK-ADR-002-stack.md
   status: accepted
+- id: WORK-ADR-003
+  family: EXEC
+  path: adr/WORK-ADR-003-execution-registry.md
+  status: provisional
