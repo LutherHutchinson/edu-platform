@@ -78,3 +78,34 @@ tests/modules/audit/test_audit.py::test_trigger_holds_even_with_privileges[UPDAT
 tests/modules/audit/test_audit.py::test_trigger_holds_even_with_privileges[DELETE
 tests/modules/audit/test_audit.py::test_trigger_holds_even_with_privileges[TRUNCATE
 ```
+
+## GREEN
+Дата: 2026-12-05, commit `0a20f6a`.
+
+| Команда | Exit | Результат |
+|---|---|---|
+| `uv run pytest -q` с `UV_ENV_FILE=.env` | 0 | 128 passed |
+| `uv run ruff check .`, `ruff format --check .` | 0 | без замечаний |
+| `uv run python tools/check_arch.py` | 0 | `arch: ok` |
+| `uv run python tools/check_docs.py` | 0 | `docs: ok` |
+| `manage.py makemigrations --check --dry-run` | 0 | `No changes detected` |
+| `migrate audit 0001`, затем `migrate` на рабочей БД | 0 | миграция прав и триггера откатывается и применяется |
+
+REFACTOR: переименована внутренняя функция проверки ключа, после этого 128 passed.
+
+## Чистый клон
+Новая папка, отдельный проект Compose с новым томом, команды из `environment.md`, `.env` со случайными секретами. Роль `edu_app` создана при инициализации тома, миграции применены, 128 passed, под ролью приложения `/health/ready` отвечает 200, `UPDATE audit_auditevent` через `psql` под `edu_app` отклонён: `permission denied`.
+
+## Принято с планом среза
+- `events_for` доступен admin с пройденной MFA и владельцу учётной записи. Преподавателю отказ до появления workflow
+- Миграция audit применяется раньше своей модели пользователя: она не зависит от `auth`; `auth`, `contenttypes`, `sessions` выключены до identity
+
+## Ограничения
+- Секреты в `data` отсекаются по именам ключей на латинице. Секрет под безобидным ключом и секрет в `reason` не обнаруживаются
+- Размер `data` и `reason` не ограничен
+- Владелец БД и суперпользователь могут отключить триггер: вне модели угроз паспорта
+- Тесты с настоящими транзакциями чистят audit, отключая триггер под владельцем тестовой БД (`tests/conftest.py`)
+
+## Не проверено
+- CI на GitHub не запускался, нужен push с разрешения владельца. Локально проверено, что Compose принимает переменные job
+- Независимое ревью не проводилось, статусы G2 не менялись
