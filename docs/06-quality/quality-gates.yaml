@@ -1,5 +1,6 @@
 note: G0 по WORK-CR-001; G1 восстановлен по сводке; критерии G2–G8 предложены для утверждения.
   G1 для M1a учитывает критерии с release M1a и критерии без release.
+  По WORK-CR-004 каждый критерий G1 блокирует функцию из blocks; доказательством служат тесты и ревью production-компонента.
 gates:
 - id: G0
   title: Baseline
@@ -38,53 +39,64 @@ gates:
     release: M2
     requirement: Python isolation или явное исключение
     evidence: null
+    blocks: включение исполнения Python
     status: not_verified
   - id: G1-03
     release: M2
     requirement: Kernel или явное исключение
     evidence: null
+    blocks: включение исполнения Python
     status: not_verified
   - id: G1-04
     release: M1b
     requirement: Hybrid frontend
     evidence: null
+    blocks: срезы с React
     status: not_verified
   - id: G1-05
     release: M1b
     requirement: Notebook
     evidence: null
+    blocks: срезы с Notebook
     status: not_verified
   - id: G1-06
     release: M1a
     requirement: Snapshots
     evidence: null
+    blocks: включение отправки с состоянием БД
     status: not_verified
   - id: G1-07
     release: M1a
     requirement: Assessment
     evidence: null
+    blocks: включение автоматической оценки
     status: not_verified
   - id: G1-08
     release: M1a
     requirement: Idempotency/reconciliation
     evidence: null
+    blocks: включение асинхронных академических операций
     status: not_verified
   - id: G1-09
     release: M1a
     requirement: Performance
     evidence: null
+    blocks: пилот
     status: not_verified
   - id: G1-10
     requirement: Риски и fallback
     evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
     status: not_verified
   - id: G1-11
     requirement: ADR
     evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
     status: not_verified
   - id: G1-12
     requirement: Независимое ревью
     evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
     status: not_verified
 - id: G2
   title: Foundation

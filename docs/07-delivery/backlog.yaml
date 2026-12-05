@@ -39,17 +39,50 @@ items:
   title: PoC M1a
   depends_on:
   - WORK-M0-006
-  status: ready
+  status: superseded
   acceptance: WORK-POC-01, 06, 07, 11, 15 имеют уточнённые паспорта и доказательства
 - id: WORK-M0-008
   title: G1 review
   depends_on:
   - WORK-M0-007
-  status: blocked
+  status: superseded
   acceptance: Критерии G1 для M1a подтверждены
 - id: WORK-M0-009
   title: Foundation
   depends_on:
-  - WORK-M0-008
-  status: blocked
+  - WORK-M0-006
+  status: ready
   acceptance: Воспроизводимое окружение и G2 evidence
+- id: WORK-M1A-001
+  title: Runner и исполнение SQL
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: Контракт runner с AC-007-08, отказ прямому подключению к кластеру, выбор схемы по WORK-ADR-001
+- id: WORK-M1A-002
+  title: Отправка с состоянием БД
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: G1-06 verified; требования из раздела WORK-POC-06 в WORK-CR-004
+- id: WORK-M1A-003
+  title: Автоматическая оценка
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: G1-07 verified на корпусе из 100 решений
+- id: WORK-M1A-004
+  title: Асинхронные академические операции
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: G1-08 verified на реальных PostgreSQL, Redis и Celery
+- id: WORK-M1A-005
+  title: Нагрузка перед пилотом
+  depends_on:
+  - WORK-M1A-001
+  - WORK-M1A-002
+  - WORK-M1A-003
+  - WORK-M1A-004
+  status: blocked
+  acceptance: G1-09 verified
