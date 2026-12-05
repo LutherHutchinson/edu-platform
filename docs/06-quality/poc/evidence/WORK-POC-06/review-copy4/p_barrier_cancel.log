@@ -1,0 +1,15 @@
+reset STILL RUNNING after 20s
+    (11684, 'env_ce7f67668bf886b2', 'env_ce7f67668bf886b2', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+    (11734, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_b7cab742a6446c50"', [])
+    (11733, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+reset after operator cancel STILL RUNNING after 30s
+pg_database: [('env_b7cab742a6446c50', -2)]
+ledger env: [('env_b7cab742a6446c50', 1, UUID('5886b83b-9934-407a-a5c2-7a2324f12f7d'))]
+  env dbs=['env_b7cab742a6446c50'] login=True connect=True frozen=[(True,)]
+victim student login FAIL 0.0s OperationalError: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  cannot connect to invalid database "env_b7cab742a6446c50"
+== failing submission (cleanup of refused copy needs DROP DATABASE)
+submission with unlogged table STILL RUNNING after 30s
+  env dbs=['env_4d4d4fb675281310_frz'] login=False connect=False frozen=[(True,)]
+  log 86841 submit: submission failed: operation=30e9e37b-0c95-496e-a123-8b1616441667 err=CopyFailed('unlogged relations: agro.u')
+after attacker disconnect 30.1s 'failed'
+exit 0

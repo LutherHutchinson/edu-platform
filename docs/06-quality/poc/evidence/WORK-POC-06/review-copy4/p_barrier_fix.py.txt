@@ -1,0 +1,22 @@
+"""Повторяемость зависания и то, что provisioner может снять его завершением backend в ClientWrite."""
+from common import *
+
+for delay in (1, 3, 10):
+    attacker, _ = new()
+    c = conn(attacker)
+    c.pgconn.send_query(b"SELECT repeat('x', 100000) FROM generate_series(1, 2000)")
+    c.pgconn.flush()
+    time.sleep(delay)
+    victim, _ = new()
+    run = Bg(lambda: pg.drop_env(victim) or "dropped")
+    hung = not run.show(f"delay {delay}s: drop_env of another env", 20)
+    with pg.provisioner() as p:
+        q = ("SELECT pid, state, wait_event, pg_blocking_pids(pid) FROM pg_stat_activity"
+             " WHERE usename = %s OR wait_event = 'ProcSignalBarrier'")
+        print(" ", p.execute(q, [attacker.role]).fetchall())
+        if hung:
+            q = "SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity WHERE usename = %s"
+            print("  terminated by provisioner:", p.execute(q, [attacker.role]).fetchall())
+    run.show("  drop_env finally", 20)
+    cluster.disconnect(c)
+    time.sleep(1)

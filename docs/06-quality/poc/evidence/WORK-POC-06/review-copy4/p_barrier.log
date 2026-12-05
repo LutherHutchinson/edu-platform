@@ -1,0 +1,27 @@
+attacker backend:
+    (10548, 'env_e3768b08bafe789c', 'env_e3768b08bafe789c', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+take works: snap_
+reset STILL RUNNING after 30s
+waiting backends:
+    (10609, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (10548, 'env_e3768b08bafe789c', 'env_e3768b08bafe789c', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+    (10610, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_c0e67de1122148c2"', [])
+  env dbs=['env_c0e67de1122148c2'] login=False connect=True frozen=[(True,)]
+archive STILL RUNNING after 30s
+  env dbs=['env_ff5b45c21713120c_frz'] login=False connect=True frozen=[(True,)]
+cleanup STILL RUNNING after 30s
+submission of third env 0.4s 'succeeded'
+recover 0.0s None
+waiting backends after 2 minutes:
+    (11357, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'DELETE FROM db_copy WHERE name = $1', [])
+    (11359, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "snap_ea6b08e2de826cdf"', [])
+    (10609, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (10996, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (10548, 'env_e3768b08bafe789c', 'env_e3768b08bafe789c', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+    (10610, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_c0e67de1122148c2"', [])
+    (10998, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_ff5b45c21713120c_frz"', [])
+closing attacker socket
+reset after 90.8s 'ok'
+archive after 60.6s 'ok'
+cleanup after 30.5s None
+exit 0

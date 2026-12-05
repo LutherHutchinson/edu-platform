@@ -1,0 +1,32 @@
+"""Разные незакоммиченные транзакции чужого и своего студента против submit, archive, reset."""
+from common import *
+
+CASES = {
+    "foreign GRANT own table TO victim role": ("other", ["CREATE TABLE agro.mine (n int)", "GRANT SELECT ON agro.mine TO {v}"]),
+    "foreign ALTER DEFAULT PRIVILEGES GRANT TO victim": ("other", ["ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO {v}"]),
+    "foreign ALTER ROLE self IN DATABASE victim": ("other", ["ALTER ROLE {me} IN DATABASE {v} SET work_mem = '1MB'"]),
+    "own ALTER ROLE self IN DATABASE self": ("own", ["ALTER ROLE {me} IN DATABASE {v} SET work_mem = '1MB'"]),
+    "own GRANT own table TO self db peer": ("own", ["ALTER ROLE {me} SET work_mem = '1MB'"]),
+}
+
+for title, (who, stmts) in CASES.items():
+    for op in ("submit", "archive", "reset"):
+        victim, attempt = new()
+        actor = new()[0] if who == "other" else victim
+        if op == "submit":
+            accepted = submit.accept(pg, attempt, "k1")
+        h = held(actor, *[s.format(v=victim.db, me=actor.role) for s in stmts])
+        call = {"submit": lambda: submit.run(pg, accepted), "archive": lambda: submit.archive(pg, victim.db) and "ok",
+                "reset": lambda: submit.reset(pg, victim.db, 1) and "ok"}[op]
+        print(f"== {title} / {op}", flush=True)
+        run = Bg(call)
+        run.show("  result", 40)
+        try:
+            h.execute("SELECT 1")
+            print("  holder alive")
+        except psycopg.Error:
+            print("  holder terminated")
+        envstate(victim)
+        h.close()
+        run.join(30)
+        timed("  recover", lambda: submit.recover(pg))

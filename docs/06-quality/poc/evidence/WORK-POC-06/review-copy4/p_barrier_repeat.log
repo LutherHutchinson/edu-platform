@@ -1,0 +1,27 @@
+attacker backend:
+    (93, 'env_f0cfc88729797ca7', 'env_f0cfc88729797ca7', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+take works: snap_
+reset STILL RUNNING after 30s
+waiting backends:
+    (138, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_9bafffd2ecce0892"', [])
+    (137, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (93, 'env_f0cfc88729797ca7', 'env_f0cfc88729797ca7', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+  env dbs=['env_9bafffd2ecce0892'] login=False connect=True frozen=[(True,)]
+archive STILL RUNNING after 30s
+  env dbs=['env_87bb3c9c9aa5c02b_frz'] login=False connect=True frozen=[(True,)]
+cleanup STILL RUNNING after 30s
+submission of third env 0.2s 'succeeded'
+recover 0.0s None
+waiting backends after 2 minutes:
+    (368, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_87bb3c9c9aa5c02b_frz"', [])
+    (138, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "env_9bafffd2ecce0892"', [])
+    (575, 'provisioner', 'postgres', 'active', 'IPC', 'ProcSignalBarrier', 'DROP DATABASE IF EXISTS "snap_2aa8c05a2de37369"', [])
+    (366, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (137, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'SELECT 1 FROM environment WHERE name = $1 AND frozen_by = $2 FOR UPDAT', [])
+    (573, 'platform_app', 'platform_db', 'idle in transaction', 'Client', 'ClientRead', 'DELETE FROM db_copy WHERE name = $1', [])
+    (93, 'env_f0cfc88729797ca7', 'env_f0cfc88729797ca7', 'active', 'Client', 'ClientWrite', "SELECT repeat('x', 100000) FROM generate_series(1, 2000)", [])
+closing attacker socket
+reset after 90.6s 'ok'
+archive after 60.4s 'ok'
+cleanup after 30.4s None
+exit 0

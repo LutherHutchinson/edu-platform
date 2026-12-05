@@ -1,0 +1,9 @@
+# usage: sh run.sh probe.py  (вывод в probe.log)
+. /private/tmp/claude-501/s/375930357484/scratchpad/poc.env; export POC_PG_PASSWORD
+D=/private/tmp/claude-501/s/375930357484/scratchpad/review4
+P=/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+cd $D
+name=${1%.py}
+PYTHONPATH=$P:$P/tests:$D PYTHONDONTWRITEBYTECODE=1 uv run --project $P python -u -B "$@" > $name.log 2>&1
+echo "exit $?" >> $name.log
+cat $name.log

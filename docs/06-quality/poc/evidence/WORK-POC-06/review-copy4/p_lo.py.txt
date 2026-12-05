@@ -1,0 +1,23 @@
+"""Large objects не входят в лимит объектов."""
+from common import *
+
+N = int(sys.argv[1])
+env, attempt = new()
+t = time.monotonic()
+sql(env, f"SELECT count(lo_create(0)) FROM generate_series(1, {N})")
+print(f"created {N} large objects in {time.monotonic() - t:.0f}s")
+with cluster.admin(env.db) as c:
+    print("objects:", c.execute(snapshot.OBJECTS).fetchone()[0],
+          "size MB:", c.execute("SELECT pg_database_size(current_database()) / 1048576").fetchone()[0], flush=True)
+victim, va = new()
+run = Bg(lambda: send(attempt))
+n = 0
+while run.is_alive() and n < 60:
+    a = ledger.new_attempt(victim.db)
+    with cluster.admin() as c:
+        locks = c.execute("SELECT count(*) FROM pg_locks").fetchone()[0]
+    v = Bg(lambda: send(a, f"k{n}"))
+    v.join(60)
+    print(f"locks={locks} victim submission:", short(v.out), flush=True)
+    n += 1
+run.show("hostile submission", 400)

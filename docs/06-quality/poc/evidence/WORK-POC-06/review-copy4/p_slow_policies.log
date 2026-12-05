@@ -1,0 +1,14 @@
+created 1900 policies in 145s
+objects: 1911 size MB: 11
+created 1900 policies in 146s
+objects: 1911 size MB: 11
+third env delivery 1 60.4s QueueBusy: ownership transfer queue timeout
+  env dbs=['env_8b5d6e4740dbf093_frz'] login=False connect=True frozen=[(True,)]
+third env delivery 2 60.2s QueueBusy: ownership transfer queue timeout
+  env dbs=['env_8b5d6e4740dbf093_frz'] login=False connect=True frozen=[(True,)]
+  log 335066 submit: submission failed: operation=d1c7340a-42cb-4620-837a-40a22a0b48a4 err=QueueBusy('ownership transfer queue timeout')
+third env delivery 3 60.3s 'failed'
+  env dbs=['env_8b5d6e4740dbf093'] login=True connect=True frozen=[(False,)]
+hostile 1 295.7s 'succeeded'
+hostile 2 295.7s 'succeeded'
+exit 0

@@ -1,0 +1,37 @@
+"""1900 политик с длинными выражениями проходят лимит 2000; сколько длится передача владения и что с чужой отправкой."""
+from common import *
+
+N, WIDTH = int(sys.argv[1]), int(sys.argv[2])
+
+
+def prepare():
+    env, attempt = new()
+    cols = ",".join(str(i) for i in range(WIDTH))
+    t = time.monotonic()
+    sql(env, "ALTER TABLE agro.field ENABLE ROW LEVEL SECURITY",
+        f"DO $$ BEGIN FOR i IN 1..{N} LOOP EXECUTE format('CREATE POLICY p%s ON agro.field TO CURRENT_USER"
+        f" USING (id IN ({cols}))', i); END LOOP; END $$")
+    print(f"created {N} policies in {time.monotonic() - t:.0f}s", flush=True)
+    with cluster.admin(env.db) as c:
+        print("objects:", c.execute(snapshot.OBJECTS).fetchone()[0],
+              "size MB:", c.execute("SELECT pg_database_size(current_database()) / 1048576").fetchone()[0], flush=True)
+    return env, attempt
+
+
+b1, b2 = Bg(prepare), Bg(prepare)
+b1.join()
+b2.join()
+a1, a2 = b1.out, b2.out
+third, a3 = new()
+r1 = Bg(lambda: send(a1[1]))
+r2 = Bg(lambda: send(a2[1]))
+time.sleep(8)
+op = submit.accept(pg, a3, "k1")
+for i in range(1, 4):
+    d = Bg(lambda: submit.run(pg, op))
+    d.show(f"third env delivery {i}", 150)
+    envstate(third)
+    if not isinstance(d.out, snapshot.QueueBusy):
+        break
+r1.show("hostile 1", 900)
+r2.show("hostile 2", 900)

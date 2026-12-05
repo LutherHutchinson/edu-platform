@@ -1,0 +1,16 @@
+created 150000 large objects in 1s
+objects: 11 size MB: 16
+locks=17 victim submission: 'succeeded'
+locks=21 victim submission: 'succeeded'
+locks=25 victim submission: 'succeeded'
+locks=25 victim submission: 'succeeded'
+locks=24 victim submission: 'succeeded'
+locks=30 victim submission: 'succeeded'
+locks=24 victim submission: 'succeeded'
+locks=25 victim submission: 'succeeded'
+locks=25 victim submission: 'succeeded'
+locks=27 victim submission: 'succeeded'
+locks=25 victim submission: 'succeeded'
+locks=26 victim submission: 'succeeded'
+hostile submission 3.3s 'succeeded'
+exit 0
