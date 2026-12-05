@@ -18,7 +18,9 @@
 ## academic_structure
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| add_membership(user, group) | через courses.approve_join | первое активное членство | conflict | AC-001-02 |
+| create_group(code, title, admission_year) | admin с MFA | новая группа | validation, conflict | |
+| add_membership(user, group) | через courses.approve_join | активное членство; повтор для той же группы возвращает действующее; другая или закрытая группа даёт conflict | conflict | AC-001-02 |
+| get_groups(groups) | модули | код и название по списку UUID | | |
 | transfer(user, to_group, reason, expected_version) | transfer_officer, admin с этим правом | закрывает старое членство, открывает новое, пишет StudentTransfer; перевод в текущую группу ничего не меняет | validation, conflict, version_conflict | AC-002-01, 04, 06, 07, 10 |
 | current_group(user) | модули | группа или пусто | | AC-002-03, 05, 08 |
 | transfer_history(user) | сотрудник области | записи переводов | | AC-002-01 |
@@ -26,11 +28,19 @@
 ## courses
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
+| create_course(code, title) | admin с MFA | новый курс | validation, conflict | |
+| create_release(course) | admin с MFA | релиз со следующим номером, rules и published_at пусты | not_found | |
+| create_offering(release, title, starts_on, ends_on, groups) | admin с MFA | поток со статусом active и его группы | validation, not_found | |
+| assign_teacher(offering, user, group) | admin с MFA | назначение на группу, без группы на весь поток | validation, conflict, not_found | |
+| teaching_offerings() | преподаватель с MFA | потоки и группы своей области | | |
+| offering_invites(offering) | преподаватель области | коды без самих значений | | |
+| pending_requests(offering) | преподаватель области | заявки своей области с ФИО и email | | |
+| my_requests() | студент | свои заявки и зачисления | | |
 | create_invite(offering, group, expires_at, max_uses) | преподаватель области | код, показывается один раз | validation | AC-001-12 |
 | disable_invite(invite) | преподаватель области | прежние зачисления сохраняются | | AC-001-04, 12 |
 | request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
-| approve_join(requests) | преподаватель области | Enrollment и членство; каждый запрос решается отдельно | conflict, version_conflict | AC-001-02, 19, 21 |
-| reject_join(request) | преподаватель области | статус rejected | version_conflict | AC-001-18, 21 |
+| approve_join(requests) | преподаватель области | Enrollment и членство; отдельный результат по каждому запросу, отказ по одному не отменяет остальные | conflict | AC-001-02, 19, 21 |
+| reject_join(request) | преподаватель области | статус rejected | conflict | AC-001-18, 21 |
 | set_availability(offering, group, target, opens_at, closes_at, expected_version) | преподаватель группы | правило доступности | validation, version_conflict | AC-003-01, 05, 06, 07, 12 |
 | set_deadline(scope, assignment, due_at, cutoff_at, reason, expected_number) | преподаватель группы | новая версия Deadline; scope: группа или enrollment | validation, version_conflict | AC-003-02, 03, 05, 06, 12, 15 |
 | check_access(enrollment, target, at) | модули | доступно или нет по серверному времени | not_found | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
