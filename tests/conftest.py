@@ -24,6 +24,15 @@ def clear_audit():
 
 def clear_academic():
     with connection.cursor() as cur:
+        if "courses_coursedefinition" in connection.introspection.table_names(cur):
+            for table in (
+                "courseteacherassignment",
+                "offeringgroup",
+                "courseoffering",
+                "courserelease",
+                "coursedefinition",
+            ):
+                cur.execute(f"DELETE FROM courses_{table}")
         if "academic_structure_group" in connection.introspection.table_names(cur):
             cur.execute("DELETE FROM academic_structure_groupmembership")
             cur.execute("DELETE FROM academic_structure_group")
