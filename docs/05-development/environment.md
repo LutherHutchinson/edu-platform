@@ -11,7 +11,7 @@ uv sync --locked
 ```bash
 cp .env.example .env
 ```
-В `.env` заполнить `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD` и `POSTGRES_APP_PASSWORD` случайными строками: значений по умолчанию нет. Приложение само `.env` не читает, его подставляет uv:
+В `.env` заполнить `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD` и `TOTP_ENCRYPTION_KEY` случайными строками: значений по умолчанию нет. Приложение само `.env` не читает, его подставляет uv:
 
 ```bash
 export UV_ENV_FILE=.env
@@ -40,6 +40,16 @@ docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint
 uv run python manage.py runserver
 ```
 Готовность: `GET /health/ready`, 200 при доступной БД, иначе 503.
+
+Страницы: `/register`, `/login`, `/totp`. Cookie выдаются с флагом `Secure`: на `http://localhost` вход работает в Chrome и Firefox, в Safari может не работать.
+
+Первый администратор: зарегистрироваться на `/register`, выполнить команду, затем привязать устройство на `/totp`. Команда работает, только пока нет ни одного admin:
+
+```bash
+uv run python manage.py bootstrap_admin <email>
+```
+
+Лимиты до реестра лимитов (OQ-W17) меняются переменными `LOGIN_FAILURE_LIMIT`, `REGISTER_LIMIT` (по умолчанию 10) и `THROTTLE_WINDOW` в секундах (900). Адрес клиента берётся из `REMOTE_ADDR`: за прокси это потребует настройки при развёртывании.
 
 ## Проверки
 Те же проверки выполняет CI (`.github/workflows/ci.yaml`):
