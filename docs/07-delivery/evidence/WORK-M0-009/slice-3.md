@@ -100,3 +100,46 @@ tests/modules/identity/test_identity_races.py::test_last_login_attempt_is_not_sh
 tests/modules/identity/test_identity_races.py::test_last_registration_attempt_is_not_shared
 tests/modules/identity/test_identity_races.py::test_concurrent_bootstrap_gives_one_admin
 ```
+
+## GREEN
+Дата: 2026-12-05, commit `df3a73c`.
+
+| Команда | Exit | Результат |
+|---|---|---|
+| `uv run pytest -q` с `UV_ENV_FILE=.env` | 0 | 219 passed |
+| `tests/modules/identity/test_identity_races.py`, 5 прогонов отдельно | 0 | 15 passed в каждом |
+| `uv run ruff check .`, `ruff format --check .` | 0 | без замечаний |
+| `uv run python tools/check_arch.py`, `tools/check_docs.py` | 0 | ok |
+| `manage.py makemigrations --check --dry-run` | 0 | `No changes detected` |
+| `migrate identity 0001`, затем `migrate` на рабочей БД | 0 | права откатываются и выдаются |
+
+## Найдено и исправлено во время GREEN
+| Находка | RED | Исправление |
+|---|---|---|
+| `register` считал любое нарушение целостности занятым email, в том числе сбой записи аудита | `test_audit_failure_is_not_reported_as_taken_email` падал | молчание только если email действительно занят |
+| страница с секретом TOTP могла кешироваться | проверка `no-store` в сквозном тесте падала | `never_cache` |
+| тесты с фикстурой `committed`, запущенные без тестов с `django_db`, работали на рабочей БД: pytest-django не создавал тестовую. Фикстура появилась в срезе audit | отдельный запуск файла конкурентных тестов: 14 failed, `relation "identity_loginthrottle" does not exist` | тестовая БД создаётся всегда, перед очисткой проверяется префикс `test_` |
+
+По последней находке: очистка выполнялась на рабочей БД разработчика. Проверено после запусков: в `audit_auditevent` 0 строк, последовательность не использовалась, то есть записей там не было; триггеры включены.
+
+REFACTOR: отдельных изменений после GREEN нет.
+
+## Чистый клон, повтор F-ENV-01
+Новая папка и том, команды из `environment.md`. Миграции audit и identity применены, 219 passed. Сквозной сценарий настоящими HTTP-запросами к `runserver` под `edu_app`: регистрация 200, `bootstrap_admin`, привязка и подтверждение TOTP 200, вход 302, выход 302. Пароля и секрета TOTP в логе сервера нет. В аудите: `user.registered`, `role.bootstrapped`, `totp.enrolled`, `totp.confirmed`, `user.authenticated`.
+
+## Принято с планом среза
+- `client_addr` добавлен в `ActorContext` и `contracts/README.md`: разрешение владельца, путь вне списка паспорта
+- Правила пароля: стандартные проверки Django, минимум 8 символов; максимум 128
+- Посторонний может на окно закрыть вход по чужому email; окно фиксированное, на границе проходит до удвоенного числа попыток
+- Команды блокировки пользователя нет, F-IAM-08 проверен прямым изменением в БД
+
+## Ограничения
+- До подтверждения устройства знающий пароль сотрудника может привязать своё: следует из дополнения паспорта
+- Отозвать можно и последнюю роль admin, после чего `bootstrap_admin` снова доступен
+- Старые окна `LoginThrottle` не удаляются
+- Восстановление доступа без устройства TOTP не решено (открытый вопрос паспорта)
+
+## Не проверено
+- CI на GitHub не запускался, нужен push с разрешения владельца
+- Независимое ревью (G2-04) не проводилось, статусы G2 не менялись
+- Страницы не проверялись глазами в браузере
