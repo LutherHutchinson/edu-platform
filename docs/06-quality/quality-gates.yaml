@@ -116,7 +116,7 @@ gates:
     status: not_verified
   - id: G2-04
     requirement: Авторизация и аудит
-    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-2.md, slice-3.md и review.md, открыта блокирующая находка B1
+    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-2.md, slice-3.md и review.md, открытых блокирующих находок нет
     status: not_verified
   - id: G2-05
     requirement: Резервирование и восстановление
