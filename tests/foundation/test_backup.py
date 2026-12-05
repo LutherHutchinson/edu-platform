@@ -155,6 +155,10 @@ def test_restore_into_existing_empty_database(dump, target):
         "DELETE FROM audit_auditevent",
         "TRUNCATE audit_auditevent",
         "ALTER TABLE audit_auditevent DISABLE TRIGGER ALL",
+        "DROP TRIGGER audit_no_change ON audit_auditevent",
+        "DROP TABLE audit_auditevent",
+        "SET session_replication_role = replica",
+        "SET ROLE edu",
     ],
 )
 def test_restored_history_is_protected_from_app(restored, statement):
@@ -166,8 +170,13 @@ def test_restored_history_is_protected_from_app(restored, statement):
 
 def test_restored_triggers_and_grants(restored):
     with connect(restored) as owner:
-        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="append-only"):
-            owner.execute("DELETE FROM audit_auditevent")
+        for statement in (
+            "UPDATE audit_auditevent SET reason = 'forged'",
+            "DELETE FROM audit_auditevent",
+            "TRUNCATE audit_auditevent",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege, match="append-only"):
+                owner.execute(statement)
     with connect(restored, "edu_app", os.environ["POSTGRES_APP_PASSWORD"]) as app:
         app.execute(
             "INSERT INTO audit_auditevent (uuid, actor_uuid, action, object_type, object_uuid, reason, data)"
@@ -241,6 +250,8 @@ def test_restore_error_does_not_print_data(dump, target):
         "CREATE SCHEMA other",
         "CREATE FUNCTION keep() RETURNS int LANGUAGE sql AS 'SELECT 1'",
         "CREATE TYPE mood AS ENUM ('ok')",
+        "ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO edu_app",
+        "SELECT lo_create(0)",
     ],
 )
 def test_non_empty_target_is_refused(dump, target, setup):
@@ -256,6 +267,21 @@ def test_non_empty_target_is_refused(dump, target, setup):
     assert res.returncode != 0 and "not empty" in res.stderr
     with connect(name) as conn:
         assert tables(conn) == before
+
+
+def test_restore_reports_weakened_audit_protection(data, tmp_path, target):
+    path = tmp_path / "weak.dump"
+    with connection.cursor() as cur:
+        cur.execute("GRANT UPDATE ON audit_auditevent TO edu_app")
+    try:
+        assert db_backup("backup", path, "--db", source()).returncode == 0
+    finally:
+        with connection.cursor() as cur:
+            cur.execute("REVOKE UPDATE ON audit_auditevent FROM edu_app")
+
+    res = db_backup("restore", path, "--into", target())
+
+    assert res.returncode != 0 and "audit protection" in res.stderr
 
 
 def test_working_database_is_refused(dump):

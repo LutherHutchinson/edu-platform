@@ -322,3 +322,26 @@ def test_own_account_events_are_visible():
     record(obj)
 
     assert len(queries.events_for(OWNER, obj)) == 1
+
+
+# N1
+FORGE = (
+    "INSERT INTO audit_auditevent (id, uuid, created_at, occurred_at, action, object_type, object_uuid, reason, data)"
+    " OVERRIDING SYSTEM VALUE VALUES (%s, gen_random_uuid(), '2000-01-01', '2000-01-01', 'forged', 'user', %s, 'r',"
+    " '{}') RETURNING id, created_at, occurred_at"
+)
+
+
+@pytest.mark.parametrize("offset", [-1000, 1, 2, 3])
+def test_app_role_cannot_choose_id_or_time(stored, offset):
+    with app_connection() as conn:
+        last = conn.execute("SELECT max(id) FROM audit_auditevent").fetchone()[0]
+        wanted = last + offset
+        made, created_at, occurred_at = conn.execute(FORGE, [wanted, stored.uuid]).fetchone()
+
+    assert made > last
+    assert created_at.year > 2000 and occurred_at.year > 2000
+    with transaction.atomic():
+        record(stored)
+        record(stored)
+    assert [e.action for e in events(stored)] == ["role.assigned", "forged", "role.assigned", "role.assigned"]

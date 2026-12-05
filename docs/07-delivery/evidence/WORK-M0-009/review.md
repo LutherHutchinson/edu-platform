@@ -37,3 +37,38 @@
 
 ## Что ревьюер не проверял
 CI на GitHub, `.env.example`, чистый клон и новый том, перенос копии в новый кластер, страницы в браузере, мутации тестов, принудительную гонку N7.
+
+## Исправление B1 и N1–N4
+По решению владельца 2026-12-05.
+
+### RED
+```
+uv run pytest -q  (UV_ENV_FILE=.env), код до исправлений
+exit 1: 21 failed, 265 passed
+```
+
+```
+tests/modules/identity/test_identity_review.py::test_taken_email_causes_no_database_error
+tests/modules/identity/test_identity_review.py::test_admin_role_cannot_be_scoped
+tests/modules/identity/test_identity_review.py::test_scoped_admin_row_gives_no_rights
+tests/foundation/test_backup.py::test_non_empty_target_is_refused[ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO edu_app]
+tests/foundation/test_backup.py::test_non_empty_target_is_refused[SELECT lo_create(0)]
+tests/foundation/test_backup.py::test_restore_reports_weakened_audit_protection
+tests/modules/audit/test_audit.py::test_app_role_cannot_choose_id_or_time[-1000]
+tests/modules/audit/test_audit.py::test_app_role_cannot_choose_id_or_time[1]
+tests/modules/audit/test_audit.py::test_app_role_cannot_choose_id_or_time[2]
+tests/modules/audit/test_audit.py::test_app_role_cannot_choose_id_or_time[3]
+tests/modules/identity/test_identity_review.py::test_concurrently_taken_email_causes_no_database_error
+tests/modules/identity/test_identity_review.py::test_concurrent_enrollment_causes_no_database_error
+tests/modules/identity/test_identity_review.py::test_server_log_does_not_quote_failed_statements
+tests/modules/identity/test_identity_review.py::test_audit_failure_rolls_back_the_change[prepare_enroll]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[from modules.audit.queries import AuditEvent-AuditEvent]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[from modules.audit.queries import models-models]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[from modules.audit import queries\nqueries.AuditEvent.objects.all()-AuditEvent]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[from modules.audit import queries as q\nq.AuditEvent-AuditEvent]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[import modules.audit.queries\nmodules.audit.queries.AuditEvent-AuditEvent]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[import modules.audit.queries as q\nq.AuditEvent-AuditEvent]
+tests/tools/test_check_arch.py::test_reexport_through_public_part_is_internal[from modules.audit.queries import *-*]
+```
+
+`test_audit_failure_rolls_back_the_change[prepare_enroll]` нашёл ещё один дефект: сбой записи аудита в `enroll_totp` выдавался за `conflict`. Гипотеза ревьюера о конфликте параллельной привязки подтвердилась: вставка падала с ошибкой БД. Остальные новые тесты на пробелы покрытия прошли сразу.

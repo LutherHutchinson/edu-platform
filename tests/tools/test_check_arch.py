@@ -125,3 +125,50 @@ def test_unregistered_module(repo):
 
 def test_repository_passes():
     assert ca.run(ROOT) == []
+
+
+PUBLIC_QUERIES = """from django.db import models
+from modules.audit.contracts import ObjectRef
+from modules.audit.models import AuditEvent
+from shared.errors import Forbidden
+
+LIMIT = 1
+
+
+def events_for():
+    return models, AuditEvent, ObjectRef, Forbidden
+"""
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from modules.audit.queries import events_for, LIMIT",
+        "from modules.audit.queries import ObjectRef, Forbidden",
+        "from modules.audit import queries\nqueries.events_for()",
+    ],
+)
+def test_own_names_of_public_part_are_allowed(repo, code):
+    write(repo, "src/modules/audit/queries.py", PUBLIC_QUERIES)
+    write(repo, "src/modules/identity/services.py", code + "\n")
+
+    assert ca.run(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [
+        ("from modules.audit.queries import AuditEvent", "AuditEvent"),
+        ("from modules.audit.queries import models", "models"),
+        ("from modules.audit import queries\nqueries.AuditEvent.objects.all()", "AuditEvent"),
+        ("from modules.audit import queries as q\nq.AuditEvent", "AuditEvent"),
+        ("import modules.audit.queries\nmodules.audit.queries.AuditEvent", "AuditEvent"),
+        ("import modules.audit.queries as q\nq.AuditEvent", "AuditEvent"),
+        ("from modules.audit.queries import *", "*"),
+    ],
+)
+def test_reexport_through_public_part_is_internal(repo, code, name):
+    write(repo, "src/modules/audit/queries.py", PUBLIC_QUERIES)
+    write(repo, "src/modules/identity/services.py", code + "\n")
+
+    assert ca.run(repo) == [f"arch: src/modules/identity/services.py: internal import modules.audit.queries.{name}"]
