@@ -76,7 +76,7 @@ items:
   depends_on:
   - WORK-M0-009
   status: blocked
-  acceptance: G1-08 verified на реальных PostgreSQL, Redis и Celery
+  acceptance: G1-08 verified на реальных PostgreSQL, Redis и Celery; WORK-FR-019 (operations, Redis, Celery), перенесён из M0 по WORK-M0-009
 - id: WORK-M1A-005
   title: Нагрузка перед пилотом
   depends_on:
