@@ -2,11 +2,11 @@ from uuid import uuid4
 
 import pytest
 from django.utils import timezone
+from people import actor, guest, make_user
+
 from modules.academic_structure import commands, queries
 from modules.academic_structure.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.academic_structure.models import Group, GroupMembership
-from people import actor, guest, make_user
-
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
 

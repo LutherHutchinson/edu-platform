@@ -1,0 +1,17 @@
+from modules.academic_structure.access import require_staff
+from modules.academic_structure.exceptions import Forbidden
+from modules.academic_structure.models import Group, GroupMembership
+
+
+def current_group(actor, user):
+    """Группа действующего членства или None; видна самому студенту и сотруднику."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        require_staff(actor)
+    row = GroupMembership.objects.select_related("group").filter(user_id=user, ended_at=None).first()
+    return row.group.to_ref() if row else None
+
+
+def get_groups(actor, groups):
+    if actor.user_uuid is None:
+        raise Forbidden("sign in to read groups")
+    return tuple(g.to_ref() for g in Group.objects.filter(uuid__in=groups).order_by("pk"))
