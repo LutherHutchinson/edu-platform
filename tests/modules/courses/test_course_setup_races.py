@@ -4,12 +4,12 @@ from threading import Barrier
 
 import pytest
 from django.db import connection
-from modules.courses import commands
-from modules.courses.exceptions import Conflict
-from modules.courses.models import CourseTeacherAssignment
 from people import actor, make_user
 
 from modules.academic_structure import commands as groups
+from modules.courses import commands
+from modules.courses.exceptions import Conflict
+from modules.courses.models import CourseTeacherAssignment
 
 pytestmark = pytest.mark.usefixtures("committed")
 

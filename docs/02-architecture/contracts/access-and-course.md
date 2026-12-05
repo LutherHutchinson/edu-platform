@@ -11,6 +11,8 @@
 | get_actor(session) | система | ActorContext | unauthenticated | AC-001-14 |
 | find_user(email) | admin с MFA | UUID пользователя | forbidden, not_found | |
 | get_users(users) | teacher или admin с MFA | email и ФИО по списку UUID; прямого веб-доступа нет, область проверяет вызывающий | forbidden | |
+| reserve_attempts(wanted) | модули | занимает по попытке в счётчиках (kind, value, limit), kind вида модуль.имя | rate_limited, validation | AC-001-11 |
+| refund_attempts(attempts) | модули | возвращает занятые попытки | | AC-001-11 |
 | bootstrap_admin(email) | служебная команда без веб-доступа, пока нет ни одного admin | роль admin уже зарегистрированному пользователю, пишет аудит | not_found, conflict | |
 | enroll_totp(email, password) | сотрудник без подтверждённого устройства | секрет нового устройства | unauthenticated, conflict, rate_limited | |
 | confirm_totp(email, password, totp) | сотрудник без подтверждённого устройства | устройство подтверждено | unauthenticated, validation, conflict, rate_limited | |

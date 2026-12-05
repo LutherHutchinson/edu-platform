@@ -1,20 +1,32 @@
 from datetime import date, datetime
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import F, Max
+from django.db.models.functions import Now
+from django.utils import timezone
 
 from modules.academic_structure import queries as academic
 from modules.audit import commands as audit
 from modules.audit.contracts import ObjectRef
+from modules.courses.access import require_area, require_student, require_teacher
+from modules.courses.codes import code_hash, new_code
+from modules.courses.contracts import NewInvite
 from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     CourseDefinition,
     CourseOffering,
     CourseRelease,
     CourseTeacherAssignment,
+    Enrollment,
+    InviteCode,
+    JoinRequest,
     OfferingGroup,
 )
+from modules.identity import commands as accounts
 from modules.identity import queries as identity
+
+MAX_USES = 2**31 - 1
 
 
 def create_course(actor, code, title):
@@ -83,6 +95,111 @@ def assign_teacher(actor, offering, user, group):
         data = {"offering_uuid": str(offering), "user_uuid": str(user), "group_uuid": str(group) if group else None}
         _audit(actor, "teacher.assigned", "course_teacher_assignment", row, "назначение преподавателя", data)
     return row.to_assignment()
+
+
+def create_invite(actor, offering, group, expires_at, max_uses):
+    require_teacher(actor)
+    with transaction.atomic():
+        target = _get(CourseOffering.objects, offering)
+        require_area(actor, target, group)
+        if not target.groups.filter(group_id=group).exists():
+            raise ValidationError("группа не входит в поток")
+        _check_limits(expires_at, max_uses)
+        code = new_code()
+        row = InviteCode.objects.create(
+            offering=target,
+            group_id=group,
+            code_hash=code_hash(code),
+            expires_at=expires_at,
+            max_uses=max_uses,
+            created_by_id=actor.user_uuid,
+        )
+        data = {"offering_uuid": str(offering), "group_uuid": str(group), "max_uses": max_uses}
+        data["expires_at"] = expires_at.isoformat()
+        _audit(actor, "invite.created", "invite_code", row, "создание кода вступления", data)
+    return NewInvite(row.uuid, code, target.uuid, group, expires_at, max_uses)
+
+
+def disable_invite(actor, invite):
+    """Повторное отключение ничего не меняет, зачисления сохраняются."""
+    require_teacher(actor)
+    with transaction.atomic():
+        row = _get(InviteCode.objects.select_for_update(), invite)
+        require_area(actor, row.offering_id, row.group_id)
+        if row.disabled_at:
+            return
+        InviteCode.objects.filter(pk=row.pk).update(disabled_at=Now(), updated_at=Now(), version=F("version") + 1)
+        _audit(actor, "invite.disabled", "invite_code", row, "отключение кода вступления", {})
+
+
+def request_join(actor, code):
+    """Заявка по коду; лимит тратят только неверные коды."""
+    require_student(actor)
+    wanted = [("courses.join_user", str(actor.user_uuid), settings.JOIN_FAILURE_LIMIT)]
+    if actor.client_addr:
+        wanted.append(("courses.join_addr", actor.client_addr, settings.JOIN_ADDR_LIMIT))
+    # попытка занимается вне транзакции заявки, иначе отказ откатил бы счётчик
+    attempts = accounts.reserve_attempts(actor, wanted)
+    try:
+        request = _join(actor, code_hash(code))
+    except Conflict:
+        accounts.refund_attempts(actor, attempts)
+        raise
+    accounts.refund_attempts(actor, attempts)
+    return request
+
+
+def _join(actor, digest):
+    with transaction.atomic():
+        # блокировка кода: последнее использование и отключение не пересекаются с заявкой
+        invite = InviteCode.objects.select_for_update().filter(code_hash=digest).first() if digest else None
+        if invite is None:
+            raise _bad_code()
+        existing = _existing(actor.user_uuid, invite.offering_id)
+        if existing:
+            return existing.to_ref()
+        used_up = invite.max_uses is not None and invite.used_count >= invite.max_uses
+        if invite.disabled_at or invite.expires_at <= timezone.now() or used_up:
+            raise _bad_code()
+        if invite.offering.status == CourseOffering.Status.CLOSED:
+            raise Conflict("offering is closed")
+        return _new_request(actor, invite).to_ref()
+
+
+def _new_request(actor, invite):
+    try:
+        with transaction.atomic():
+            row = JoinRequest.objects.create(invite_code=invite, offering=invite.offering, user_id=actor.user_uuid)
+    except IntegrityError:
+        # параллельная заявка по другому коду того же потока успела раньше
+        return _existing(actor.user_uuid, invite.offering_id)
+    InviteCode.objects.filter(pk=invite.pk).update(used_count=F("used_count") + 1, updated_at=Now())
+    data = {"offering_uuid": str(invite.offering.uuid), "invite_uuid": str(invite.uuid)}
+    _audit(actor, "join.requested", "join_request", row, "заявка на вступление", data)
+    return row
+
+
+def _existing(user, offering):
+    rows = JoinRequest.objects.filter(user_id=user, offering=offering).order_by("-pk")
+    pending = rows.filter(status=JoinRequest.Status.PENDING).first()
+    if pending or not Enrollment.objects.filter(user_id=user, offering=offering, status="active").exists():
+        return pending
+    return rows.filter(status=JoinRequest.Status.APPROVED).first()
+
+
+def _bad_code():
+    # один ответ на все случаи, чтобы по нему не угадывали существующие коды
+    return ValidationError("код не подходит")
+
+
+def _check_limits(expires_at, max_uses):
+    aware = isinstance(expires_at, datetime) and timezone.is_aware(expires_at)
+    if not aware or expires_at <= timezone.now():
+        raise ValidationError("срок действия должен быть в будущем")
+    if max_uses is None:
+        return
+    if type(max_uses) is not int or not 1 <= max_uses <= MAX_USES:
+        raise ValidationError("число использований не меньше 1")
 
 
 def _require_admin(actor):

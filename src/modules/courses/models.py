@@ -3,7 +3,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 
-from modules.courses.contracts import CourseRef, OfferingRef, ReleaseRef, TeacherAssignment
+from modules.courses.contracts import CourseRef, JoinRequestRef, OfferingRef, ReleaseRef, TeacherAssignment
 
 
 class Record(models.Model):
@@ -105,3 +105,71 @@ class CourseTeacherAssignment(Record):
 
     def to_assignment(self):
         return TeacherAssignment(self.uuid, self.offering.uuid, self.user_id, self.group_id)
+
+
+def _user(**kwargs):
+    return models.ForeignKey(
+        settings.AUTH_USER_MODEL, to_field="uuid", on_delete=models.PROTECT, related_name="+", **kwargs
+    )
+
+
+class InviteCode(Record):
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="invites")
+    group = models.ForeignKey(
+        "academic_structure.Group", to_field="uuid", db_column="group_uuid", on_delete=models.PROTECT, related_name="+"
+    )
+    code_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    max_uses = models.PositiveIntegerField(null=True)
+    used_count = models.PositiveIntegerField(default=0)
+    disabled_at = models.DateTimeField(null=True)
+    created_by = _user(db_column="created_by_uuid")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_uses__isnull=True) | models.Q(used_count__lte=models.F("max_uses")),
+                name="courses_invite_uses",
+            )
+        ]
+
+
+class JoinRequest(Record):
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+
+    invite_code = models.ForeignKey(InviteCode, on_delete=models.PROTECT, related_name="requests")
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="requests")
+    user = _user(db_column="user_uuid")
+    status = models.CharField(max_length=16, choices=Status, default=Status.PENDING)
+    decided_by = _user(db_column="decided_by_uuid", null=True)
+    decided_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "offering"], condition=models.Q(status="pending"), name="courses_one_pending_request"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["pending", "approved", "rejected"]), name="courses_request_status"
+            ),
+        ]
+
+    def to_ref(self):
+        return JoinRequestRef(self.uuid, self.offering.uuid, self.invite_code.group_id, str(self.status))
+
+
+class Enrollment(Record):
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="enrollments")
+    user = _user(db_column="user_uuid")
+    status = models.CharField(max_length=16, default="active")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["offering", "user"], name="courses_one_enrollment"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["active", "withdrawn"]), name="courses_enrollment_status"
+            ),
+        ]

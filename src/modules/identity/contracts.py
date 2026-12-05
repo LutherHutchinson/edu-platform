@@ -36,6 +36,11 @@ class UserCard:
 
 
 @dataclass(frozen=True)
+class ThrottleAttempt:
+    ref: int
+
+
+@dataclass(frozen=True)
 class TotpEnrollment:
     secret: str
     uri: str

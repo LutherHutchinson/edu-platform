@@ -1,3 +1,4 @@
+import re
 import unicodedata
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from modules.audit import commands as audit
 from modules.audit.contracts import USER, ObjectRef
 from modules.identity import throttle
 from modules.identity import totp as otp
-from modules.identity.contracts import ROLES, SessionData, TotpEnrollment
+from modules.identity.contracts import ROLES, SessionData, ThrottleAttempt, TotpEnrollment
 from modules.identity.exceptions import (
     Conflict,
     Forbidden,
@@ -32,6 +33,8 @@ JOINERS = {"\u200c", "\u200d"}
 # корейские заполнители невидимы, но Unicode считает их буквами
 FILLERS = {"\u115f", "\u1160", "\u3164", "\uffa0"}
 SOFT_HYPHEN = "\u00ad"
+# точка не даёт чужому счётчику совпасть со счётчиками входа и регистрации
+MODULE_KIND = re.compile(r"[a-z_]+\.[a-z_]+")
 
 
 def register(actor, email, password, full_name):
@@ -136,6 +139,22 @@ def confirm_totp(actor, email, password, totp):
             raise Conflict("device has changed")
         _refund(attempts)
         _audit(actor, "totp.confirmed", user, "подтверждение устройства")
+
+
+def reserve_attempts(actor, wanted):
+    """Занимает по попытке в счётчиках (kind, value, limit) другого модуля; вызывать вне его транзакции."""
+    wanted = list(wanted)
+    if not wanted or not all(_is_counter(*item) for item in wanted):
+        raise ValidationError("неверное описание счётчика")
+    return tuple(ThrottleAttempt(pk) for pk in throttle.reserve_all(actor, wanted))
+
+
+def refund_attempts(actor, attempts):
+    _refund([a.ref for a in attempts])
+
+
+def _is_counter(kind, value, limit):
+    return bool(MODULE_KIND.fullmatch(kind) and isinstance(value, str) and value and limit > 0)
 
 
 def _normalize(email):

@@ -2,6 +2,11 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
+from people import actor, guest, make_user
+
+from modules.academic_structure import commands as groups
+from modules.audit import queries as audit
+from modules.audit.contracts import ObjectRef
 from modules.courses import commands
 from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.courses.models import (
@@ -11,11 +16,6 @@ from modules.courses.models import (
     CourseTeacherAssignment,
     OfferingGroup,
 )
-from people import actor, guest, make_user
-
-from modules.academic_structure import commands as groups
-from modules.audit import queries as audit
-from modules.audit.contracts import ObjectRef
 
 pytestmark = pytest.mark.django_db
 

@@ -2,8 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
+from course_support import make_invite, make_offering, make_student, make_teacher
 from django.db import connection
-from support import make_invite, make_offering, make_student, make_teacher
 
 from modules.courses import commands
 from modules.courses.exceptions import RateLimited, ValidationError

@@ -3,10 +3,10 @@ from uuid import UUID
 
 import pytest
 from django.core.management import CommandError, call_command
-from modules.courses.models import CourseOffering, CourseTeacherAssignment
 from people import PASSWORD, code, make_admin, make_user
 
 from modules.academic_structure.models import Group
+from modules.courses.models import CourseOffering, CourseTeacherAssignment
 from modules.identity.models import RoleAssignment, TotpDevice
 
 pytestmark = pytest.mark.django_db

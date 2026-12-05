@@ -4,10 +4,10 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from course_support import ADMIN, make_invite, make_offering, make_student, make_teacher, tomorrow
 from django.db import connection
 from django.utils import timezone
 from people import actor, guest
-from support import ADMIN, make_invite, make_offering, make_student, make_teacher, tomorrow
 
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef

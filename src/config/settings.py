@@ -47,6 +47,8 @@ LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "10"))
 # выше лимита на email: за NAT вуза с одного адреса входят многие
 LOGIN_ADDR_LIMIT = int(os.environ.get("LOGIN_ADDR_LIMIT", "100"))
 REGISTER_LIMIT = int(os.environ.get("REGISTER_LIMIT", "10"))
+JOIN_FAILURE_LIMIT = int(os.environ.get("JOIN_FAILURE_LIMIT", "10"))
+JOIN_ADDR_LIMIT = int(os.environ.get("JOIN_ADDR_LIMIT", "100"))
 THROTTLE_WINDOW = int(os.environ.get("THROTTLE_WINDOW", "900"))
 STAFF_IDLE_TIMEOUT = int(os.environ.get("STAFF_IDLE_TIMEOUT", "1800"))
 STAFF_SESSION_LIMIT = int(os.environ.get("STAFF_SESSION_LIMIT", "43200"))
