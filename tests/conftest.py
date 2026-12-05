@@ -22,6 +22,13 @@ def clear_audit():
             cur.execute("ALTER TABLE audit_auditevent ENABLE TRIGGER USER")
 
 
+def clear_academic():
+    with connection.cursor() as cur:
+        if "academic_structure_group" in connection.introspection.table_names(cur):
+            cur.execute("DELETE FROM academic_structure_groupmembership")
+            cur.execute("DELETE FROM academic_structure_group")
+
+
 def clear_identity():
     with connection.cursor() as cur:
         if "identity_user" in connection.introspection.table_names(cur):
@@ -38,4 +45,5 @@ def committed(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
+        clear_academic()
         clear_identity()

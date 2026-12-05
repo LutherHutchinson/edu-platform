@@ -9,8 +9,8 @@ from helpers import ROOT
 from shared.actor import ActorContext, Role
 
 CONTRACTS = ROOT / "docs/02-architecture/contracts"
-# сброс пароля вне WORK-M0-009
-DEFERRED = {"issue_password_reset", "reset_password"}
+# сброс пароля вне WORK-M0-009, перевод вне WORK-M1A-006
+DEFERRED = {"issue_password_reset", "reset_password", "transfer", "transfer_history"}
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
 
@@ -35,7 +35,7 @@ def implemented(module):
     return found
 
 
-@pytest.mark.parametrize("module", ["audit", "identity"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure"])
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде
     expected = {
@@ -46,7 +46,7 @@ def test_signatures_match_contract(module):
     assert implemented(module) == expected
 
 
-@pytest.mark.parametrize("module", ["audit", "identity"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure"])
 def test_dtos_are_immutable(module):
     mod = import_module(f"modules.{module}.contracts")
     dtos = [c for _, c in inspect.getmembers(mod, inspect.isclass) if c.__module__ == mod.__name__]
