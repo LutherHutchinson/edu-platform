@@ -37,3 +37,39 @@ tests/foundation/test_backup.py::test_target_name_is_validated[x; DROP DATABASE 
 tests/foundation/test_backup.py::test_target_name_is_validated[-h]
 tests/foundation/test_backup.py::test_target_name_is_validated[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
 ```
+
+## GREEN
+Дата: 2026-12-05, commit `e114c76`.
+
+| Команда | Exit | Результат |
+|---|---|---|
+| `uv run pytest -q` с `UV_ENV_FILE=.env` | 0 | 243 passed |
+| `uv run ruff check .`, `ruff format --check .` | 0 | без замечаний |
+| `uv run python tools/check_arch.py`, `tools/check_docs.py` | 0 | ok |
+| `db_backup.py backup`, `restore` в новую базу рабочего кластера, `migrate --check` на ней | 0 | восстановлено, миграции согласованы |
+| `db_backup.py restore ... --into edu` | 1 | `target database edu is not empty` |
+
+REFACTOR: отдельных изменений после GREEN нет.
+
+## Чистый клон и новый кластер
+Клон ветки на `4d88d99`, том и `.env` от проверки среза 3 (миграции с тех пор не менялись): 243 passed, копия создана, права обоих файлов 0600.
+
+Копия перенесена во временный контейнер `postgres:18` без скрипта роли:
+
+| Шаг | Результат |
+|---|---|
+| `pg_restore --single-transaction --exit-on-error` без роли `edu_app` | exit 1, `role "edu_app" does not exist`, в базе 0 таблиц |
+| то же после `CREATE ROLE edu_app` | exit 0, пользователь и 5 событий аудита на месте |
+| `DELETE FROM audit_auditevent` под `edu_app` | `permission denied` |
+
+Этот шаг выполнен командами `pg_restore` напрямую с теми же параметрами, что у инструмента: инструмент работает только с контейнером из Compose.
+
+## Ограничения
+- Копия не зашифрована; `.sha256` ловит повреждение, но не подмену
+- `TOTP_ENCRYPTION_KEY` в копию не входит
+- Инструмент привязан к Compose
+- После неудачного восстановления может остаться созданная пустая база
+- Расписание, внешнее хранение, RPO, RTO и учебные RecoveryPoint в объём не входят
+
+## Не проверено
+- F-BKP-01..04 в CI на GitHub не запускались
