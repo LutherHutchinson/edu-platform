@@ -1,0 +1,32 @@
+"""Студент с application_name брошенного снимка мешает его уборке."""
+import logging
+import threading
+import time
+from common import *
+
+logging.basicConfig(level=logging.CRITICAL)
+a, attempt = new()
+env, _ = new()
+# брошенный снимок без ссылок
+snap = submit.take(pg, a.db)
+stop = threading.Event()
+def loop():
+    while not stop.is_set():
+        try:
+            with conn(env, application_name=snap) as c:
+                while not stop.is_set():
+                    c.execute("SELECT 1")
+        except Exception:
+            pass
+ts = [threading.Thread(target=loop) for _ in range(3)]
+[t.start() for t in ts]; time.sleep(0.5)
+fails = 0
+for _ in range(5):
+    submit.cleanup(pg)
+    left = ledger.rows("SELECT 1 FROM db_copy WHERE name = %s", snap)
+    fails += bool(left)
+    if not left:
+        break
+print("cleanup attempts with snapshot left:", fails, "exists:", snapshot.exists(pg, snap))
+stop.set(); [t.join() for t in ts]
+submit.cleanup(pg); print("after stop exists:", snapshot.exists(pg, snap))

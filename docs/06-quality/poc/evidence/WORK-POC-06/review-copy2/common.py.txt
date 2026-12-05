@@ -1,0 +1,68 @@
+import cluster
+import ledger
+import snapshot
+import submit
+
+pg = cluster.Cluster()
+pg.bootstrap()
+ledger.setup()
+
+
+def new():
+    env = pg.create_env()
+    ledger.register(env)
+    return env, ledger.new_attempt(env.db)
+
+
+def conn(env, **kw):
+    return cluster.connect(env.db, env.role, env.password, **kw)
+
+
+def sql(env, *stmts):
+    with conn(env) as c:
+        for s in stmts:
+            try:
+                c.execute(s)
+            except Exception as err:
+                print("  student refused:", s[:90], "->", str(err).splitlines()[0])
+
+
+def send(attempt, key="k1"):
+    op = submit.accept(pg, attempt, key)
+    return submit.run(pg, op)
+
+
+def acls(db):
+    q = {
+        "ns": "SELECT nspname, pg_get_userbyid(nspowner), nspacl::text[] FROM pg_namespace WHERE nspname NOT LIKE 'pg_toast%' ORDER BY 1",
+        "rel": "SELECT n.nspname, relname, pg_get_userbyid(relowner), relacl::text[], relpersistence FROM pg_class c JOIN pg_namespace n ON n.oid=relnamespace WHERE nspname IN ('agro','public') ORDER BY 1,2",
+        "col": "SELECT attrelid::regclass::text, attname, attacl::text[] FROM pg_attribute WHERE attacl IS NOT NULL ORDER BY 1,2",
+        "proc": "SELECT p.oid::regprocedure::text, pg_get_userbyid(proowner), proacl::text[] FROM pg_proc p WHERE pronamespace='agro'::regnamespace ORDER BY 1",
+        "type": "SELECT typname, pg_get_userbyid(typowner), typacl::text[] FROM pg_type WHERE typnamespace='agro'::regnamespace ORDER BY 1",
+        "lo": "SELECT oid::text, pg_get_userbyid(lomowner), lomacl::text[] FROM pg_largeobject_metadata ORDER BY 1",
+        "def": "SELECT defaclnamespace::regnamespace::text, defaclobjtype::text, pg_get_userbyid(defaclrole), defaclacl::text[] FROM pg_default_acl ORDER BY 1,2",
+        "pol": "SELECT polname, polrelid::regclass::text, ARRAY(SELECT CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END FROM unnest(polroles) r) FROM pg_policy ORDER BY 1,2",
+    }
+
+    def norm(v, owner):
+        if isinstance(v, list):
+            return sorted(norm(x, owner) for x in v)
+        if isinstance(v, str):
+            return v.replace(owner, "SELF")
+        return v
+
+    with cluster.admin(db) as c:
+        owner = c.execute("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = to_regclass('agro.field')").fetchone()[0]
+        return {k: sorted((tuple(norm(v, owner) for v in r) for r in c.execute(s)), key=repr) for k, s in q.items()}
+
+
+def diff(a, b):
+    out = []
+    for k in a:
+        for r in a[k]:
+            if r not in b[k]:
+                out.append((k, "only-source", r))
+        for r in b[k]:
+            if r not in a[k]:
+                out.append((k, "only-copy", r))
+    return out

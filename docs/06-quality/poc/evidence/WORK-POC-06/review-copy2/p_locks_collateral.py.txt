@@ -1,0 +1,52 @@
+"""Чужие операции во время восстановлений снимка с большим числом объектов."""
+import logging
+import threading
+from common import *
+
+logging.basicConfig(level=logging.CRITICAL)
+
+
+def many(env, n):
+    with conn(env) as c:
+        for d in range(0, n, 500):
+            c.execute(";".join(f"CREATE VIEW agro.v{i} AS SELECT 1 AS x" for i in range(d, d + 500)))
+
+
+big, ba = new(); many(big, 8000); print("big send", send(ba))
+small, sa = new(); print("small send", send(sa))
+
+
+def run(res, name, fn):
+    try:
+        fn(); res.append((name, "ok"))
+    except Exception as e:
+        res.append((name, f"{type(e).__name__}: {str(e).splitlines()[0]}"))
+
+
+for k in (2, 6):
+    res = []
+    ts = [threading.Thread(target=run, args=(res, "big", lambda: submit.check_copy(pg, ba))) for _ in range(k)]
+    ts += [threading.Thread(target=run, args=(res, "small", lambda: submit.check_copy(pg, sa))) for _ in range(6)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    print(k, "big in parallel:")
+    for r in sorted(res):
+        print("  ", r)
+
+hostile = pg.create_env(); ledger.register(hostile)
+h = conn(hostile, autocommit=False)
+h.execute("SET idle_in_transaction_session_timeout = 0")
+n = 0
+try:
+    for n in range(0, 60000, 1000):
+        h.execute("SAVEPOINT s")
+        h.execute("SELECT count(pg_advisory_xact_lock(i)) FROM generate_series(%s, %s) i", [n, n + 999])
+except Exception as e:
+    print("hostile took about", n, "locks:", str(e).splitlines()[0])
+    h.execute("ROLLBACK TO SAVEPOINT s")
+res = []
+run(res, "big restore, foreign locks", lambda: submit.check_copy(pg, ba))
+run(res, "small restore, foreign locks", lambda: submit.check_copy(pg, sa))
+print(res)
+h.close()
+submit.cleanup(pg)
+print("unready copies", ledger.rows("SELECT count(*) FROM db_copy WHERE NOT ready"))
