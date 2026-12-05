@@ -37,12 +37,12 @@ def register(actor, email, password, full_name):
 def authenticate(actor, email, password, totp):
     """Проверяет пароль, а у сотрудника ещё и TOTP; сессию по результату создаёт веб-слой."""
     email = _normalize(email)
-    attempt = _reserve_login(actor, email)
+    attempts = _reserve_login(actor, email)
     user = _check_password(email, password)
     with transaction.atomic():
         if user.is_staff_account and not _accept_totp(user, totp):
             raise Unauthenticated("invalid credentials")
-        throttle.refund(attempt)
+        _refund(attempts)
         _audit(actor, "user.authenticated", user, "вход")
     return SessionData(user.uuid, user.session_epoch, mfa_passed=user.is_staff_account)
 
@@ -105,13 +105,13 @@ def enroll_totp(actor, email, password):
 
 def confirm_totp(actor, email, password, totp):
     email = _normalize(email)
-    attempt = _reserve_login(actor, email)
+    attempts = _reserve_login(actor, email)
     user = _check_password(email, password)
     if not user.is_staff_account:
         raise Unauthenticated("invalid credentials")
     device = TotpDevice.objects.filter(user=user).first()
     if device is None or device.confirmed_at:
-        throttle.refund(attempt)
+        _refund(attempts)
         raise Conflict("nothing to confirm")
     step = otp.match_step(otp.decrypt(device.secret_encrypted), totp)
     if step is None:
@@ -121,7 +121,7 @@ def confirm_totp(actor, email, password, totp):
         pending = TotpDevice.objects.filter(pk=device.pk, confirmed_at=None, secret_encrypted=device.secret_encrypted)
         if not pending.update(confirmed_at=Now(), last_used_step=step, updated_at=Now(), version=F("version") + 1):
             raise Conflict("device has changed")
-        throttle.refund(attempt)
+        _refund(attempts)
         _audit(actor, "totp.confirmed", user, "подтверждение устройства")
 
 
@@ -149,7 +149,17 @@ def _new_user(email, password, full_name):
 
 
 def _reserve_login(actor, email):
-    return throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT)
+    attempts = []
+    # сначала адрес: перебор по разным email не должен расходовать чужие лимиты
+    if actor.client_addr:
+        attempts.append(throttle.reserve(actor, "login_addr", actor.client_addr, settings.LOGIN_ADDR_LIMIT))
+    attempts.append(throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT))
+    return attempts
+
+
+def _refund(attempts):
+    for attempt in attempts:
+        throttle.refund(attempt)
 
 
 def _check_password(email, password):
@@ -164,11 +174,11 @@ def _check_password(email, password):
 
 
 def _check_staff(actor, email, password):
-    attempt = _reserve_login(actor, email)
+    attempts = _reserve_login(actor, email)
     user = _check_password(email, password)
     if not user.is_staff_account:
         raise Unauthenticated("invalid credentials")
-    throttle.refund(attempt)
+    _refund(attempts)
     return user
 
 

@@ -42,6 +42,8 @@ AUTH_PASSWORD_VALIDATORS = [
 TOTP_ENCRYPTION_KEY = secret("TOTP_ENCRYPTION_KEY")
 # OQ-W17: временные значения до реестра лимитов
 LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "10"))
+# выше лимита на email: за NAT вуза с одного адреса входят многие
+LOGIN_ADDR_LIMIT = int(os.environ.get("LOGIN_ADDR_LIMIT", "100"))
 REGISTER_LIMIT = int(os.environ.get("REGISTER_LIMIT", "10"))
 THROTTLE_WINDOW = int(os.environ.get("THROTTLE_WINDOW", "900"))
 SESSION_COOKIE_SECURE = True

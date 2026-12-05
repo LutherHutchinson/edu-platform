@@ -388,10 +388,11 @@ def test_login_failures_are_limited(settings, caplog):
     logged = caplog.text
     for hidden in (PASSWORD, "ne-tot-parol-1", "111111", "222222", value, secret):
         assert hidden not in logged
-    row = LoginThrottle.objects.get()
-    events = audit.events_for(STAFF_ACTOR, ObjectRef("login_throttle", row.uuid))
+    # кроме счётчика email есть счётчики адресов, событие на все должно быть одно
+    rows = LoginThrottle.objects.all()
+    events = [e for row in rows for e in audit.events_for(STAFF_ACTOR, ObjectRef("login_throttle", row.uuid))]
     assert [(e.action, dict(e.data)) for e in events] == [("throttle.limited", {"kind": "login"})]
-    assert user.email not in row.key
+    assert not any(user.email in row.key for row in rows)
 
 
 def test_successful_logins_do_not_use_the_limit(settings):
