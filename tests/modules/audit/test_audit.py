@@ -9,6 +9,7 @@ from django.db import Error, connection, transaction
 from modules.audit import commands, queries
 from modules.audit.contracts import USER, ObjectRef
 from modules.audit.exceptions import Forbidden, ValidationError
+from modules.audit.validation import is_secret
 from shared.actor import ActorContext, Role
 
 
@@ -169,6 +170,20 @@ def test_secrets_are_rejected(data):
 
     assert "123456" not in str(err.value)
     assert events(obj) == ()
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["sessionid", "session_id", "passphrase", "pass", "db_pass", "jwt", "recovery_code", "recoveryCodes"]
+    + ["пароль", "новыйПароль", "секрет", "токен_сброса"],
+)
+def test_more_secret_keys_are_recognized(key):
+    assert is_secret(key)
+
+
+@pytest.mark.parametrize("key", ["session_epoch", "passed", "compass", "recovery_at", "причина", "роль"])
+def test_similar_keys_stay_allowed(key):
+    assert not is_secret(key)
 
 
 @pytest.mark.django_db
