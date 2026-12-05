@@ -1,0 +1,186 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 8 items
+
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_reset[False] FAILED [ 12%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_reset[True] FAILED [ 25%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_archive FAILED [ 37%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_too_many_objects_fail_submission FAILED [ 50%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_too_many_objects_keep_archived_database FAILED [ 62%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_snapshot_near_limit_restores_in_parallel PASSED [ 75%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_large_objects_do_not_count PASSED [ 87%]
+poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_ownership_transfers_are_limited FAILED [100%]
+
+=================================== FAILURES ===================================
+_________ test_n2_uncommitted_foreign_grant_does_not_hang_reset[False] _________
+
+pg = <cluster.Cluster object at 0x1079970e0>
+send = <function send.<locals>.make at 0x107a094e0>
+reset = <function reset.<locals>.<lambda> at 0x107a09300>
+work = Work(env=Env(db='env_7183e6c7dc474abc', role='env_7183e6c7dc474abc', generation=1), attempt=UUID('37e1a09d-7994-40c8-9b16-1f11189ce1fe'))
+submitted = False
+
+    @pytest.mark.parametrize("submitted", [False, True])
+    def test_n2_uncommitted_foreign_grant_does_not_hang_reset(pg, send, reset, work, submitted):
+        if submitted:
+            assert send(work) == "succeeded"
+        conn = hostile_grant(pg, work.env.role)
+>       new = finished(lambda: reset(work, 1), conn)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy2.py:44:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+call = <function test_n2_uncommitted_foreign_grant_does_not_hang_reset.<locals>.<lambda> at 0x107a09620>
+conn = <psycopg.Connection [BAD] at 0x1079c1a90>
+
+    def finished(call, conn):
+        run = Background(call)
+        run.join(30)
+        hung = run.is_alive()
+        # откат отпускает зависший вызов, иначе он помешает следующим тестам
+        conn.rollback()
+        conn.close()
+        run.wait()
+>       assert not hung, "call waits for a foreign transaction"
+E       AssertionError: call waits for a foreign transaction
+E       assert not True
+
+poc/WORK-POC-06/tests/test_review_copy2.py:34: AssertionError
+_________ test_n2_uncommitted_foreign_grant_does_not_hang_reset[True] __________
+
+pg = <cluster.Cluster object at 0x1079970e0>
+send = <function send.<locals>.make at 0x107a085e0>
+reset = <function reset.<locals>.<lambda> at 0x107a09080>
+work = Work(env=Env(db='env_9c05d97051be4c21', role='env_9c05d97051be4c21', generation=1), attempt=UUID('595f89f7-57d9-4730-ab44-e8088f062190'))
+submitted = True
+
+    @pytest.mark.parametrize("submitted", [False, True])
+    def test_n2_uncommitted_foreign_grant_does_not_hang_reset(pg, send, reset, work, submitted):
+        if submitted:
+            assert send(work) == "succeeded"
+        conn = hostile_grant(pg, work.env.role)
+>       new = finished(lambda: reset(work, 1), conn)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy2.py:44:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+call = <function test_n2_uncommitted_foreign_grant_does_not_hang_reset.<locals>.<lambda> at 0x107a08680>
+conn = <psycopg.Connection [BAD] at 0x1079c28a0>
+
+    def finished(call, conn):
+        run = Background(call)
+        run.join(30)
+        hung = run.is_alive()
+        # откат отпускает зависший вызов, иначе он помешает следующим тестам
+        conn.rollback()
+        conn.close()
+        run.wait()
+>       assert not hung, "call waits for a foreign transaction"
+E       AssertionError: call waits for a foreign transaction
+E       assert not True
+
+poc/WORK-POC-06/tests/test_review_copy2.py:34: AssertionError
+___________ test_n2_uncommitted_foreign_grant_does_not_hang_archive ____________
+
+pg = <cluster.Cluster object at 0x1079970e0>
+archive = <function archive.<locals>.<lambda> at 0x107a08c20>
+reopen = <function reopen.<locals>.<lambda> at 0x107a082c0>
+work = Work(env=Env(db='env_884719269be14542', role='env_884719269be14542', generation=1), attempt=UUID('809ee10c-a2ba-4205-8fdf-71eb545d9120'))
+
+    def test_n2_uncommitted_foreign_grant_does_not_hang_archive(pg, archive, reopen, work):
+        conn = hostile_grant(pg, work.env.role)
+>       snap = finished(lambda: archive(work), conn)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy2.py:53:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+call = <function test_n2_uncommitted_foreign_grant_does_not_hang_archive.<locals>.<lambda> at 0x107a89760>
+conn = <psycopg.Connection [BAD] at 0x1079c37a0>
+
+    def finished(call, conn):
+        run = Background(call)
+        run.join(30)
+        hung = run.is_alive()
+        # откат отпускает зависший вызов, иначе он помешает следующим тестам
+        conn.rollback()
+        conn.close()
+        run.wait()
+>       assert not hung, "call waits for a foreign transaction"
+E       AssertionError: call waits for a foreign transaction
+E       assert not True
+
+poc/WORK-POC-06/tests/test_review_copy2.py:34: AssertionError
+___________________ test_n1_too_many_objects_fail_submission ___________________
+
+pg = <cluster.Cluster object at 0x1079970e0>
+send = <function send.<locals>.make at 0x107a89260>
+work = Work(env=Env(db='env_e2c092fa625a3f38', role='env_e2c092fa625a3f38', generation=1), attempt=UUID('3914b5bc-c668-44a7-9d97-441a6e39e590'))
+caplog = <_pytest.logging.LogCaptureFixture object at 0x107997cb0>
+
+    def test_n1_too_many_objects_fail_submission(pg, send, work, caplog):
+        run_sql(work.env, VIEWS.format(2100))
+        submit.cleanup(pg)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_review_copy2.py:64: AssertionError
+_______________ test_n1_too_many_objects_keep_archived_database ________________
+
+archive = <function archive.<locals>.<lambda> at 0x107a0a020>
+work = Work(env=Env(db='env_b0196eadbb9aa6c0', role='env_b0196eadbb9aa6c0', generation=1), attempt=UUID('7f72625f-68be-4843-b8ff-b41d1b194102'))
+
+    def test_n1_too_many_objects_keep_archived_database(archive, work):
+        run_sql(work.env, VIEWS.format(2100))
+>       with pytest.raises(snapshot.CopyFailed, match="too many objects"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CopyFailed
+
+poc/WORK-POC-06/tests/test_review_copy2.py:72: Failed
+___________________ test_n1_ownership_transfers_are_limited ____________________
+
+send = <function send.<locals>.make at 0x107a8b880>
+copy_of = <function copy_of.<locals>.<lambda> at 0x107a89300>
+work = Work(env=Env(db='env_ce2ae0470e65b979', role='env_ce2ae0470e65b979', generation=1), attempt=UUID('3168f110-3da1-47d8-9f1e-0d3741dc1018'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1079b2780>
+
+    def test_n1_ownership_transfers_are_limited(send, copy_of, work, monkeypatch):
+        assert send(work) == "succeeded"
+        original = snapshot._move_policies
+        lock = threading.Lock()
+        running, peak = [0], [0]
+
+        def slow(*args):
+            with lock:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            time.sleep(0.5)
+            try:
+                original(*args)
+            finally:
+                with lock:
+                    running[0] -= 1
+
+        monkeypatch.setattr(snapshot, "_move_policies", slow)
+        copies = [Background(lambda: copy_of(work)) for _ in range(6)]
+        assert [c.wait(90).error for c in copies] == [None] * 6
+>       assert peak[0] == 2
+E       assert 6 == 2
+
+poc/WORK-POC-06/tests/test_review_copy2.py:113: AssertionError
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_reset[False]
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_reset[True]
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n2_uncommitted_foreign_grant_does_not_hang_archive
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_too_many_objects_fail_submission
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_too_many_objects_keep_archived_database
+FAILED poc/WORK-POC-06/tests/test_review_copy2.py::test_n1_ownership_transfers_are_limited
+==================== 6 failed, 2 passed in 96.53s (0:01:36) ====================
