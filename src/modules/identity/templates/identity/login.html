@@ -1,0 +1,21 @@
+{% extends "identity/base.html" %}
+{% block title %}Вход{% endblock %}
+{% block heading %}Вход{% endblock %}
+{% block content %}
+{% if user %}
+  <p>Вы вошли как {{ user.email }}</p>
+  <form method="post" action="{% url 'identity:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Выйти</button>
+  </form>
+{% else %}
+  <form method="post" action="{% url 'identity:login' %}">
+    {% csrf_token %}
+    <p><label>Email <input type="email" name="email" autocomplete="username" required></label></p>
+    <p><label>Пароль <input type="password" name="password" autocomplete="current-password" required></label></p>
+    <p><label>Код (для сотрудников) <input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code"></label></p>
+    <p><button type="submit">Войти</button></p>
+  </form>
+  <p><a href="{% url 'identity:register' %}">Регистрация</a> <a href="{% url 'identity:totp' %}">Привязать устройство</a></p>
+{% endif %}
+{% endblock %}

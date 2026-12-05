@@ -70,6 +70,7 @@ def test_staff_journey_under_app_role(as_app):
     res = client.post("/totp", {"email": address, "password": PASSWORD}, secure=True)
     assert res.status_code == 200
     secret = res.context["enrollment"].secret
+    assert "no-store" in res["Cache-Control"]
     res = client.post("/totp/confirm", {"email": address, "password": PASSWORD, "totp": code(secret)}, secure=True)
     assert res.status_code == 200
 
@@ -84,11 +85,9 @@ def test_staff_journey_under_app_role(as_app):
     assert actor.mfa_passed and actor.has_role("admin")
     assert address in client.get("/login", secure=True).content.decode()
 
-    old = dict(client.session)
     assert client.post("/logout", secure=True).status_code == 302
     with pytest.raises(Unauthenticated):
         queries.get_actor(client.session)
-    assert old["user_uuid"]
 
 
 @pytest.mark.parametrize("change", [{"session_epoch": 2}, {"status": "blocked"}])

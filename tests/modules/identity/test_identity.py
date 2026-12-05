@@ -4,7 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection
 from support import (
     PASSWORD,
     STAFF_ACTOR,
@@ -49,6 +49,16 @@ def test_registration_creates_account_without_roles(mailoutbox):
     assert not RoleAssignment.objects.filter(user=user).exists()
     assert actions(user) == ["user.registered"]
     assert mailoutbox == []
+
+
+def test_audit_failure_is_not_reported_as_taken_email():
+    with connection.cursor() as cur:
+        cur.execute("ALTER TABLE audit_auditevent ADD CONSTRAINT broken CHECK (false) NOT VALID")
+
+    with pytest.raises(IntegrityError):
+        commands.register(guest(), email(), PASSWORD, "Имя")
+
+    assert not User.objects.exists()
 
 
 # AC-001-07

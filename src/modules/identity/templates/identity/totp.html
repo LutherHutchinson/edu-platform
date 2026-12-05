@@ -1,0 +1,11 @@
+{% extends "identity/base.html" %}
+{% block title %}Привязка устройства{% endblock %}
+{% block heading %}Привязка устройства{% endblock %}
+{% block content %}
+<form method="post" action="{% url 'identity:totp' %}">
+  {% csrf_token %}
+  <p><label>Email <input type="email" name="email" autocomplete="username" required></label></p>
+  <p><label>Пароль <input type="password" name="password" autocomplete="current-password" required></label></p>
+  <p><button type="submit">Получить секрет</button></p>
+</form>
+{% endblock %}

@@ -57,6 +57,7 @@ MIDDLEWARE = [
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 USE_TZ = True
+LANGUAGE_CODE = "ru-ru"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",

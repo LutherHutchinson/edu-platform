@@ -1,5 +1,16 @@
 import pytest
 from django.db import connection
+from django.test.utils import setup_databases, teardown_databases
+
+
+@pytest.fixture(scope="session")
+def django_db_setup(django_test_environment, django_db_blocker):
+    # штатная фикстура создаёт тестовую БД, только если выбраны тесты с django_db, иначе committed попадёт в рабочую
+    with django_db_blocker.unblock():
+        cfg = setup_databases(verbosity=0, interactive=False, aliases={"default"})
+    yield
+    with django_db_blocker.unblock():
+        teardown_databases(cfg, verbosity=0)
 
 
 def clear_audit():
@@ -23,6 +34,8 @@ def clear_identity():
 def committed(django_db_setup, django_db_blocker):
     """Настоящие транзакции вместо отката теста; таблицы чистятся вручную."""
     with django_db_blocker.unblock():
+        # очистка необратима, поэтому только в тестовой БД
+        assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
         clear_identity()
