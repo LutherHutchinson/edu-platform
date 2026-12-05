@@ -125,7 +125,7 @@ tests/modules/identity/test_identity_races.py::test_concurrent_bootstrap_gives_o
 REFACTOR: отдельных изменений после GREEN нет.
 
 ## Чистый клон, повтор F-ENV-01
-Новая папка и том, команды из `environment.md`. Миграции audit и identity применены, 219 passed. Сквозной сценарий настоящими HTTP-запросами к `runserver` под `edu_app`: регистрация 200, `bootstrap_admin`, привязка и подтверждение TOTP 200, вход 302, выход 302. Пароля и секрета TOTP в логе сервера нет. В аудите: `user.registered`, `role.bootstrapped`, `totp.enrolled`, `totp.confirmed`, `user.authenticated`.
+Новая папка и том, команды из `environment.md`. Миграции audit и identity применены, 219 passed. Сквозной сценарий настоящими HTTP-запросами к `runserver` под `edu_app`: регистрация 200, `bootstrap_admin`, привязка и подтверждение TOTP 200, вход 302, выход 302. Пароля и секрета TOTP в логе `runserver` нет; лог PostgreSQL тогда не проверялся, см. [ревью](review.md). В аудите: `user.registered`, `role.bootstrapped`, `totp.enrolled`, `totp.confirmed`, `user.authenticated`.
 
 ## Принято с планом среза
 - `client_addr` добавлен в `ActorContext` и `contracts/README.md`: разрешение владельца, путь вне списка паспорта
