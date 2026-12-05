@@ -22,6 +22,10 @@ DRAIN_TIMEOUT = 6.0
 FREEZE_TIMEOUT = 15.0
 COPY_TIMEOUT = 60.0
 MAX_SIZE = 100 * 1024 * 1024
+# передача владения берёт блокировку на каждый объект, а таблица блокировок общая на весь кластер
+MAX_OBJECTS = 2000
+REASSIGN_SLOTS = 2
+QUEUE_TIMEOUT = 60.0
 TERMINATE_WAIT_MS = 1000
 FROZEN_SUFFIX = "_frz"
 
@@ -56,6 +60,12 @@ SELECT verb, n.nspname, kind::text, CASE WHEN grantee <> 0 THEN pg_get_userbyid(
 FROM changes LEFT JOIN pg_namespace n ON n.oid = ns
 ORDER BY verb DESC
 """
+# объекты после initdb: отношения с индексами и toast и всё остальное с владельцем, кроме large objects
+OBJECTS = (
+    "SELECT (SELECT count(*) FROM pg_class WHERE oid >= 16384) + (SELECT count(*) FROM pg_shdepend"
+    " WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND deptype = 'o'"
+    " AND classid NOT IN ('pg_class'::regclass, 'pg_largeobject'::regclass))"
+)
 DEFAULT_KINDS = {"r": "TABLES", "S": "SEQUENCES", "f": "FUNCTIONS", "T": "TYPES", "n": "SCHEMAS", "L": "LARGE OBJECTS"}
 
 log = logging.getLogger(__name__)
@@ -204,6 +214,7 @@ def take(pg, db):
                 _create_holder(conn, name)
                 _copy(conn, source, name)
             crash("after_clone")
+            _refuse_oversized(pg, name)
             _reassign(pg, name, db, name)
             _refuse_unlogged(pg, name)
             with pg.provisioner() as conn:
@@ -231,7 +242,7 @@ def restore(pg, snap, generation=1):
             _reassign(pg, name, snap, name)
             with pg.provisioner() as conn:
                 _grant(conn, name, name)
-        except psycopg.Error as err:
+        except (psycopg.Error, CopyFailed) as err:
             raise RestoreFailed(str(err)) from err
         # выданная копия живёт своей жизнью, учитывается только недостроенная
         ledger.rows("DELETE FROM db_copy WHERE name = %s", name)
@@ -308,7 +319,7 @@ def _reassign(pg, db, old, new):
     ident, was, to = sql.Identifier(db), sql.Identifier(old), sql.Identifier(new)
     with pg.provisioner() as conn:
         _allow(conn, db, True)
-    with pg.provisioner(db) as conn:
+    with _slot(), pg.provisioner(db) as conn:
         schemas = conn.execute(OWN_SCHEMAS, [old]).fetchall()
         # без CREATE на базе и USAGE, CREATE на схемах новый владелец не может принять объекты и политики
         conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(ident, to))
@@ -327,6 +338,28 @@ def _reassign(pg, db, old, new):
                     query = sql.SQL("REVOKE {} ON SCHEMA {} FROM {}")
                     conn.execute(query.format(sql.SQL(privilege), sql.Identifier(schema), to))
         conn.execute(sql.SQL("REVOKE CREATE ON DATABASE {} FROM {}").format(ident, to))
+
+
+@contextlib.contextmanager
+def _slot():
+    """Ограничивает число одновременных передач владения во всех процессах."""
+    deadline = time.monotonic() + QUEUE_TIMEOUT
+    query = "SELECT pg_try_advisory_lock(hashtext(%s))"
+    with ledger.app() as conn:
+        while not any(conn.execute(query, [f"reassign:{i}"]).fetchone()[0] for i in range(REASSIGN_SLOTS)):
+            if time.monotonic() > deadline:
+                raise CopyFailed("ownership transfer queue timeout")
+            time.sleep(0.05)
+        yield
+
+
+def _refuse_oversized(pg, db):
+    with pg.provisioner() as conn:
+        _allow(conn, db, True)
+    with pg.provisioner(db) as conn:
+        count = conn.execute(OBJECTS).fetchone()[0]
+    if count > MAX_OBJECTS:
+        raise CopyFailed(f"too many objects: {count}")
 
 
 def _move_policies(conn, old, new):
