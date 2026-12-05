@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
+from modules.academic_structure.contracts import GroupRef
+
 
 @dataclass(frozen=True)
 class CourseRef:
@@ -54,3 +56,47 @@ class JoinRequestRef:
     offering_uuid: UUID
     group_uuid: UUID
     status: str
+
+
+@dataclass(frozen=True)
+class RequestDecision:
+    request_uuid: UUID
+    enrollment_uuid: UUID | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class TeachingOffering:
+    uuid: UUID
+    title: str
+    status: str
+    groups: tuple[GroupRef, ...]
+
+
+@dataclass(frozen=True)
+class InviteSummary:
+    uuid: UUID
+    group_uuid: UUID
+    expires_at: datetime
+    max_uses: int | None
+    used_count: int
+    disabled_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PendingRequest:
+    uuid: UUID
+    user_uuid: UUID
+    full_name: str
+    email: str
+    group_uuid: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class MyRequest:
+    uuid: UUID
+    offering_title: str
+    group_uuid: UUID
+    status: str
+    enrollment_status: str | None

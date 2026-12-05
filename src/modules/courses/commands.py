@@ -6,12 +6,13 @@ from django.db.models import F, Max
 from django.db.models.functions import Now
 from django.utils import timezone
 
+from modules.academic_structure import commands as membership
 from modules.academic_structure import queries as academic
 from modules.audit import commands as audit
 from modules.audit.contracts import ObjectRef
 from modules.courses.access import require_area, require_student, require_teacher
 from modules.courses.codes import code_hash, new_code
-from modules.courses.contracts import NewInvite
+from modules.courses.contracts import NewInvite, RequestDecision
 from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     CourseDefinition,
@@ -25,6 +26,7 @@ from modules.courses.models import (
 )
 from modules.identity import commands as accounts
 from modules.identity import queries as identity
+from shared.errors import AppError
 
 MAX_USES = 2**31 - 1
 
@@ -200,6 +202,58 @@ def _check_limits(expires_at, max_uses):
         return
     if type(max_uses) is not int or not 1 <= max_uses <= MAX_USES:
         raise ValidationError("число использований не меньше 1")
+
+
+def approve_join(actor, requests):
+    """Каждая заявка решается своей транзакцией, отказ по одной не отменяет остальные."""
+    require_teacher(actor)
+    return tuple(_decision(actor, request) for request in requests)
+
+
+def reject_join(actor, request):
+    require_teacher(actor)
+    with transaction.atomic():
+        row = _pending(actor, request)
+        _decide(actor, row, JoinRequest.Status.REJECTED, "join.rejected", "отклонение заявки", {})
+    return row.to_ref()
+
+
+def _decision(actor, request):
+    try:
+        return RequestDecision(request, _approve(actor, request), None)
+    except AppError as err:
+        return RequestDecision(request, None, err.code)
+
+
+@transaction.atomic
+def _approve(actor, request):
+    row = _pending(actor, request)
+    if row.offering.status == CourseOffering.Status.CLOSED:
+        raise Conflict("offering is closed")
+    membership.add_membership(actor, row.user_id, row.invite_code.group_id)
+    enrollment, _ = Enrollment.objects.get_or_create(offering=row.offering, user_id=row.user_id)
+    data = {"enrollment_uuid": str(enrollment.uuid)}
+    _decide(actor, row, JoinRequest.Status.APPROVED, "join.approved", "подтверждение заявки", data)
+    return enrollment.uuid
+
+
+def _pending(actor, request):
+    """Заявка своей области под блокировкой: из двух решений проходит первое."""
+    row = _get(JoinRequest.objects.select_for_update(), request)
+    try:
+        require_area(actor, row.offering_id, row.invite_code.group_id)
+    except (Forbidden, NotFound) as err:
+        raise NotFound("JoinRequest not found") from err
+    if row.status != JoinRequest.Status.PENDING:
+        raise Conflict("request is already decided")
+    return row
+
+
+def _decide(actor, row, status, action, reason, data):
+    row.status, row.decided_by_id, row.decided_at = status, actor.user_uuid, timezone.now()
+    row.version += 1
+    row.save(update_fields=["status", "decided_by", "decided_at", "version", "updated_at"])
+    _audit(actor, action, "join_request", row, reason, data)
 
 
 def _require_admin(actor):

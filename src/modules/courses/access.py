@@ -9,12 +9,18 @@ def require_teacher(actor):
 
 def require_area(actor, offering, group):
     """Чужой поток скрыт, чужая группа своего потока видна, но действие запрещено."""
+    groups = area(actor, offering)
+    if groups is not None and group not in groups:
+        raise Forbidden("group is outside the teaching area")
+
+
+def area(actor, offering):
+    """Группы преподавателя в потоке, None значит весь поток."""
     rows = CourseTeacherAssignment.objects.filter(offering=offering, user_id=actor.user_uuid, ended_at=None)
     groups = set(rows.values_list("group_id", flat=True))
     if not groups:
         raise NotFound("offering not found")
-    if None not in groups and group not in groups:
-        raise Forbidden("group is outside the teaching area")
+    return None if None in groups else groups
 
 
 def require_student(actor):

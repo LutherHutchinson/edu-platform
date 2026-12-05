@@ -39,7 +39,7 @@
 | teaching_offerings() | преподаватель с MFA | потоки и группы своей области | | |
 | offering_invites(offering) | преподаватель области | коды без самих значений | | |
 | pending_requests(offering) | преподаватель области | заявки своей области с ФИО и email | | |
-| my_requests() | студент | свои заявки и зачисления | | |
+| my_requests() | студент | свои заявки и зачисления | unauthenticated | |
 | create_invite(offering, group, expires_at, max_uses) | преподаватель области | код, показывается один раз | validation | AC-001-12 |
 | disable_invite(invite) | преподаватель области | прежние зачисления сохраняются | | AC-001-04, 12 |
 | request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
