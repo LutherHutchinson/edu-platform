@@ -28,8 +28,9 @@ class Command(BaseCommand):
         # email не подтверждается: чужую регистрацию на этот адрес может заметить только оператор
         user = User.objects.filter(email=email.strip().lower()).first()
         if user is None:
-            return
-        self.stdout.write(f"{user.email}: {user.full_name}, registered {user.created_at:%Y-%m-%d %H:%M} UTC")
+            raise CommandError("not_found: user not found")
+        # repr: имя из регистрации не должно управлять терминалом
+        self.stdout.write(f"{user.email}: {user.full_name!r}, registered {user.created_at:%Y-%m-%d %H:%M} UTC")
         try:
             answer = input("assign admin? [y/N] ")
         except EOFError:

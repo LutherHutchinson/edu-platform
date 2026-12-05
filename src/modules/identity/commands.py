@@ -1,3 +1,4 @@
+import unicodedata
 from uuid import UUID
 
 from django.conf import settings
@@ -14,11 +15,19 @@ from modules.audit.contracts import USER, ObjectRef
 from modules.identity import throttle
 from modules.identity import totp as otp
 from modules.identity.contracts import ROLES, SessionData, TotpEnrollment
-from modules.identity.exceptions import Conflict, Forbidden, NotFound, Unauthenticated, ValidationError
+from modules.identity.exceptions import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    RateLimited,
+    Unauthenticated,
+    ValidationError,
+)
 from modules.identity.models import RoleAssignment, TotpDevice, User
 
 # длинный пароль превращает Argon2 в способ нагрузить сервер
 MAX_PASSWORD = 128
+HIDDEN_CHARS = {"Cc", "Cf", "Cs", "Zl", "Zp"}
 
 
 def register(actor, email, password, full_name):
@@ -133,8 +142,11 @@ def _normalize(email):
 
 def _new_user(email, password, full_name):
     name = full_name.strip() if isinstance(full_name, str) else ""
-    if not name or "\x00" in name or len(name) > User._meta.get_field("full_name").max_length:
+    if not name or len(name) > User._meta.get_field("full_name").max_length:
         raise ValidationError("укажите имя не длиннее 200 символов")
+    # управляющими символами можно подделать то, что видит оператор в терминале
+    if any(unicodedata.category(ch) in HIDDEN_CHARS for ch in name):
+        raise ValidationError("в имени есть недопустимые символы")
     if not isinstance(password, str) or len(password) > MAX_PASSWORD:
         raise ValidationError(f"пароль не длиннее {MAX_PASSWORD} символов")
     user = User(email=email, full_name=name)
@@ -153,7 +165,12 @@ def _reserve_login(actor, email):
     # сначала адрес: перебор по разным email не должен расходовать чужие лимиты
     if actor.client_addr:
         attempts.append(throttle.reserve(actor, "login_addr", actor.client_addr, settings.LOGIN_ADDR_LIMIT))
-    attempts.append(throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT))
+    try:
+        attempts.append(throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT))
+    except RateLimited:
+        # пароль не проверялся: отказы по одному email не должны закрывать вход всему адресу
+        _refund(attempts)
+        raise
     return attempts
 
 
