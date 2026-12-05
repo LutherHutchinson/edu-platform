@@ -46,17 +46,28 @@ LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "10"))
 LOGIN_ADDR_LIMIT = int(os.environ.get("LOGIN_ADDR_LIMIT", "100"))
 REGISTER_LIMIT = int(os.environ.get("REGISTER_LIMIT", "10"))
 THROTTLE_WINDOW = int(os.environ.get("THROTTLE_WINDOW", "900"))
+STAFF_IDLE_TIMEOUT = int(os.environ.get("STAFF_IDLE_TIMEOUT", "1800"))
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "config.sessions.staff_idle_timeout",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
+# без своего обработчика Django при DEBUG=False шлёт ошибки запросов только на почту админам
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"safe": {"()": "config.logs.SafeFormatter", "format": "%(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "safe"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {"django": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+}
 WSGI_APPLICATION = "config.wsgi.application"
 USE_TZ = True
 LANGUAGE_CODE = "ru-ru"
