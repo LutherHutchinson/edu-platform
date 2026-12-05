@@ -15,7 +15,12 @@ print(json.dumps([res.status_code, res.content.decode()]))
 
 @pytest.mark.parametrize(
     ("role", "name"),
-    [("app", "DJANGO_SECRET_KEY"), ("app", "POSTGRES_APP_PASSWORD"), ("owner", "POSTGRES_PASSWORD")],
+    [
+        ("app", "DJANGO_SECRET_KEY"),
+        ("app", "POSTGRES_APP_PASSWORD"),
+        ("app", "TOTP_ENCRYPTION_KEY"),
+        ("owner", "POSTGRES_PASSWORD"),
+    ],
 )
 @pytest.mark.parametrize("value", [None, ""])
 def test_missing_secret_stops_startup(role, name, value):

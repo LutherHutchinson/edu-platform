@@ -18,6 +18,7 @@ class ActorContext:
     roles: tuple[Role, ...] = ()
     session_epoch: int | None = None
     mfa_passed: bool = False
+    client_addr: str | None = None
 
     def has_role(self, name):
         return any(role.name == name for role in self.roles)

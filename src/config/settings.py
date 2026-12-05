@@ -21,10 +21,35 @@ def db_credentials(role):
 
 SECRET_KEY = secret("DJANGO_SECRET_KEY")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
-# auth, contenttypes и sessions нельзя включать до своей модели пользователя: их миграции привяжутся к стандартной
-INSTALLED_APPS = ["modules.audit"]
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "modules.audit",
+    "modules.identity",
+]
+AUTH_USER_MODEL = "identity.User"
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": f"django.contrib.auth.password_validation.{name}"}
+    for name in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
+]
+TOTP_ENCRYPTION_KEY = secret("TOTP_ENCRYPTION_KEY")
+# OQ-W17: временные значения до реестра лимитов
+LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", "10"))
+REGISTER_LIMIT = int(os.environ.get("REGISTER_LIMIT", "10"))
+THROTTLE_WINDOW = int(os.environ.get("THROTTLE_WINDOW", "900"))
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
