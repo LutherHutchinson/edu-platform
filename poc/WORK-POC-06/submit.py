@@ -70,7 +70,12 @@ def run(pg, op):
                     _record(op, worker, snap)
                 commit(op, snap, worker)
                 snapshot.crash("after_commit")
-            except (snapshot.SnapshotError, Conflict) as err:
+            except Conflict as err:
+                log.warning("submission failed: operation=%s err=%r", op, err)
+                fail(op, worker)
+            except snapshot.SnapshotError as err:
+                if isinstance(err, snapshot.QueueBusy) and tries < MAX_TRIES:
+                    raise
                 log.warning("submission failed: operation=%s err=%r", op, err)
                 fail(op, worker)
             except Exception:

@@ -60,9 +60,10 @@ SELECT verb, n.nspname, kind::text, CASE WHEN grantee <> 0 THEN pg_get_userbyid(
 FROM changes LEFT JOIN pg_namespace n ON n.oid = ns
 ORDER BY verb DESC
 """
-# объекты после initdb: отношения с индексами и toast и всё остальное с владельцем, кроме large objects
+# объекты после initdb: отношения с индексами и toast, политики и всё остальное с владельцем, кроме large objects
 OBJECTS = (
-    "SELECT (SELECT count(*) FROM pg_class WHERE oid >= 16384) + (SELECT count(*) FROM pg_shdepend"
+    "SELECT (SELECT count(*) FROM pg_class WHERE oid >= 16384) + (SELECT count(*) FROM pg_policy)"
+    " + (SELECT count(*) FROM pg_shdepend"
     " WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND deptype = 'o'"
     " AND classid NOT IN ('pg_class'::regclass, 'pg_largeobject'::regclass))"
 )
@@ -89,6 +90,10 @@ class CopyFailed(SnapshotError):
 
 class RestoreFailed(SnapshotError):
     pass
+
+
+class QueueBusy(SnapshotError):
+    """Очередь передач занята: операцию стоит повторить, а не отклонять."""
 
 
 def crash(point):
@@ -364,7 +369,7 @@ def _slot():
     with ledger.app() as conn:
         while not any(conn.execute(query, [f"reassign:{i}"]).fetchone()[0] for i in range(REASSIGN_SLOTS)):
             if time.monotonic() > deadline:
-                raise CopyFailed("ownership transfer queue timeout")
+                raise QueueBusy("ownership transfer queue timeout")
             time.sleep(0.05)
         yield
 
