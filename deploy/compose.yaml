@@ -2,6 +2,8 @@ name: edu-platform
 services:
   db:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    # упавшие запросы и DETAIL не пишутся в лог: в них бывают хеши паролей и персональные данные
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-edu}
       POSTGRES_USER: ${POSTGRES_USER:-edu}

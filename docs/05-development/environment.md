@@ -24,7 +24,7 @@ docker compose --env-file .env -f deploy/compose.yaml up -d --wait
 ```bash
 DJANGO_DB_ROLE=owner uv run python manage.py migrate
 ```
-PostgreSQL слушает только `127.0.0.1:55418`.
+PostgreSQL слушает только `127.0.0.1:55418`. Compose отключает запись упавших запросов и `DETAIL` в лог сервера: в них бывают хеши паролей и персональные данные. Те же настройки нужны на любом сервере вне Compose.
 
 Ролей две. Приложение по умолчанию работает под `edu_app` (`POSTGRES_APP_PASSWORD`) и не может менять схему и историю аудита. Миграции идут под владельцем: `DJANGO_DB_ROLE=owner` и `POSTGRES_PASSWORD`. Тесты выбирают владельца сами (`tests/settings_test.py`), права `edu_app` проверяют отдельными подключениями.
 
@@ -94,7 +94,7 @@ uv run python tools/check_docs.py
 ```
 
 ## Что проверяет check_arch
-Импорты в `src/`: модуль из `src/modules/` обращается только к модулям из своих зависимостей в `dependencies.yaml` и только к их `contracts`, `commands`, `queries`, `exceptions`; `config` может ещё подключать `urls`; `shared` не импортирует модули. Динамические импорты и `apps.get_model` проверка не видит.
+Импорты в `src/`: модуль из `src/modules/` обращается только к модулям из своих зависимостей в `dependencies.yaml` и только к их `contracts`, `commands`, `queries`, `exceptions`, причём только к именам, которые эти файлы объявляют сами или берут из `shared` и своих `contracts` и `exceptions`; `config` может ещё подключать `urls`; `shared` не импортирует модули. Динамические импорты и `apps.get_model` проверка не видит.
 
 ## Что проверяет check_docs
 YAML и JSON, манифест, идентичность инструкций, зависимости и владение сущностями, FK и их поля в модели, сценарии M1a, ссылки на них и упоминание каждого в контрактах, относительные ссылки. Проверка покрытия подтверждает только упоминание, а не полноту контракта.

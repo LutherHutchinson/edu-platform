@@ -27,14 +27,11 @@ def register(actor, email, password, full_name):
     throttle.reserve(actor, "register", actor.client_addr or "", settings.REGISTER_LIMIT)
     # хеш считается и для занятого email, иначе его выдаёт время ответа
     user.password = make_password(password)
-    try:
-        with transaction.atomic():
-            user.save(force_insert=True)
+    with transaction.atomic():
+        # занятый email не должен ронять INSERT: сервер БД пишет упавший запрос в лог вместе с хешем
+        User.objects.bulk_create([user], ignore_conflicts=True)
+        if User.objects.filter(uuid=user.uuid).exists():
             _audit(actor, "user.registered", user, "самостоятельная регистрация")
-    except IntegrityError:
-        # молчим только про занятый email, прочие нарушения не должны выглядеть успехом
-        if not User.objects.filter(email=user.email).exists():
-            raise
 
 
 def authenticate(actor, email, password, totp):
@@ -53,6 +50,8 @@ def authenticate(actor, email, password, totp):
 def assign_role(actor, user, role, scope):
     _require_admin(actor)
     scope_type, scope_uuid = _check_role(role, scope)
+    if role == "admin" and scope:
+        raise ValidationError("роль admin выдаётся без области")
     with transaction.atomic():
         target = _get_user(uuid=user)
         _grant(target, role, scope_type, scope_uuid, User.objects.get(uuid=actor.user_uuid))
@@ -80,7 +79,7 @@ def bootstrap_admin(actor, email):
     with transaction.atomic():
         with connection.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(hashtext('identity.bootstrap_admin'))")
-        if RoleAssignment.objects.filter(role="admin", revoked_at=None).exists():
+        if RoleAssignment.objects.filter(role="admin", scope_type=None, revoked_at=None).exists():
             raise Conflict("admin already exists")
         target = _get_user(email=_normalize(email))
         _grant(target, "admin", None, None, None)
@@ -92,16 +91,15 @@ def enroll_totp(actor, email, password):
     email = _normalize(email)
     user = _check_staff(actor, email, password)
     secret = otp.new_secret()
-    try:
-        with transaction.atomic():
-            device = TotpDevice.objects.select_for_update().filter(user=user).first() or TotpDevice(user=user)
-            if device.confirmed_at:
-                raise Conflict("device is already confirmed")
-            device.secret_encrypted = otp.encrypt(secret)
-            device.save()
-            _audit(actor, "totp.enrolled", user, "привязка устройства по паролю")
-    except IntegrityError as err:
-        raise Conflict("device is being enrolled") from err
+    with transaction.atomic():
+        # как и в register, гонка не должна вызывать ошибку БД с шифртекстом секрета в логе
+        TotpDevice.objects.bulk_create([TotpDevice(user=user, secret_encrypted="")], ignore_conflicts=True)
+        device = TotpDevice.objects.select_for_update().get(user=user)
+        if device.confirmed_at:
+            raise Conflict("device is already confirmed")
+        device.secret_encrypted = otp.encrypt(secret)
+        device.save()
+        _audit(actor, "totp.enrolled", user, "привязка устройства по паролю")
     return TotpEnrollment(secret, otp.uri(secret, user.email))
 
 
@@ -188,7 +186,7 @@ def _accept_totp(user, code):
 
 
 def _require_admin(actor):
-    if not (actor.has_role("admin") and actor.mfa_passed):
+    if not (actor.is_admin and actor.mfa_passed):
         raise Forbidden("admin with MFA is required")
 
 

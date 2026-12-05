@@ -13,6 +13,6 @@ def events_for(actor, object):
 
 # TODO: область преподавателя проверит workflow, пока ему отказ
 def _may_read(actor, obj):
-    if actor.has_role("admin") and actor.mfa_passed:
+    if actor.is_admin and actor.mfa_passed:
         return True
     return obj.type == USER and actor.user_uuid is not None and obj.uuid == actor.user_uuid

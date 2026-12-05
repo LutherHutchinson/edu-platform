@@ -11,14 +11,27 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = ["docker", "compose", "-f", str(ROOT / "deploy/compose.yaml"), "exec", "-T", "db"]
 NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
+# вместе с объектами считаются заранее выданные права и large objects: восстановление их не уберёт
 OBJECTS = """
-SELECT count(*) FROM (
+SELECT (SELECT count(*) FROM pg_default_acl) + (SELECT count(*) FROM pg_largeobject_metadata) + count(*) FROM (
     SELECT relnamespace AS ns FROM pg_class
     UNION ALL SELECT pronamespace FROM pg_proc
     UNION ALL SELECT typnamespace FROM pg_type
     UNION ALL SELECT oid FROM pg_namespace WHERE nspname <> 'public'
 ) o JOIN pg_namespace n ON n.oid = o.ns
 WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema';
+"""
+
+PROTECTION = """
+SELECT count(*) FROM pg_class c
+WHERE c.oid = to_regclass('public.audit_auditevent')
+    AND NOT has_table_privilege('edu_app', c.oid, 'UPDATE, DELETE, TRUNCATE, TRIGGER')
+    AND NOT has_any_column_privilege('edu_app', c.oid, 'UPDATE')
+    AND 3 = (
+        SELECT count(*) FROM pg_trigger t
+        WHERE t.tgrelid = c.oid AND t.tgenabled = 'O'
+            AND t.tgname IN ('audit_no_change', 'audit_no_truncate', 'audit_server_stamp')
+    );
 """
 
 
@@ -56,6 +69,8 @@ def restore(path, db):
         raise BackupError(f"target database {db} is not empty")
     with path.open("rb") as dump:
         _run("pg_restore", "-U", _user(), "--dbname", db, "--single-transaction", "--exit-on-error", stdin=dump)
+    if _query(db, PROTECTION) != "1":
+        raise BackupError(f"restored, but audit protection is incomplete, do not use {db}")
 
 
 def _check_name(db):
