@@ -119,10 +119,13 @@ def freeze(pg, db, token, keep_transactions=False):
         raise FreezeFailed("environment is busy")
     started = time.monotonic()
     try:
-        with control(pg, limit=FREEZE_TIMEOUT) as conn:
+        spare = db if keep_transactions else None
+        with control(pg, limit=FREEZE_TIMEOUT) as conn, cluster.unblocking(pg, conn, spare, DRAIN_TIMEOUT):
             _set_login(conn, db, False)
             crash("mid_freeze")
             _confirm(conn, db, started, keep_transactions)
+    except cluster.Spared as err:
+        raise SessionOpen("session_open") from err
     except psycopg.Error as err:
         raise FreezeFailed(str(err)) from err
 
@@ -133,16 +136,29 @@ def unfreeze(pg, db, token):
         held = "SELECT 1 FROM environment WHERE db = %s AND frozen_by = %s FOR UPDATE"
         if not lock.execute(held, [db, token]).fetchone():
             return
-        with control(pg) as conn:
+        with control(pg) as conn, cluster.unblocking(pg, conn):
             if _current_name(conn, db) != db:
                 _rename(conn, db + FROZEN_SUFFIX, db)
-            if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [db]).fetchone():
-                # права на базу могли пропасть, если копирование оборвалось после DROP OWNED
-                # роль без базы остаётся закрытой: на неё могли сослаться права в чужом снимке
-                if cluster._db_exists(conn, db):
-                    _grant(conn, db, db)
-                    _set_login(conn, db, True)
+            _reopen_login(conn, db)
         lock.execute("UPDATE environment SET frozen_by = NULL WHERE db = %s", [db])
+
+
+def _reopen_login(conn, db):
+    # роль без базы остаётся закрытой: на неё могли сослаться права в чужом снимке
+    if not cluster._db_exists(conn, db):
+        return
+    query = (
+        "SELECT rolcanlogin, has_database_privilege(oid, %s, 'CONNECT')"
+        " AND has_database_privilege(oid, %s, 'TEMPORARY') FROM pg_roles WHERE rolname = %s"
+    )
+    if row := conn.execute(query, [db, db, db]).fetchone():
+        can_login, granted = row
+        # лишняя команда ждала бы чужую транзакцию, поэтому меняется только недостающее
+        # права пропадают, если копирование оборвалось после DROP OWNED
+        if not granted:
+            _grant(conn, db, db)
+        if not can_login:
+            _set_login(conn, db, True)
 
 
 def current_name(pg, db):
@@ -206,7 +222,7 @@ def take(pg, db):
     name = f"snap_{secrets.token_hex(8)}"
     with _tracked(pg, name, "snapshot", db):
         try:
-            with pg.provisioner() as conn:
+            with pg.provisioner() as conn, cluster.unblocking(pg, conn):
                 source = _current_name(conn, db)
                 size = conn.execute("SELECT pg_database_size(%s)", [source]).fetchone()[0]
                 if size > MAX_SIZE:
@@ -217,7 +233,7 @@ def take(pg, db):
             _refuse_oversized(pg, name)
             _reassign(pg, name, db, name)
             _refuse_unlogged(pg, name)
-            with pg.provisioner() as conn:
+            with pg.provisioner() as conn, cluster.unblocking(pg, conn):
                 _grant(conn, source, db)
                 _allow(conn, name, False)
         except psycopg.Error as err:
@@ -236,11 +252,11 @@ def restore(pg, snap, generation=1):
         if not ledger.rows("SELECT 1 FROM db_copy WHERE name = %s AND kind = 'snapshot' AND ready", snap):
             raise RestoreFailed(f"snapshot is not available: {snap}")
         try:
-            with pg.provisioner() as conn:
+            with pg.provisioner() as conn, cluster.unblocking(pg, conn):
                 cluster._create_role(conn, env)
                 _copy(conn, snap, name)
             _reassign(pg, name, snap, name)
-            with pg.provisioner() as conn:
+            with pg.provisioner() as conn, cluster.unblocking(pg, conn):
                 _grant(conn, name, name)
         except (psycopg.Error, CopyFailed) as err:
             raise RestoreFailed(str(err)) from err
@@ -317,9 +333,9 @@ def _copy(conn, source, target):
 def _reassign(pg, db, old, new):
     """Передаёт объекты и права копии новому владельцу, код из базы при этом не выполняется."""
     ident, was, to = sql.Identifier(db), sql.Identifier(old), sql.Identifier(new)
-    with pg.provisioner() as conn:
+    with pg.provisioner() as conn, cluster.unblocking(pg, conn):
         _allow(conn, db, True)
-    with _slot(), pg.provisioner(db) as conn:
+    with _slot(), pg.provisioner(db) as conn, cluster.unblocking(pg, conn):
         schemas = conn.execute(OWN_SCHEMAS, [old]).fetchall()
         # без CREATE на базе и USAGE, CREATE на схемах новый владелец не может принять объекты и политики
         conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(ident, to))

@@ -30,7 +30,8 @@ def lock_database(pg, victim):
 
 
 def lock_own_role(env):
-    return uncommitted(env, f"ALTER ROLE {env.role} PASSWORD 'held'")
+    # пароль тот же: после коммита сценарий входит под прежними данными
+    return uncommitted(env, f"ALTER ROLE {env.role} PASSWORD '{env.password}'")
 
 
 def completed(call, conn):

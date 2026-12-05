@@ -1,8 +1,10 @@
 import contextlib
+import logging
 import os
 import secrets
 import socket
 import threading
+import time
 from dataclasses import dataclass, field
 
 import psycopg
@@ -16,9 +18,19 @@ TEMPLATE_DB = "tpl_agro"
 CANARY = "canary-platform"
 TERMINATE_WAIT_MS = 1000
 ROLE_LOCK_TIMEOUT = "3s"
+LOCK_GRACE = 1.0
+# меньше клиентских дедлайнов: сервер сам снимает ожидание и не копит брошенные backend
+LOCK_TIMEOUT = "8s"
 CONTROL_DEADLINE = 3.0
 _CTL_PASSWORD = secrets.token_hex(16)
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
+
+
+log = logging.getLogger(__name__)
+
+
+class Spared(Exception):
+    """Блокировку держит открытая транзакция роли, которую обрывать нельзя."""
 
 
 @dataclass
@@ -80,6 +92,55 @@ def _deadline(conn, seconds):
         timer.join()
 
 
+@contextlib.contextmanager
+def unblocking(pg, conn, spare=None, spare_grace=0.0):
+    """Ограничивает ожидание блокировок и обрывает студенческие сессии, которые их держат."""
+    conn.execute(sql.SQL("SET lock_timeout = {}").format(sql.Literal(LOCK_TIMEOUT)))
+    done, spared = threading.Event(), threading.Event()
+    args = (pg, conn.info.backend_pid, done, spared, spare, spare_grace)
+    watcher = threading.Thread(target=_watch_blockers, args=args, daemon=True)
+    watcher.start()
+    try:
+        yield
+    except psycopg.Error as err:
+        if spared.is_set():
+            raise Spared(spare) from err
+        raise
+    finally:
+        done.set()
+        watcher.join()
+
+
+def _watch_blockers(pg, waiter, done, spared, spare, spare_grace):
+    if done.wait(LOCK_GRACE):
+        return
+    # только роли сред: платформенные и административные сессии не обрываются
+    query = (
+        "SELECT a.pid, a.usename, a.state FROM unnest(pg_blocking_pids(%s)) b"
+        " JOIN pg_stat_activity a ON a.pid = b WHERE a.usename ~ '^env_'"
+    )
+    seen = {}
+    try:
+        with pg.provisioner() as conn:
+            while not done.wait(0.2):
+                for pid, role, state in conn.execute(query, [waiter]).fetchall():
+                    waited = time.monotonic() - seen.setdefault(pid, time.monotonic())
+                    if role == spare:
+                        if (state or "").startswith("idle in transaction"):
+                            spared.set()
+                            conn.execute("SELECT pg_cancel_backend(%s)", [waiter])
+                            return
+                        if waited < spare_grace:
+                            continue
+                    elif waited < LOCK_GRACE:
+                        continue
+                    log.warning("terminating lock holder: pid=%s role=%s", pid, role)
+                    conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
+    except psycopg.Error as err:
+        # ожидание всё равно закончится по lock_timeout
+        log.warning("lock watcher failed: waiter=%s err=%r", waiter, err)
+
+
 class Cluster:
     def __init__(self):
         self._password = secrets.token_hex(16)
@@ -124,24 +185,27 @@ class Cluster:
         """Повторный вызов после частичного удаления безопасен."""
         role = sql.Identifier(env.role)
         with self.provisioner() as conn:
-            query = "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s"
-            found = conn.execute(query, [env.role]).fetchone()
-            # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
-            if found:
-                conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
-            try:
-                conn.execute(
-                    "SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity WHERE usename = %s", [env.role]
-                )
-                # без FORCE: autovacuum сервер останавливает сам, а FORCE требует на это прав
-                conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(env.db)))
-            except psycopg.Error:
-                if found == (True,):
-                    conn.execute(sql.SQL("ALTER ROLE {} LOGIN").format(role))
-                raise
-            # незакоммиченный чужой GRANT на эту роль держит блокировку сколь угодно долго
+            with unblocking(self, conn):
+                self._drop_database(conn, env)
+            # чужой GRANT на роль не обрывается: без роли можно обойтись, она остаётся без входа
             conn.execute(sql.SQL("SET lock_timeout = {}").format(sql.Literal(ROLE_LOCK_TIMEOUT)))
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+    def _drop_database(self, conn, env):
+        role = sql.Identifier(env.role)
+        query = "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s"
+        found = conn.execute(query, [env.role]).fetchone()
+        # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
+        if found:
+            conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
+        try:
+            conn.execute("SELECT pg_terminate_backend(pid, 1000) FROM pg_stat_activity WHERE usename = %s", [env.role])
+            # без FORCE: autovacuum сервер останавливает сам, а FORCE требует на это прав
+            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(env.db)))
+        except psycopg.Error:
+            if found == (True,):
+                conn.execute(sql.SQL("ALTER ROLE {} LOGIN").format(role))
+            raise
 
     def set_password(self, env):
         with self.provisioner() as conn:
