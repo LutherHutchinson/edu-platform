@@ -20,8 +20,8 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tools"]
-DJANGO_SETTINGS_MODULE = "config.settings"
+pythonpath = ["src", "tools", "tests"]
+DJANGO_SETTINGS_MODULE = "settings_test"
 
 [tool.ruff]
 line-length = 120
