@@ -267,3 +267,72 @@ def test_limited_email_does_not_spend_the_address_limit(settings):
             commands.authenticate(guest(ADDR), stubborn, "ne-tot-parol-1", "")
 
     commands.authenticate(guest(ADDR), neighbour.email, PASSWORD, "")
+
+
+# S2
+@pytest.mark.parametrize("authenticated_at", [None, 0])
+def test_staff_request_past_the_limit_is_not_served(authenticated_at):
+    user, secret = make_admin()
+    client = sign_in(user, secret)
+    session = client.session
+    if authenticated_at is None:
+        del session["authenticated_at"]
+    else:
+        session["authenticated_at"] = authenticated_at
+    session.save()
+
+    res = client.get("/login", secure=True)
+
+    assert user.email not in res.content.decode()
+    assert "_auth_user_id" not in client.session
+
+
+def test_student_session_ignores_the_staff_limit():
+    user = make_user()
+    client = sign_in(user)
+    started(client, 10**7)
+
+    res = client.get("/login", secure=True)
+
+    assert user.email in res.content.decode()
+
+
+# S3
+@pytest.mark.parametrize("name", ["علی\u200cرضا", "क\u094d\u200dष"])
+def test_names_with_joiners_are_accepted(name):
+    address = email()
+
+    commands.register(guest(), address, PASSWORD, name)
+
+    assert User.objects.get(email=address).full_name == name
+
+
+def test_soft_hyphen_is_removed_from_name():
+    address = email()
+
+    commands.register(guest(), address, PASSWORD, "Анна\u00adМария")
+
+    assert User.objects.get(email=address).full_name == "АннаМария"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["\u3164", "\u2800", "\u034f", "\u200d", "123", "Ivan\u3164", "Ivan\ue000", "Ivan\U000e0fff", "Ivan\u2029fake"],
+)
+def test_invisible_or_letterless_name_is_rejected(name):
+    with pytest.raises(ValidationError):
+        commands.register(guest(), email(), PASSWORD, name)
+
+
+# S4
+def test_bootstrap_prompt_escapes_stored_email(monkeypatch):
+    user = make_user()
+    hostile = '"a\x1b[8m"@example.test'
+    User.objects.filter(pk=user.pk).update(email=hostile)
+    monkeypatch.setattr("builtins.input", lambda text="": "n")
+    out = StringIO()
+
+    with pytest.raises(CommandError, match="aborted"):
+        call_command("bootstrap_admin", hostile, stdout=out)
+
+    assert "\x1b" not in out.getvalue() and "x1b" in out.getvalue()

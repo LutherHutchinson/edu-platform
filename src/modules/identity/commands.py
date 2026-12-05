@@ -19,7 +19,6 @@ from modules.identity.exceptions import (
     Conflict,
     Forbidden,
     NotFound,
-    RateLimited,
     Unauthenticated,
     ValidationError,
 )
@@ -27,7 +26,12 @@ from modules.identity.models import RoleAssignment, TotpDevice, User
 
 # длинный пароль превращает Argon2 в способ нагрузить сервер
 MAX_PASSWORD = 128
-HIDDEN_CHARS = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+HIDDEN_CHARS = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
+# без этих соединителей не записать часть имён на персидском и индийских языках
+JOINERS = {"\u200c", "\u200d"}
+# корейские заполнители невидимы, но Unicode считает их буквами
+FILLERS = {"\u115f", "\u1160", "\u3164", "\uffa0"}
+SOFT_HYPHEN = "\u00ad"
 
 
 def register(actor, email, password, full_name):
@@ -141,12 +145,15 @@ def _normalize(email):
 
 
 def _new_user(email, password, full_name):
-    name = full_name.strip() if isinstance(full_name, str) else ""
+    name = full_name.replace(SOFT_HYPHEN, "").strip() if isinstance(full_name, str) else ""
     if not name or len(name) > User._meta.get_field("full_name").max_length:
         raise ValidationError("укажите имя не длиннее 200 символов")
     # управляющими символами можно подделать то, что видит оператор в терминале
-    if any(unicodedata.category(ch) in HIDDEN_CHARS for ch in name):
+    if any(_is_hidden(ch) for ch in name):
         raise ValidationError("в имени есть недопустимые символы")
+    # иначе проходят имена из одних невидимых знаков других категорий
+    if not any(unicodedata.category(ch).startswith("L") for ch in name):
+        raise ValidationError("в имени должна быть хотя бы одна буква")
     if not isinstance(password, str) or len(password) > MAX_PASSWORD:
         raise ValidationError(f"пароль не длиннее {MAX_PASSWORD} символов")
     user = User(email=email, full_name=name)
@@ -160,18 +167,16 @@ def _new_user(email, password, full_name):
     return user
 
 
+def _is_hidden(ch):
+    return ch in FILLERS or (ch not in JOINERS and unicodedata.category(ch) in HIDDEN_CHARS)
+
+
 def _reserve_login(actor, email):
-    attempts = []
+    wanted = [("login", email, settings.LOGIN_FAILURE_LIMIT)]
     # сначала адрес: перебор по разным email не должен расходовать чужие лимиты
     if actor.client_addr:
-        attempts.append(throttle.reserve(actor, "login_addr", actor.client_addr, settings.LOGIN_ADDR_LIMIT))
-    try:
-        attempts.append(throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT))
-    except RateLimited:
-        # пароль не проверялся: отказы по одному email не должны закрывать вход всему адресу
-        _refund(attempts)
-        raise
-    return attempts
+        wanted.insert(0, ("login_addr", actor.client_addr, settings.LOGIN_ADDR_LIMIT))
+    return throttle.reserve_all(actor, wanted)
 
 
 def _refund(attempts):
