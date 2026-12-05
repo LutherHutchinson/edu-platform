@@ -12,6 +12,7 @@ jobs:
       # одноразовые значения для БД в самом job, не секреты
       DJANGO_SECRET_KEY: ci-only-key
       POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_APP_PASSWORD: ci-only-app-password
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,6 +23,8 @@ jobs:
       - run: uv sync --locked
       - run: docker compose -f deploy/compose.yaml up -d --wait
       - run: uv run --locked python manage.py migrate --noinput
+        env:
+          DJANGO_DB_ROLE: owner
       - run: uv run --locked python manage.py makemigrations --check --dry-run
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .

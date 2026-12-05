@@ -11,7 +11,7 @@ uv sync --locked
 ```bash
 cp .env.example .env
 ```
-В `.env` заполнить `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` случайными строками: значений по умолчанию нет. Приложение само `.env` не читает, его подставляет uv:
+В `.env` заполнить `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD` и `POSTGRES_APP_PASSWORD` случайными строками: значений по умолчанию нет. Приложение само `.env` не читает, его подставляет uv:
 
 ```bash
 export UV_ENV_FILE=.env
@@ -22,9 +22,18 @@ export UV_ENV_FILE=.env
 docker compose --env-file .env -f deploy/compose.yaml up -d --wait
 ```
 ```bash
-uv run python manage.py migrate
+DJANGO_DB_ROLE=owner uv run python manage.py migrate
 ```
-PostgreSQL слушает только `127.0.0.1:55418`. Пароль применяется при первом создании тома: после его смены том нужно пересоздать.
+PostgreSQL слушает только `127.0.0.1:55418`.
+
+Ролей две. Приложение по умолчанию работает под `edu_app` (`POSTGRES_APP_PASSWORD`) и не может менять схему и историю аудита. Миграции идут под владельцем: `DJANGO_DB_ROLE=owner` и `POSTGRES_PASSWORD`. Тесты выбирают владельца сами (`tests/settings_test.py`), права `edu_app` проверяют отдельными подключениями.
+
+Роль `edu_app` создаётся вместе с томом. Для тома, созданного раньше, и после смены `POSTGRES_APP_PASSWORD` скрипт запускается вручную, повторный запуск безопасен:
+
+```bash
+docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint-initdb.d/10-app-role.sh
+```
+Пароль владельца применяется только при создании тома.
 
 ## Запуск
 ```bash
