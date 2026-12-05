@@ -63,9 +63,9 @@ def test_registration_page_hides_taken_email(as_app):
 def test_staff_journey_under_app_role(as_app):
     address, client = email(), web()
     sign_up(client, address)
-    call_command("bootstrap_admin", address, stdout=StringIO())
+    call_command("bootstrap_admin", address, "--yes", stdout=StringIO())
     with pytest.raises(CommandError, match="conflict"):
-        call_command("bootstrap_admin", address, stdout=StringIO())
+        call_command("bootstrap_admin", address, "--yes", stdout=StringIO())
 
     res = client.post("/totp", {"email": address, "password": PASSWORD}, secure=True)
     assert res.status_code == 200
