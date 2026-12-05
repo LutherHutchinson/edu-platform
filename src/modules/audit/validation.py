@@ -18,9 +18,16 @@ FRAGMENTS = (
     "authorization",
     "solution",
     "answer",
+    "sessionid",
+    "passphrase",
+    "jwt",
+    "recoverycode",
+    "пароль",
+    "секрет",
+    "токен",
 )
 # короткие только целым словом, иначе footprint содержит otp
-WORDS = {"pwd", "otp", "sql"}
+WORDS = {"pass", "pwd", "otp", "sql"}
 
 
 def check_text(name, value, limit=None):
@@ -33,7 +40,7 @@ def check_text(name, value, limit=None):
 
 
 def is_secret(key):
-    words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", key)]
+    words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[А-ЯЁ]+(?![а-яё])|[А-ЯЁ]?[а-яё]+", key)]
     joined = "".join(words)
     return bool(WORDS & set(words)) or any(f in joined for f in FRAGMENTS)
 

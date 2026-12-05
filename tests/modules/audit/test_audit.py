@@ -175,7 +175,7 @@ def test_secrets_are_rejected(data):
 @pytest.mark.parametrize(
     "key",
     ["sessionid", "session_id", "passphrase", "pass", "db_pass", "jwt", "recovery_code", "recoveryCodes"]
-    + ["пароль", "новыйПароль", "секрет", "токен_сброса"],
+    + ["пароль", "новыйПароль", "секрет", "токен_сброса", "ПАРОЛЬ"],
 )
 def test_more_secret_keys_are_recognized(key):
     assert is_secret(key)
