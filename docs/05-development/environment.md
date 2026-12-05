@@ -51,6 +51,27 @@ uv run python manage.py bootstrap_admin <email>
 
 Команда показывает ФИО и дату регистрации найденной записи и ждёт подтверждения: email не подтверждается письмом, поэтому убедитесь, что запись ваша. Для запуска без терминала есть `--yes`.
 
+## Настройка курса
+`courses_setup` выполняется от имени admin: спрашивает пароль и код TOTP, печатает UUID созданного. Один запуск, один вход; уже принятый код повторно не годится, перед следующим запуском дождитесь нового.
+
+```bash
+uv run python manage.py courses_setup group --admin-email <email> --code <код> --title <название> --year <год>
+```
+```bash
+uv run python manage.py courses_setup course --admin-email <email> --code <код> --title <название>
+```
+```bash
+uv run python manage.py courses_setup release --admin-email <email> --course <uuid курса>
+```
+```bash
+uv run python manage.py courses_setup offering --admin-email <email> --release <uuid релиза> --title <название> --starts <ГГГГ-ММ-ДД> --ends <ГГГГ-ММ-ДД> --group <uuid группы>
+```
+```bash
+uv run python manage.py courses_setup teacher --admin-email <email> --offering <uuid потока> --email <email преподавателя> --group <uuid группы>
+```
+
+`--group` в `offering` повторяется для нескольких групп, в `teacher` без него назначение действует на весь поток. Преподаватель должен быть зарегистрирован, после назначения он привязывает устройство на `/totp`.
+
 Лимиты до реестра лимитов (OQ-W17) меняются переменными `LOGIN_FAILURE_LIMIT` (на email), `REGISTER_LIMIT` (по умолчанию 10), `LOGIN_ADDR_LIMIT` (неудачные входы с адреса, 100) и `THROTTLE_WINDOW` в секундах (900). Сессия сотрудника завершается после `STAFF_IDLE_TIMEOUT` секунд бездействия (1800) и в любом случае через `STAFF_SESSION_LIMIT` секунд после входа (43200). Адрес клиента берётся из `REMOTE_ADDR`: за прокси это потребует настройки при развёртывании.
 
 ## Копия и восстановление
