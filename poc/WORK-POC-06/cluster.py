@@ -21,6 +21,19 @@ ROLE_LOCK_TIMEOUT = "3s"
 LOCK_GRACE = 1.0
 # меньше клиентских дедлайнов: сервер сам снимает ожидание и не копит брошенные backend
 LOCK_TIMEOUT = "8s"
+CLIENT_STALL = 2.0
+WATCH_INTERVAL = 0.2
+WATCH_RETRY = 1.0
+# только роли сред: платформенные и административные сессии не обрываются
+BLOCKERS = (
+    "SELECT a.pid, a.usename, a.state FROM unnest(pg_blocking_pids(%s)) b"
+    " JOIN pg_stat_activity a ON a.pid = b WHERE a.usename ~ '^env_'"
+)
+# DROP DATABASE ждёт каждый backend кластера, а застрявший на отдаче результата сам не отвечает
+STALLED = (
+    "SELECT a.pid, a.usename FROM pg_stat_activity w, pg_stat_activity a WHERE w.pid = %s"
+    " AND w.wait_event = 'ProcSignalBarrier' AND a.wait_event = 'ClientWrite' AND a.usename ~ '^env_'"
+)
 CONTROL_DEADLINE = 3.0
 _CTL_PASSWORD = secrets.token_hex(16)
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
@@ -94,7 +107,7 @@ def _deadline(conn, seconds):
 
 @contextlib.contextmanager
 def unblocking(pg, conn, spare=None, spare_grace=0.0):
-    """Ограничивает ожидание блокировок и обрывает студенческие сессии, которые их держат."""
+    """Ограничивает ожидание блокировок и обрывает студенческие сессии, из-за которых команда стоит."""
     conn.execute(sql.SQL("SET lock_timeout = {}").format(sql.Literal(LOCK_TIMEOUT)))
     done, spared = threading.Event(), threading.Event()
     args = (pg, conn.info.backend_pid, done, spared, spare, spare_grace)
@@ -114,31 +127,50 @@ def unblocking(pg, conn, spare=None, spare_grace=0.0):
 def _watch_blockers(pg, waiter, done, spared, spare, spare_grace):
     if done.wait(LOCK_GRACE):
         return
-    # только роли сред: платформенные и административные сессии не обрываются
-    query = (
-        "SELECT a.pid, a.usename, a.state FROM unnest(pg_blocking_pids(%s)) b"
-        " JOIN pg_stat_activity a ON a.pid = b WHERE a.usename ~ '^env_'"
-    )
-    seen = {}
-    try:
-        with pg.provisioner() as conn:
-            while not done.wait(0.2):
-                for pid, role, state in conn.execute(query, [waiter]).fetchall():
-                    waited = time.monotonic() - seen.setdefault(pid, time.monotonic())
-                    if role == spare:
-                        if (state or "").startswith("idle in transaction"):
-                            spared.set()
-                            conn.execute("SELECT pg_cancel_backend(%s)", [waiter])
-                            return
-                        if waited < spare_grace:
-                            continue
-                    elif waited < LOCK_GRACE:
-                        continue
-                    log.warning("terminating lock holder: pid=%s role=%s", pid, role)
-                    conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
-    except psycopg.Error as err:
-        # ожидание всё равно закончится по lock_timeout
-        log.warning("lock watcher failed: waiter=%s err=%r", waiter, err)
+    held, stalled = {}, {}
+    while not done.is_set():
+        try:
+            with pg.provisioner() as conn:
+                while not done.wait(WATCH_INTERVAL):
+                    if _end_holders(conn, waiter, held, spare, spare_grace):
+                        spared.set()
+                        conn.execute("SELECT pg_cancel_backend(%s)", [waiter])
+                        return
+                    _end_stalled(conn, waiter, stalled)
+        except psycopg.Error as err:
+            # на ожидание барьера lock_timeout не действует, поэтому наблюдатель не сдаётся
+            log.warning("lock watcher failed: waiter=%s err=%r", waiter, err)
+            done.wait(WATCH_RETRY)
+
+
+def _end_holders(conn, waiter, seen, spare, spare_grace):
+    """True: блокировку держит открытая транзакция роли spare."""
+    for pid, role, state in conn.execute(BLOCKERS, [waiter]).fetchall():
+        waited = time.monotonic() - seen.setdefault(pid, time.monotonic())
+        if role == spare:
+            if (state or "").startswith("idle in transaction"):
+                return True
+            if waited < spare_grace:
+                continue
+        elif waited < LOCK_GRACE:
+            continue
+        _terminate_blocker(conn, pid, role, "holds a lock")
+    return False
+
+
+def _end_stalled(conn, waiter, seen):
+    rows = conn.execute(STALLED, [waiter]).fetchall()
+    # отсчёт идёт только пока клиент не читает непрерывно
+    for pid in seen.keys() - {pid for pid, _ in rows}:
+        del seen[pid]
+    for pid, role in rows:
+        if time.monotonic() - seen.setdefault(pid, time.monotonic()) >= CLIENT_STALL:
+            _terminate_blocker(conn, pid, role, "client does not read")
+
+
+def _terminate_blocker(conn, pid, role, reason):
+    log.warning("terminating blocking session: pid=%s role=%s reason=%s", pid, role, reason)
+    conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
 
 
 class Cluster:
