@@ -45,3 +45,38 @@ FAILED tests/tools/test_check_arch.py::test_config_uses_public_surface_and_urls
 FAILED tests/tools/test_check_arch.py::test_urls_are_internal_for_modules - A...
 FAILED tests/tools/test_check_arch.py::test_unregistered_module - AssertionEr...
 ```
+
+## GREEN
+Дата: 2026-12-05, commit `ffd5ce4`.
+
+| Команда | Exit | Результат |
+|---|---|---|
+| `uv run --env-file .env pytest -q tests/foundation tests/tools/test_check_arch.py` | 0 | 39 passed |
+| `uv run ruff check .` | 0 | без замечаний |
+| `uv run ruff format --check .` | 0 | без изменений |
+| `uv run pytest -q` с `UV_ENV_FILE=.env` | 0 | 63 passed |
+| `uv run python tools/check_arch.py` | 0 | `arch: ok` |
+| `uv run python tools/check_docs.py` | 0 | `docs: ok` |
+
+REFACTOR: отдельных изменений после GREEN нет.
+
+## F-ENV-01: чистый клон
+Клон ветки в пустую папку, отдельный проект Compose с новым томом, команды из `environment.md`, `.env` из `.env.example` со случайными секретами.
+
+| Шаг | Результат |
+|---|---|
+| `uv sync --locked` | exit 0 |
+| `docker compose ... up -d --wait` | exit 0, БД healthy |
+| `manage.py migrate` | exit 0, `No migrations to apply` |
+| ruff, format, pytest, makemigrations check, check_arch, check_docs | exit 0, 63 passed |
+| `runserver`, `GET /health/ready` | 200 `{"status": "ok"}` |
+| то же после остановки БД | 503 `{"status": "unavailable"}`, в логе `readiness: database unavailable (OperationalError)` |
+
+## Версии
+Python 3.13.0, Django 6.1.4, psycopg 3.3.9, pytest-django 4.14.0, uv 0.11.16, `postgres:18` (18.7) `sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328`. Несовместимости Django 6.1 с Python 3.13 и PostgreSQL 18 на проверенном объёме нет.
+
+## Не проверено
+- CI на GitHub не запускался: нужен push с разрешения владельца, G2-02 не подтверждён. Локально проверено только, что Compose принимает переменные из окружения job
+- F-ENV-01 «миграции применены» выполнен на пустом наборе: приложений Django пока нет, повторить после identity
+- Роли БД владельца и приложения: срез audit
+- Статусы G2 в `quality-gates.yaml` не менялись, независимого ревью не было
