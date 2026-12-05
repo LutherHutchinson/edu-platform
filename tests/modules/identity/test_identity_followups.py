@@ -222,7 +222,7 @@ def test_health_check_does_not_extend_staff_session():
 
 
 # R3
-@pytest.mark.parametrize("name", ["Ivan\\x1b[8m", "Ivan\\nfake", "Ivan\\u202efake", "Ivan\\u2028fake"])
+@pytest.mark.parametrize("name", ["Ivan\x1b[8m", "Ivan\nfake", "Ivan\u202efake", "Ivan\u2028fake"])
 def test_name_with_control_characters_is_rejected(name):
     with pytest.raises(ValidationError):
         commands.register(guest(), email(), PASSWORD, name)
@@ -234,14 +234,14 @@ def test_ordinary_names_are_accepted():
 
 def test_bootstrap_prompt_escapes_stored_name(monkeypatch):
     user = make_user()
-    User.objects.filter(pk=user.pk).update(full_name="Ivan\\x1b[8m")
+    User.objects.filter(pk=user.pk).update(full_name="Ivan\x1b[8m")
     monkeypatch.setattr("builtins.input", lambda text="": "n")
     out = StringIO()
 
     with pytest.raises(CommandError, match="aborted"):
         call_command("bootstrap_admin", user.email, stdout=out)
 
-    assert "\\x1b" not in out.getvalue() and "x1b" in out.getvalue()
+    assert "\x1b" not in out.getvalue() and "x1b" in out.getvalue()
 
 
 def test_bootstrap_command_stops_when_user_is_unknown(monkeypatch):
