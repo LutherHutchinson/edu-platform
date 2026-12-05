@@ -10,5 +10,7 @@ __pycache__/
 .ruff_cache/
 node_modules/
 *.sqlite3
+# в копиях БД персональные данные и хеши паролей
+backups/
 # PDF РПД содержат подписи и ФИО сотрудников
 sources/*.pdf

@@ -1,0 +1,24 @@
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+# события учётной записи, свои пользователь читает без роли
+USER = "user"
+
+
+@dataclass(frozen=True)
+class ObjectRef:
+    type: str
+    uuid: UUID
+
+
+@dataclass(frozen=True)
+class AuditRecord:
+    uuid: UUID
+    actor_uuid: UUID | None
+    action: str
+    object: ObjectRef
+    reason: str
+    data: Mapping
+    occurred_at: datetime

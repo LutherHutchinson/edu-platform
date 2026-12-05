@@ -179,6 +179,7 @@ modules:
   - RoleAssignment
   - PasswordResetToken
   - TotpDevice
+  - LoginThrottle
   passport: modules/identity.md
 - name: academic_structure
   group: platform_services

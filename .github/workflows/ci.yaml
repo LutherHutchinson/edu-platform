@@ -1,4 +1,4 @@
-name: docs
+name: ci
 on:
   push:
   pull_request:
@@ -8,6 +8,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # одноразовые значения для БД в самом job, не секреты
+      DJANGO_SECRET_KEY: ci-only-key
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_APP_PASSWORD: ci-only-app-password
+      TOTP_ENCRYPTION_KEY: ci-only-totp-key
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,7 +22,13 @@ jobs:
         with:
           version: "0.11.16"
       - run: uv sync --locked
+      - run: docker compose -f deploy/compose.yaml up -d --wait
+      - run: uv run --locked python manage.py migrate --noinput
+        env:
+          DJANGO_DB_ROLE: owner
+      - run: uv run --locked python manage.py makemigrations --check --dry-run
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest -q
+      - run: uv run --locked python tools/check_arch.py
       - run: uv run --locked python tools/check_docs.py

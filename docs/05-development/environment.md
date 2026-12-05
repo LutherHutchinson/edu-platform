@@ -1,16 +1,80 @@
 # Окружение разработки
 
-Пока это окружение проверок документации. Django, PostgreSQL и runner добавляются на этапе Foundation (WORK-M0-009).
+Django и PostgreSQL 18 для платформы (WORK-M0-009). Runner и учебные СУБД сюда пока не входят.
 
-Нужны Git и [uv](https://docs.astral.sh/uv/) 0.11.16 или новее. Версия Python закреплена в `.python-version`, зависимости в `uv.lock`.
+Нужны Git, Docker с Compose и [uv](https://docs.astral.sh/uv/) 0.11.16 или новее. Версия Python закреплена в `.python-version`, зависимости в `uv.lock`, образ PostgreSQL в `deploy/compose.yaml` по digest.
 
 ## Установка
 ```bash
 uv sync --locked
 ```
+```bash
+cp .env.example .env
+```
+В `.env` заполнить `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD` и `TOTP_ENCRYPTION_KEY` случайными строками: значений по умолчанию нет. Приложение само `.env` не читает, его подставляет uv:
+
+```bash
+export UV_ENV_FILE=.env
+```
+
+## База данных
+```bash
+docker compose --env-file .env -f deploy/compose.yaml up -d --wait
+```
+```bash
+DJANGO_DB_ROLE=owner uv run python manage.py migrate
+```
+PostgreSQL слушает только `127.0.0.1:55418`. Compose отключает запись упавших запросов и `DETAIL` в лог сервера: в них бывают хеши паролей и персональные данные. Те же настройки нужны на любом сервере вне Compose.
+
+Ролей две. Приложение по умолчанию работает под `edu_app` (`POSTGRES_APP_PASSWORD`) и не может менять схему и историю аудита. Миграции идут под владельцем: `DJANGO_DB_ROLE=owner` и `POSTGRES_PASSWORD`. Тесты выбирают владельца сами (`tests/settings_test.py`), права `edu_app` проверяют отдельными подключениями.
+
+Роль `edu_app` создаётся вместе с томом. Для тома, созданного раньше, и после смены `POSTGRES_APP_PASSWORD` скрипт запускается вручную, повторный запуск безопасен:
+
+```bash
+docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint-initdb.d/10-app-role.sh
+```
+Пароль владельца применяется только при создании тома.
+
+## Запуск
+```bash
+uv run python manage.py runserver
+```
+Готовность: `GET /health/ready`, 200 при доступной БД, иначе 503.
+
+Страницы: `/register`, `/login`, `/totp`. Cookie выдаются с флагом `Secure`: на `http://localhost` вход работает в Chrome и Firefox, в Safari может не работать.
+
+Первый администратор: зарегистрироваться на `/register`, выполнить команду, затем привязать устройство на `/totp`. Команда работает, только пока нет ни одного admin:
+
+```bash
+uv run python manage.py bootstrap_admin <email>
+```
+
+Команда показывает ФИО и дату регистрации найденной записи и ждёт подтверждения: email не подтверждается письмом, поэтому убедитесь, что запись ваша. Для запуска без терминала есть `--yes`.
+
+Лимиты до реестра лимитов (OQ-W17) меняются переменными `LOGIN_FAILURE_LIMIT` (на email), `REGISTER_LIMIT` (по умолчанию 10), `LOGIN_ADDR_LIMIT` (неудачные входы с адреса, 100) и `THROTTLE_WINDOW` в секундах (900). Сессия сотрудника завершается после `STAFF_IDLE_TIMEOUT` секунд бездействия (1800) и в любом случае через `STAFF_SESSION_LIMIT` секунд после входа (43200). Адрес клиента берётся из `REMOTE_ADDR`: за прокси это потребует настройки при развёртывании.
+
+## Копия и восстановление
+Инструмент вызывает `pg_dump` и `pg_restore` внутри контейнера, поэтому клиент PostgreSQL на машине не нужен. Команды выполняются из корня репозитория с `UV_ENV_FILE=.env`.
+
+```bash
+mkdir -p -m 700 backups
+```
+```bash
+uv run python tools/db_backup.py backup backups/edu.dump
+```
+```bash
+uv run python tools/db_backup.py restore backups/edu.dump --into edu_restored
+```
+Восстановление идёт только в новую или пустую базу и одной транзакцией. Базы инструмент не удаляет и не очищает: после неудачи может остаться созданная пустая база. Перейти на восстановленную базу: задать `POSTGRES_DB=edu_restored` в `.env`.
+
+Рядом с копией лежит файл `.sha256`, переносить их нужно вместе. Сумма ловит повреждение, но не защищает от намеренной подмены.
+
+На новом сервере сначала нужна роль `edu_app`: она общая для кластера и в копию не входит. Её создаёт `10-app-role.sh` вместе с томом, без роли восстановление завершится ошибкой.
+
+Копия не зашифрована: в ней персональные данные, хеши паролей, сессии и зашифрованные секреты TOTP. `TOTP_ENCRYPTION_KEY` в копию не входит, хранить его нужно отдельно, иначе после восстановления сотрудники не войдут. Расписания, внешнего хранения, RPO и RTO пока нет: они нужны до пилота.
 
 ## Проверки
-Те же команды выполняет CI (`.github/workflows/docs.yaml`):
+Те же проверки выполняет CI (`.github/workflows/ci.yaml`):
 
 ```bash
 uv run ruff check .
@@ -22,8 +86,17 @@ uv run ruff format --check .
 uv run pytest -q
 ```
 ```bash
+uv run python manage.py makemigrations --check --dry-run
+```
+```bash
+uv run python tools/check_arch.py
+```
+```bash
 uv run python tools/check_docs.py
 ```
+
+## Что проверяет check_arch
+Импорты в `src/`: модуль из `src/modules/` обращается только к модулям из своих зависимостей в `dependencies.yaml` и только к их `contracts`, `commands`, `queries`, `exceptions`, причём только к именам, которые эти файлы объявляют сами или берут из `shared` и своих `contracts` и `exceptions`; `config` может ещё подключать `urls`; `shared` не импортирует модули. Динамические импорты и `apps.get_model` проверка не видит.
 
 ## Что проверяет check_docs
 YAML и JSON, манифест, идентичность инструкций, зависимости и владение сущностями, FK и их поля в модели, сценарии M1a, ссылки на них и упоминание каждого в контрактах, относительные ссылки. Проверка покрытия подтверждает только упоминание, а не полноту контракта.

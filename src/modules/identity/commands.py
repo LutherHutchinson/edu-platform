@@ -1,0 +1,253 @@
+import unicodedata
+from uuid import UUID
+
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, connection, transaction
+from django.db.models import F, Q
+from django.db.models.functions import Now
+
+from modules.audit import commands as audit
+from modules.audit.contracts import USER, ObjectRef
+from modules.identity import throttle
+from modules.identity import totp as otp
+from modules.identity.contracts import ROLES, SessionData, TotpEnrollment
+from modules.identity.exceptions import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    RateLimited,
+    Unauthenticated,
+    ValidationError,
+)
+from modules.identity.models import RoleAssignment, TotpDevice, User
+
+# длинный пароль превращает Argon2 в способ нагрузить сервер
+MAX_PASSWORD = 128
+HIDDEN_CHARS = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+
+
+def register(actor, email, password, full_name):
+    """Регистрация студента; ответ одинаков для нового и занятого email."""
+    user = _new_user(_normalize(email), password, full_name)
+    throttle.reserve(actor, "register", actor.client_addr or "", settings.REGISTER_LIMIT)
+    # хеш считается и для занятого email, иначе его выдаёт время ответа
+    user.password = make_password(password)
+    with transaction.atomic():
+        # занятый email не должен ронять INSERT: сервер БД пишет упавший запрос в лог вместе с хешем
+        User.objects.bulk_create([user], ignore_conflicts=True)
+        if User.objects.filter(uuid=user.uuid).exists():
+            _audit(actor, "user.registered", user, "самостоятельная регистрация")
+
+
+def authenticate(actor, email, password, totp):
+    """Проверяет пароль, а у сотрудника ещё и TOTP; сессию по результату создаёт веб-слой."""
+    email = _normalize(email)
+    attempts = _reserve_login(actor, email)
+    user = _check_password(email, password)
+    with transaction.atomic():
+        if user.is_staff_account and not _accept_totp(user, totp):
+            raise Unauthenticated("invalid credentials")
+        _refund(attempts)
+        _audit(actor, "user.authenticated", user, "вход")
+    return SessionData(user.uuid, user.session_epoch, mfa_passed=user.is_staff_account)
+
+
+def assign_role(actor, user, role, scope):
+    _require_admin(actor)
+    scope_type, scope_uuid = _check_role(role, scope)
+    if role == "admin" and scope:
+        raise ValidationError("роль admin выдаётся без области")
+    with transaction.atomic():
+        target = _get_user(uuid=user)
+        _grant(target, role, scope_type, scope_uuid, User.objects.get(uuid=actor.user_uuid))
+        data = _role_data(role, scope_type, scope_uuid)
+        _audit(actor, "role.assigned", target, "назначение роли администратором", data)
+
+
+def revoke_role(actor, user, role, scope):
+    """Действует со следующего запроса: роли читаются из БД при построении контекста."""
+    _require_admin(actor)
+    scope_type, scope_uuid = _check_role(role, scope)
+    with transaction.atomic():
+        target = _get_user(uuid=user)
+        active = RoleAssignment.objects.filter(
+            user=target, role=role, scope_type=scope_type, scope_uuid=scope_uuid, revoked_at=None
+        )
+        if not active.update(revoked_at=Now(), updated_at=Now(), version=F("version") + 1):
+            raise Conflict("role is not assigned")
+        data = _role_data(role, scope_type, scope_uuid)
+        _audit(actor, "role.revoked", target, "отзыв роли администратором", data)
+
+
+def bootstrap_admin(actor, email):
+    """Первая роль admin; только для служебного запуска, веб-доступа нет."""
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext('identity.bootstrap_admin'))")
+        if RoleAssignment.objects.filter(role="admin", scope_type=None, revoked_at=None).exists():
+            raise Conflict("admin already exists")
+        target = _get_user(email=_normalize(email))
+        _grant(target, "admin", None, None, None)
+        _audit(actor, "role.bootstrapped", target, "первый администратор", _role_data("admin", None, None))
+
+
+def enroll_totp(actor, email, password):
+    """Новый секрет сотруднику без подтверждённого устройства; прежний неподтверждённый заменяется."""
+    email = _normalize(email)
+    user = _check_staff(actor, email, password)
+    secret = otp.new_secret()
+    with transaction.atomic():
+        # как и в register, гонка не должна вызывать ошибку БД с шифртекстом секрета в логе
+        TotpDevice.objects.bulk_create([TotpDevice(user=user, secret_encrypted="")], ignore_conflicts=True)
+        device = TotpDevice.objects.select_for_update().get(user=user)
+        if device.confirmed_at:
+            raise Conflict("device is already confirmed")
+        device.secret_encrypted = otp.encrypt(secret)
+        device.save()
+        _audit(actor, "totp.enrolled", user, "привязка устройства по паролю")
+    return TotpEnrollment(secret, otp.uri(secret, user.email))
+
+
+def confirm_totp(actor, email, password, totp):
+    email = _normalize(email)
+    attempts = _reserve_login(actor, email)
+    user = _check_password(email, password)
+    if not user.is_staff_account:
+        raise Unauthenticated("invalid credentials")
+    device = TotpDevice.objects.filter(user=user).first()
+    if device is None or device.confirmed_at:
+        _refund(attempts)
+        raise Conflict("nothing to confirm")
+    step = otp.match_step(otp.decrypt(device.secret_encrypted), totp)
+    if step is None:
+        raise ValidationError("неверный код")
+    with transaction.atomic():
+        # секрет в условии: пока проверяли код, устройство могли привязать заново
+        pending = TotpDevice.objects.filter(pk=device.pk, confirmed_at=None, secret_encrypted=device.secret_encrypted)
+        if not pending.update(confirmed_at=Now(), last_used_step=step, updated_at=Now(), version=F("version") + 1):
+            raise Conflict("device has changed")
+        _refund(attempts)
+        _audit(actor, "totp.confirmed", user, "подтверждение устройства")
+
+
+def _normalize(email):
+    if not isinstance(email, str) or "\x00" in email:
+        return ""
+    return email.strip().lower()
+
+
+def _new_user(email, password, full_name):
+    name = full_name.strip() if isinstance(full_name, str) else ""
+    if not name or len(name) > User._meta.get_field("full_name").max_length:
+        raise ValidationError("укажите имя не длиннее 200 символов")
+    # управляющими символами можно подделать то, что видит оператор в терминале
+    if any(unicodedata.category(ch) in HIDDEN_CHARS for ch in name):
+        raise ValidationError("в имени есть недопустимые символы")
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD:
+        raise ValidationError(f"пароль не длиннее {MAX_PASSWORD} символов")
+    user = User(email=email, full_name=name)
+    try:
+        validate_email(email)
+        if len(email) > User._meta.get_field("email").max_length:
+            raise ValidationError("слишком длинный email")
+        validate_password(password, user)
+    except DjangoValidationError as err:
+        raise ValidationError(" ".join(err.messages)) from err
+    return user
+
+
+def _reserve_login(actor, email):
+    attempts = []
+    # сначала адрес: перебор по разным email не должен расходовать чужие лимиты
+    if actor.client_addr:
+        attempts.append(throttle.reserve(actor, "login_addr", actor.client_addr, settings.LOGIN_ADDR_LIMIT))
+    try:
+        attempts.append(throttle.reserve(actor, "login", email, settings.LOGIN_FAILURE_LIMIT))
+    except RateLimited:
+        # пароль не проверялся: отказы по одному email не должны закрывать вход всему адресу
+        _refund(attempts)
+        raise
+    return attempts
+
+
+def _refund(attempts):
+    for attempt in attempts:
+        throttle.refund(attempt)
+
+
+def _check_password(email, password):
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD:
+        password = ""
+    user = User.objects.filter(email=email).first()
+    if user is None:
+        make_password(password)
+    elif user.check_password(password) and user.is_active:
+        return user
+    raise Unauthenticated("invalid credentials")
+
+
+def _check_staff(actor, email, password):
+    attempts = _reserve_login(actor, email)
+    user = _check_password(email, password)
+    if not user.is_staff_account:
+        raise Unauthenticated("invalid credentials")
+    _refund(attempts)
+    return user
+
+
+def _accept_totp(user, code):
+    device = TotpDevice.objects.filter(user=user, confirmed_at__isnull=False).first()
+    if device is None:
+        return False
+    step = otp.match_step(otp.decrypt(device.secret_encrypted), code)
+    if step is None:
+        return False
+    # условное обновление: из двух одновременных входов с одним кодом пройдёт один
+    unused = Q(last_used_step=None) | Q(last_used_step__lt=step)
+    rows = TotpDevice.objects.filter(unused, pk=device.pk)
+    return bool(rows.update(last_used_step=step, updated_at=Now(), version=F("version") + 1))
+
+
+def _require_admin(actor):
+    if not (actor.is_admin and actor.mfa_passed):
+        raise Forbidden("admin with MFA is required")
+
+
+def _check_role(role, scope):
+    if role not in ROLES:
+        raise ValidationError("неизвестная роль")
+    if scope is None:
+        return None, None
+    if not scope.type or len(scope.type) > 50 or not isinstance(scope.uuid, UUID):
+        raise ValidationError("неверная область роли")
+    return scope.type, scope.uuid
+
+
+def _get_user(**lookup):
+    user = User.objects.filter(**lookup).first()
+    if user is None:
+        raise NotFound("user not found")
+    return user
+
+
+def _grant(user, role, scope_type, scope_uuid, granted_by):
+    try:
+        with transaction.atomic():
+            RoleAssignment.objects.create(
+                user=user, role=role, scope_type=scope_type, scope_uuid=scope_uuid, granted_by=granted_by
+            )
+    except IntegrityError as err:
+        raise Conflict("role is already assigned") from err
+    User.objects.filter(pk=user.pk).update(is_staff_account=True, updated_at=Now(), version=F("version") + 1)
+
+
+def _role_data(role, scope_type, scope_uuid):
+    return {"role": role, "scope_type": scope_type, "scope_uuid": str(scope_uuid) if scope_uuid else None}
+
+
+def _audit(actor, action, user, reason, data=None):
+    audit.record(actor, action, ObjectRef(USER, user.uuid), reason, data or {})

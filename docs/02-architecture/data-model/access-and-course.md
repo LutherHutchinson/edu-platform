@@ -7,6 +7,7 @@
 | RoleAssignment | user, role, scope_type, scope_uuid, granted_by, revoked_at | одна активная на user, role, scope; роли: teacher, admin, content, transfer_officer | AC-001-06, 14; AC-002-04 |
 | PasswordResetToken | user, token_hash, issued_by, expires_at, used_at | хранится только хеш; срок 24 часа; одно использование через условное обновление | AC-001-08, 17, 20, 22 |
 | TotpDevice | user, secret_encrypted, confirmed_at, last_used_step | одно активное на сотрудника; шаг не принимается повторно | AC-001-10 |
+| LoginThrottle | key, window_started_at, count | техническая; unique key и window_started_at; лимит попыток входа и регистрации без Redis | AC-001-11 |
 
 Студент не получает RoleAssignment: его права следуют из Enrollment. Сессии берутся из Django.
 
