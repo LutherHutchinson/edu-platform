@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # клиент берётся из контейнера, поэтому его версия всегда совпадает с сервером
 DB = ["docker", "compose", "-f", str(ROOT / "deploy/compose.yaml"), "exec", "-T", "db"]
 NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+SYSTEM_DATABASES = {"postgres", "template0", "template1"}
 
 # вместе с объектами считаются заранее выданные права и large objects: восстановление их не уберёт
 OBJECTS = """
@@ -47,21 +48,29 @@ def backup(path, db):
     for f in (path, checksum, part):
         if f.exists():
             raise BackupError(f"{f} already exists")
+    made = []
     try:
         with _create_private(part) as out:
+            made.append(part)
             _run("pg_dump", "-U", _user(), "--format=custom", db, stdout=out)
         with _create_private(checksum) as out:
+            made.append(checksum)
             out.write(f"{_sha256(part)}\n".encode())
-        part.rename(path)
+        # link, а не rename: rename молча затёр бы копию параллельного запуска
+        os.link(part, path)
     except BaseException:
-        part.unlink(missing_ok=True)
-        checksum.unlink(missing_ok=True)
+        # чужие файлы не трогаем: их мог создать параллельный запуск
+        for f in made:
+            f.unlink(missing_ok=True)
         raise
+    part.unlink()
 
 
 def restore(path, db):
     """Восстановление в новую или пустую базу одной транзакцией; ничего не удаляет и не очищает."""
     _check_name(db)
+    if db in SYSTEM_DATABASES:
+        raise BackupError(f"{db} is a system database")
     _verify(path)
     if not _query("postgres", "SELECT 1 FROM pg_database WHERE datname = :'name';", name=db):
         _run("createdb", "-U", _user(), db)
