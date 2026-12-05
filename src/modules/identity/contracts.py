@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -18,7 +19,13 @@ class SessionData:
 
     def to_session(self):
         """Ключи, по которым get_actor читает сессию; значения пригодны для JSON."""
-        return {"user_uuid": str(self.user_uuid), "session_epoch": self.session_epoch, "mfa_passed": self.mfa_passed}
+        return {
+            "user_uuid": str(self.user_uuid),
+            "session_epoch": self.session_epoch,
+            "mfa_passed": self.mfa_passed,
+            # от этого времени веб-слой считает общий срок сессии
+            "authenticated_at": int(time.time()),
+        }
 
 
 @dataclass(frozen=True)
