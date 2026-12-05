@@ -15,6 +15,7 @@ PLATFORM_DB = "platform_db"
 TEMPLATE_DB = "tpl_agro"
 CANARY = "canary-platform"
 TERMINATE_WAIT_MS = 1000
+ROLE_LOCK_TIMEOUT = "3s"
 CONTROL_DEADLINE = 3.0
 _CTL_PASSWORD = secrets.token_hex(16)
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
@@ -138,6 +139,8 @@ class Cluster:
                 if found == (True,):
                     conn.execute(sql.SQL("ALTER ROLE {} LOGIN").format(role))
                 raise
+            # незакоммиченный чужой GRANT на эту роль держит блокировку сколь угодно долго
+            conn.execute(sql.SQL("SET lock_timeout = {}").format(sql.Literal(ROLE_LOCK_TIMEOUT)))
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
 
     def set_password(self, env):
