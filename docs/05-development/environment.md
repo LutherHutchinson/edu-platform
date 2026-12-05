@@ -1,6 +1,6 @@
 # Окружение разработки
 
-Пока это окружение проверок документации. Django, PostgreSQL и runner добавляются на этапе Foundation после G1.
+Пока это окружение проверок документации. Django, PostgreSQL и runner добавляются на этапе Foundation (WORK-M0-009).
 
 Нужны Git и [uv](https://docs.astral.sh/uv/) 0.11.16 или новее. Версия Python закреплена в `.python-version`, зависимости в `uv.lock`.
 

@@ -9,5 +9,6 @@
 - Позитивные, негативные, граничные и конкурентные тесты:
 - Требуемые RED/GREEN evidence и окружение:
 - Security / academic invariants:
+- Модель угроз и критерий G1, до проверки которого функция выключена:
 - Stop conditions:
 - Reviewer / Quality Gate:
