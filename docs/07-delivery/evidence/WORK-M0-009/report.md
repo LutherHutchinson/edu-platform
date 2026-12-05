@@ -44,7 +44,7 @@
 Тесты с фикстурой `committed` при запуске без тестов с `django_db` работали на рабочей БД разработчика и очищали её таблицы. Исправлено в `df3a73c`, подробности в [отчёте среза 3](slice-3.md).
 
 ## CI
-[Прогон на GitHub](https://github.com/LutherHutchinson/edu-platform/actions/runs/47512087098) для `b5c25a6`: success, все шаги (миграции, `makemigrations --check`, ruff, format, pytest, `check_arch`, `check_docs`). Для исправлений N5–N9 CI не запускался.
+[Прогон на GitHub](https://github.com/LutherHutchinson/edu-platform/actions/runs/47512087098) для `b5c25a6`: success, все шаги (миграции, `makemigrations --check`, ruff, format, pytest, `check_arch`, `check_docs`). После исправлений N5–N9 [прогон](https://github.com/LutherHutchinson/edu-platform/actions/runs/47515482502) для `9c5b987`: success.
 
 ## Непроведённые проверки
 - Чистый клон после исправлений по ревью не повторялся
