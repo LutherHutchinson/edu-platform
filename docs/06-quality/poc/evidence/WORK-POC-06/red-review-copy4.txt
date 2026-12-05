@@ -2,19 +2,19 @@ FFFFFF..                                                                 [100%]
 =================================== FAILURES ===================================
 __________________ test_p1_stalled_client_does_not_stop_reset __________________
 
-reset = <function reset.<locals>.<lambda> at 0x10be12160>
-work = Work(env=Env(db='env_1c9883cb25f23089', role='env_1c9883cb25f23089', generation=1), attempt=UUID('70e5285e-990d-4975-936e-f4cf1a8d1a85'))
-stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_e40bd4b5fb339f98) at 0x10bdd23f0>
+reset = <function reset.<locals>.<lambda> at 0x1080ea520>
+work = Work(env=Env(db='env_3607f8bdd5f21507', role='env_3607f8bdd5f21507', generation=1), attempt=UUID('ed344c7d-72ab-4b2f-a350-0734377fd945'))
+stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_b82b44ba03819297) at 0x1080a23f0>
 
     def test_p1_stalled_client_does_not_stop_reset(reset, work, stalled):
 >       new = completed(lambda: reset(work, 1), stalled)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-poc/WORK-POC-06/tests/test_review_copy4.py:65:
+poc/WORK-POC-06/tests/test_review_copy4.py:94:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_stalled_client_does_not_stop_reset.<locals>.<lambda> at 0x10be122a0>
-conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_e40bd4b5fb339f98) at 0x10bdd23f0>
+call = <function test_p1_stalled_client_does_not_stop_reset.<locals>.<lambda> at 0x1080eade0>
+conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_b82b44ba03819297) at 0x1080a23f0>
 
     def completed(call, conn):
         run = Background(call)
@@ -28,23 +28,23 @@ conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_e40b
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 _________________ test_p1_stalled_client_does_not_stop_archive _________________
 
-archive = <function archive.<locals>.<lambda> at 0x10be11260>
-reopen = <function reopen.<locals>.<lambda> at 0x10be113a0>
-work = Work(env=Env(db='env_f681488fd99e821c', role='env_f681488fd99e821c', generation=1), attempt=UUID('faa60add-7cce-44cb-8dcc-26c5d0d1fce4'))
-stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_5ae416bfb86c2f8b) at 0x10bdd3020>
+archive = <function archive.<locals>.<lambda> at 0x1080e9760>
+reopen = <function reopen.<locals>.<lambda> at 0x1080ea2a0>
+work = Work(env=Env(db='env_5c94f1d707de3033', role='env_5c94f1d707de3033', generation=1), attempt=UUID('147828b6-a31f-4d33-a894-6c91e3e770ab'))
+stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_0043d0260cdd4a39) at 0x1080a2f30>
 
     def test_p1_stalled_client_does_not_stop_archive(archive, reopen, work, stalled):
 >       snap = completed(lambda: archive(work), stalled)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-poc/WORK-POC-06/tests/test_review_copy4.py:72:
+poc/WORK-POC-06/tests/test_review_copy4.py:101:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_stalled_client_does_not_stop_archive.<locals>.<lambda> at 0x10be11120>
-conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_5ae416bfb86c2f8b) at 0x10bdd3020>
+call = <function test_p1_stalled_client_does_not_stop_archive.<locals>.<lambda> at 0x1080e9440>
+conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_0043d0260cdd4a39) at 0x1080a2f30>
 
     def completed(call, conn):
         run = Background(call)
@@ -58,11 +58,11 @@ conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_5ae4
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 _________________ test_p1_stalled_client_does_not_stop_cleanup _________________
 
-pg = <cluster.Cluster object at 0x10bda7230>
-work = Work(env=Env(db='env_5c3510e151f806ce', role='env_5c3510e151f806ce', generation=1), attempt=UUID('3ed754ae-fcba-4c82-809a-b742c6d79cc6'))
+pg = <cluster.Cluster object at 0x10807b230>
+work = Work(env=Env(db='env_e1ee013aa879a69d', role='env_e1ee013aa879a69d', generation=1), attempt=UUID('a2f35260-9cee-41fa-b79b-997530969737'))
 
     def test_p1_stalled_client_does_not_stop_cleanup(pg, work):
         submit.cleanup(pg)
@@ -70,11 +70,11 @@ work = Work(env=Env(db='env_5c3510e151f806ce', role='env_5c3510e151f806ce', gene
         with not_reading(student(pg.create_env())) as conn:
 >           completed(lambda: submit.cleanup(pg), conn)
 
-poc/WORK-POC-06/tests/test_review_copy4.py:81:
+poc/WORK-POC-06/tests/test_review_copy4.py:110:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_stalled_client_does_not_stop_cleanup.<locals>.<lambda> at 0x10be10ea0>
-conn = <psycopg.Connection [BAD] at 0x10bdd36b0>
+call = <function test_p1_stalled_client_does_not_stop_cleanup.<locals>.<lambda> at 0x1080ea7a0>
+conn = <psycopg.Connection [BAD] at 0x1080a3890>
 
     def completed(call, conn):
         run = Background(call)
@@ -88,26 +88,27 @@ conn = <psycopg.Connection [BAD] at 0x10bdd36b0>
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 ___________ test_p1_stalled_client_does_not_stop_refused_submission ____________
 
-pg = <cluster.Cluster object at 0x10bda7230>
-send = <function send.<locals>.make at 0x10be222a0>
-work = Work(env=Env(db='env_d3e3299b23e4e8db', role='env_d3e3299b23e4e8db', generation=1), attempt=UUID('d653b691-58f2-4508-a0da-22553642dacd'))
+pg = <cluster.Cluster object at 0x10807b230>
+send = <function send.<locals>.make at 0x1080e9300>
+work = Work(env=Env(db='env_424fe824a9b7848a', role='env_424fe824a9b7848a', generation=1), attempt=UUID('1b715232-3b3d-49ba-84c5-dd892eca0bf6'))
 
     def test_p1_stalled_client_does_not_stop_refused_submission(pg, send, work):
         run_sql(work.env, "CREATE UNLOGGED TABLE agro.draft (id int)")
         submit.cleanup(pg)
+        attacker = pg.create_env()
         before = leftovers()
-        with not_reading(student(pg.create_env())) as conn:
+        with not_reading(student(attacker)) as conn:
 >           assert completed(lambda: send(work), conn) == "failed"
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-poc/WORK-POC-06/tests/test_review_copy4.py:91:
+poc/WORK-POC-06/tests/test_review_copy4.py:121:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_stalled_client_does_not_stop_refused_submission.<locals>.<lambda> at 0x10be22160>
-conn = <psycopg.Connection [BAD] at 0x10be5c410>
+call = <function test_p1_stalled_client_does_not_stop_refused_submission.<locals>.<lambda> at 0x1080fe8e0>
+conn = <psycopg.Connection [BAD] at 0x1081585f0>
 
     def completed(call, conn):
         run = Background(call)
@@ -121,16 +122,16 @@ conn = <psycopg.Connection [BAD] at 0x10be5c410>
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 ------------------------------ Captured log call -------------------------------
-WARNING  submit:submit.py:79 submission failed: operation=59bd39a0-5e26-4359-ad75-f4fa466c080f err=CopyFailed('unlogged relations: agro.draft')
+WARNING  submit:submit.py:79 submission failed: operation=bbb96863-cec0-4475-917e-b1a242f1da07 err=CopyFailed('unlogged relations: agro.draft')
 __________________ test_p1_watcher_error_does_not_stop_reset ___________________
 
-pg = <cluster.Cluster object at 0x10bda7230>
-reset = <function reset.<locals>.<lambda> at 0x10be11300>
-work = Work(env=Env(db='env_e9b470e1807949d0', role='env_e9b470e1807949d0', generation=1), attempt=UUID('17c74475-f923-47cc-8c39-696f8e04c6ba'))
-stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_4fea8bd88bdbc6a3) at 0x10bdd35c0>
-monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10bdf0d60>
+pg = <cluster.Cluster object at 0x10807b230>
+reset = <function reset.<locals>.<lambda> at 0x1080ff060>
+work = Work(env=Env(db='env_bb8456697ad2c0ed', role='env_bb8456697ad2c0ed', generation=1), attempt=UUID('4859bbb2-9adf-42f7-afbf-c114e1d02d30'))
+stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_401de5f7d6357ee5) at 0x1081594f0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1080c6d70>
 
     def test_p1_watcher_error_does_not_stop_reset(pg, reset, work, stalled, monkeypatch):
         original = pg.provisioner
@@ -146,11 +147,11 @@ monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10bdf0d60>
 >       new = completed(lambda: reset(work, 1), stalled)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-poc/WORK-POC-06/tests/test_review_copy4.py:107:
+poc/WORK-POC-06/tests/test_review_copy4.py:137:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_watcher_error_does_not_stop_reset.<locals>.<lambda> at 0x10be21f80>
-conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_4fea8bd88bdbc6a3) at 0x10bdd35c0>
+call = <function test_p1_watcher_error_does_not_stop_reset.<locals>.<lambda> at 0x1080feb60>
+conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_401de5f7d6357ee5) at 0x1081594f0>
 
     def completed(call, conn):
         run = Background(call)
@@ -164,15 +165,15 @@ conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_4fea
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 ------------------------------ Captured log call -------------------------------
-WARNING  cluster:cluster.py:141 lock watcher failed: waiter=1683 err=OperationalError('injected')
+WARNING  cluster:cluster.py:141 lock watcher failed: waiter=1582 err=OperationalError('injected')
 ________________________ test_p1_other_sessions_survive ________________________
 
-pg = <cluster.Cluster object at 0x10bda7230>
-reset = <function reset.<locals>.<lambda> at 0x10be22ac0>
-work = Work(env=Env(db='env_ae31be9acd2c0d1d', role='env_ae31be9acd2c0d1d', generation=1), attempt=UUID('fad67ede-2b56-46e3-92f9-8ad9d841953b'))
-stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_80092025762f18ec) at 0x10be5d8b0>
+pg = <cluster.Cluster object at 0x10807b230>
+reset = <function reset.<locals>.<lambda> at 0x1080fef20>
+work = Work(env=Env(db='env_a101f527be9fa394', role='env_a101f527be9fa394', generation=1), attempt=UUID('d344c321-3779-4f56-ac33-81624cea376b'))
+stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_9ea2c431fffac702) at 0x1081598b0>
 
     def test_p1_other_sessions_survive(pg, reset, work, stalled):
         bystander = pg.create_env()
@@ -180,11 +181,11 @@ stalled = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_8
             conn.execute("SELECT 1")
 >           completed(lambda: reset(work, 1), stalled)
 
-poc/WORK-POC-06/tests/test_review_copy4.py:116:
+poc/WORK-POC-06/tests/test_review_copy4.py:146:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-call = <function test_p1_other_sessions_survive.<locals>.<lambda> at 0x10be22700>
-conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_80092025762f18ec) at 0x10be5d8b0>
+call = <function test_p1_other_sessions_survive.<locals>.<lambda> at 0x1080fefc0>
+conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_9ea2c431fffac702) at 0x1081598b0>
 
     def completed(call, conn):
         run = Background(call)
@@ -198,7 +199,7 @@ conn = <psycopg.Connection [ACTIVE] (host=127.0.0.1 port=55433 database=env_8009
 E       AssertionError: call waits for a client that does not read
 E       assert not True
 
-poc/WORK-POC-06/tests/test_review_copy4.py:52: AssertionError
+poc/WORK-POC-06/tests/test_review_copy4.py:81: AssertionError
 =========================== short test summary info ============================
 FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_stalled_client_does_not_stop_reset
 FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_stalled_client_does_not_stop_archive
@@ -206,4 +207,4 @@ FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_stalled_client_does_n
 FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_stalled_client_does_not_stop_refused_submission
 FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_watcher_error_does_not_stop_reset
 FAILED poc/WORK-POC-06/tests/test_review_copy4.py::test_p1_other_sessions_survive
-6 failed, 2 passed in 322.86s (0:05:22)
+6 failed, 2 passed in 314.32s (0:05:14)
