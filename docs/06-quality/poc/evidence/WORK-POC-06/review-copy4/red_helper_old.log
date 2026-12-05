@@ -1,0 +1,100 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /private/tmp/claude-501/s/375930357484/scratchpad/review4/oldcode/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 11 items / 8 deselected / 3 selected
+
+poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_gives_session_open FAILED [ 33%]
+poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_does_not_stop_reset FAILED [ 66%]
+poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_does_not_stop_archive FAILED [100%]
+
+=================================== FAILURES ===================================
+___________ test_p2_1_own_uncommitted_role_change_gives_session_open ___________
+
+pg = <cluster.Cluster object at 0x109ed70e0>
+deliver = <function deliver.<locals>.<lambda> at 0x109f47240>
+work = Work(env=Env(db='env_773a856be52c493d', role='env_773a856be52c493d', generation=1), attempt=UUID('1ef859eb-8e17-4684-b9af-5e240cb82cdd'))
+caplog = <_pytest.logging.LogCaptureFixture object at 0x109ed7380>
+
+    def test_p2_1_own_uncommitted_role_change_gives_session_open(pg, deliver, work, caplog):
+        make_log(work.env)
+        op = submit.accept(pg, work.attempt, "k1")
+        conn = lock_own_role(work.env)
+        conn.execute("INSERT INTO agro.log VALUES (1)")
+        assert completed(lambda: deliver(op), conn) == "failed"
+>       assert "session_open" in caplog.text
+E       assert 'session_open' in "WARNING  submit:submit.py:74 submission failed: operation=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=FreezeFailed('consuming input failed: server closed the connection unexpectedly\\n\\tThis probably means the server terminated abnormally\\n\\tbefore or while processing the request.')\nWARNING  submit:submit.py:153 unfreeze failed: db=env_773a856be52c493d token=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=OperationalError('consuming input failed: server closed the connection unexpectedly\\n\\tThis probably means the server terminated abnormally\\n\\tbefore or while processing the request.')\n"
+E        +  where "WARNING  submit:submit.py:74 submission failed: operation=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=FreezeFailed('consuming input failed: server closed the connection unexpectedly\\n\\tThis probably means the server terminated abnormally\\n\\tbefore or while processing the request.')\nWARNING  submit:submit.py:153 unfreeze failed: db=env_773a856be52c493d token=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=OperationalError('consuming input failed: server closed the connection unexpectedly\\n\\tThis probably means the server terminated abnormally\\n\\tbefore or while processing the request.')\n" = <_pytest.logging.LogCaptureFixture object at 0x109ed7380>.text
+
+poc/WORK-POC-06/tests/test_review_copy3.py:124: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:74 submission failed: operation=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=FreezeFailed('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.')
+WARNING  submit:submit.py:153 unfreeze failed: db=env_773a856be52c493d token=faf18af8-ef5e-4543-bdd6-d8b29bbb6b91 err=OperationalError('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.')
+__________ test_p2_1_own_uncommitted_role_change_does_not_stop_reset ___________
+
+pg = <cluster.Cluster object at 0x109ed70e0>
+reset = <function reset.<locals>.<lambda> at 0x109f47920>
+work = Work(env=Env(db='env_a5260786615d93fc', role='env_a5260786615d93fc', generation=1), attempt=UUID('b4c0c146-083a-4d5f-b43f-497c2ff7b6c1'))
+
+    def test_p2_1_own_uncommitted_role_change_does_not_stop_reset(pg, reset, work):
+        conn = lock_own_role(work.env)
+>       new = completed(lambda: reset(work, 1), conn)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy3.py:134:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+call = <function test_p2_1_own_uncommitted_role_change_does_not_stop_reset.<locals>.<lambda> at 0x109f46480>
+conn = <psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 database=env_a5260786615d93fc) at 0x109f03020>
+
+    def completed(call, conn):
+        run = Background(call)
+        run.join(40)
+        hung = run.is_alive()
+        if hung:
+            # откат отпускает зависший вызов, иначе он помешает следующим тестам
+            conn.rollback()
+            run.wait()
+>       assert not hung, "call waits for a foreign transaction"
+E       AssertionError: call waits for a foreign transaction
+E       assert not True
+
+poc/WORK-POC-06/tests/test_review_copy3.py:45: AssertionError
+_________ test_p2_1_own_uncommitted_role_change_does_not_stop_archive __________
+
+archive = <function archive.<locals>.<lambda> at 0x109f47ec0>
+reopen = <function reopen.<locals>.<lambda> at 0x109f46520>
+work = Work(env=Env(db='env_dbe4ee3b399e70a6', role='env_dbe4ee3b399e70a6', generation=1), attempt=UUID('c57036b9-b1e4-47a8-a9a1-098427deb4cb'))
+
+    def test_p2_1_own_uncommitted_role_change_does_not_stop_archive(archive, reopen, work):
+        conn = lock_own_role(work.env)
+>       snap = completed(lambda: archive(work), conn)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy3.py:141:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+call = <function test_p2_1_own_uncommitted_role_change_does_not_stop_archive.<locals>.<lambda> at 0x109f45d00>
+conn = <psycopg.Connection [INTRANS] (host=127.0.0.1 port=55433 database=env_dbe4ee3b399e70a6) at 0x109f03b60>
+
+    def completed(call, conn):
+        run = Background(call)
+        run.join(40)
+        hung = run.is_alive()
+        if hung:
+            # откат отпускает зависший вызов, иначе он помешает следующим тестам
+            conn.rollback()
+            run.wait()
+        assert not hung, "call waits for a foreign transaction"
+>       assert run.error is None
+E       AssertionError: assert FreezeFailed('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.') is None
+E        +  where FreezeFailed('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.') = <Background(Thread-6, stopped daemon 6147059712)>.error
+
+poc/WORK-POC-06/tests/test_review_copy3.py:46: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  submit:submit.py:153 unfreeze failed: db=env_dbe4ee3b399e70a6 token=a6a1d8f2-da9d-4e7d-bd05-7bec487382cf err=OperationalError('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.')
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_gives_session_open
+FAILED poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_does_not_stop_reset
+FAILED poc/WORK-POC-06/tests/test_review_copy3.py::test_p2_1_own_uncommitted_role_change_does_not_stop_archive
+================== 3 failed, 8 deselected in 91.23s (0:01:31) ==================

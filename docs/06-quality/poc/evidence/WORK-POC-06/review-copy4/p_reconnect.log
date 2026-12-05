@@ -1,0 +1,30 @@
+  log 3817 cluster: terminating lock holder: pid=13355 role=env_cc9fa3a04629a675
+  log 6328 cluster: terminating lock holder: pid=13356 role=env_cc9fa3a04629a675
+submit 0 5.0s 'succeeded'
+  env dbs=['env_8dd87206160eb2c7'] login=True connect=True frozen=[(False,)]
+  recover 0.0s None
+  log 8808 cluster: terminating lock holder: pid=13357 role=env_cc9fa3a04629a675
+  log 11322 cluster: terminating lock holder: pid=13431 role=env_cc9fa3a04629a675
+submit 1 4.9s 'succeeded'
+  env dbs=['env_8dd87206160eb2c7'] login=True connect=True frozen=[(False,)]
+  recover 0.0s None
+  log 13784 cluster: terminating lock holder: pid=13392 role=env_cc9fa3a04629a675
+  log 16294 cluster: terminating lock holder: pid=13461 role=env_cc9fa3a04629a675
+submit 2 4.9s 'succeeded'
+  env dbs=['env_8dd87206160eb2c7'] login=True connect=True frozen=[(False,)]
+  recover 0.0s None
+  log 18711 cluster: terminating lock holder: pid=13531 role=env_cc9fa3a04629a675
+  log 21234 cluster: terminating lock holder: pid=13564 role=env_cc9fa3a04629a675
+archive 4.9s 'snap_59cb9195a4f87252'
+  env dbs=[] login=None connect=None frozen=[(False,)]
+locks taken by attacker: 27
+reopen 0.1s Env(db='env_62457ee9d82afae0', role='env_62457ee9d82afae0', generation=2)
+  log 24950 cluster: terminating lock holder: pid=13501 role=env_cc9fa3a04629a675
+reset 2.4s 'ok'
+  env dbs=[] login=None connect=None frozen=[]
+cleanup 0.0s None
+locks taken by attacker: 31
+recover after ok 0.0s None
+cleanup after ok 0.0s None
+leftover copies: []
+exit 0

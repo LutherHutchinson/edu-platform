@@ -1,0 +1,103 @@
+import logging
+import sys
+import threading
+import time
+
+import cluster
+import ledger
+import psycopg
+import snapshot
+import submit
+
+logging.basicConfig(level=logging.WARNING, format="  log %(relativeCreated)d %(name)s: %(message)s", stream=sys.stdout)
+pg = cluster.Cluster()
+pg.bootstrap()
+ledger.setup()
+
+
+def new():
+    env = pg.create_env()
+    ledger.register(env)
+    return env, ledger.new_attempt(env.db)
+
+
+def conn(env, **kw):
+    return cluster.connect(env.db, env.role, env.password, **kw)
+
+
+def sql(env, *stmts):
+    with conn(env) as c:
+        for s in stmts:
+            cur = c.execute(s)
+        return cur.fetchall() if cur.description else None
+
+
+def held(env, *stmts):
+    c = conn(env, autocommit=False)
+    c.execute("SET idle_in_transaction_session_timeout = 0")
+    for s in stmts:
+        c.execute(s)
+    return c
+
+
+def send(attempt, key="k1"):
+    return submit.run(pg, submit.accept(pg, attempt, key))
+
+
+def short(r):
+    if isinstance(r, BaseException):
+        return f"{type(r).__name__}: {(str(r).splitlines() or [''])[0][:160]}"
+    return repr(r)[:100]
+
+
+class Bg(threading.Thread):
+    def __init__(self, fn):
+        super().__init__(daemon=True)
+        self.fn, self.out, self.t = fn, None, None
+        self.start()
+
+    def run(self):
+        t = time.monotonic()
+        try:
+            self.out = self.fn()
+        except BaseException as e:
+            self.out = e
+        self.t = time.monotonic() - t
+
+    def show(self, label, wait):
+        self.join(wait)
+        if self.is_alive():
+            print(label, f"STILL RUNNING after {wait}s", flush=True)
+            return False
+        print(label, f"{self.t:.1f}s", short(self.out), flush=True)
+        return True
+
+
+def timed(label, fn):
+    t = time.monotonic()
+    try:
+        r = fn()
+        print(label, "ok", f"{time.monotonic() - t:.1f}s", short(r), flush=True)
+        return r
+    except Exception as e:
+        print(label, "FAIL", f"{time.monotonic() - t:.1f}s", short(e), flush=True)
+
+
+def activity(where="wait_event_type IS NOT NULL AND state <> 'idle'"):
+    q = ("SELECT pid, usename, datname, state, wait_event_type, wait_event, left(query, 70), pg_blocking_pids(pid)"
+         f" FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND {where}")
+    with cluster.admin() as c:
+        for row in c.execute(q).fetchall():
+            print("   ", row, flush=True)
+
+
+def envstate(env):
+    frz = env.db + snapshot.FROZEN_SUFFIX
+    with cluster.admin() as c:
+        dbs = [r[0] for r in c.execute("SELECT datname FROM pg_database WHERE datname IN (%s, %s)", [env.db, frz])]
+        role = c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname = %s", [env.role]).fetchone()
+        grant = None
+        if role and dbs:
+            grant = c.execute("SELECT has_database_privilege(%s, %s, 'CONNECT')", [env.role, dbs[0]]).fetchone()[0]
+    frozen = ledger.rows("SELECT frozen_by IS NOT NULL FROM environment WHERE db = %s", env.db)
+    print(f"  env dbs={dbs} login={role and role[0]} connect={grant} frozen={frozen}", flush=True)

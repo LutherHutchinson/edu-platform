@@ -1,38 +1,10 @@
 direction: consumer_to_provider
 sync:
-  audit: []
-  operations: []
-  storage: []
-  identity:
-  - audit
-  academic_structure:
-  - identity
-  - audit
-  environments:
-  - storage
-  - operations
-  - audit
-  knowledge:
-  - storage
   courses:
   - academic_structure
   - knowledge
   - audit
   - identity
-  execution:
-  - environments
-  - storage
-  - operations
-  - audit
-  backup:
-  - environments
-  - storage
-  - operations
-  - audit
-  notebooks:
-  - storage
-  - operations
-  - audit
   assignments:
   - courses
   - environments
@@ -40,6 +12,7 @@ sync:
   - storage
   - operations
   - audit
+  - identity
   projects:
   - courses
   - environments
@@ -47,6 +20,7 @@ sync:
   - storage
   - operations
   - audit
+  - identity
   assessment:
   - assignments
   - projects
@@ -54,8 +28,7 @@ sync:
   - storage
   - operations
   - audit
-  competencies:
-  - assessment
+  - identity
   attestation:
   - courses
   - assessment
@@ -63,23 +36,18 @@ sync:
   - environments
   - operations
   - audit
-  ai_assistant:
-  - courses
-  - knowledge
-  - assignments
-  - projects
-  - notebooks
-  - execution
+  - identity
+  competencies:
+  - assessment
+  - identity
+  knowledge:
+  - storage
+  - identity
+  notebooks:
+  - storage
   - operations
   - audit
-  analytics:
-  - academic_structure
-  - operations
-  - storage
-  notifications:
   - identity
-  - academic_structure
-  - operations
   content_management:
   - courses
   - knowledge
@@ -92,6 +60,59 @@ sync:
   - storage
   - operations
   - audit
-foreign_keys_status: pending
-events_status: pending
-
+  - identity
+  ai_assistant:
+  - courses
+  - knowledge
+  - assignments
+  - projects
+  - notebooks
+  - execution
+  - operations
+  - audit
+  - identity
+  identity:
+  - audit
+  academic_structure:
+  - identity
+  - audit
+  analytics:
+  - academic_structure
+  - operations
+  - storage
+  - identity
+  notifications:
+  - identity
+  - academic_structure
+  - operations
+  environments:
+  - storage
+  - operations
+  - audit
+  - identity
+  execution:
+  - environments
+  - storage
+  - operations
+  - audit
+  - identity
+  storage:
+  - identity
+  backup:
+  - environments
+  - storage
+  - operations
+  - audit
+  - identity
+  operations:
+  - identity
+  audit: []
+foreign_keys_status: draft
+events_status: partial
+events:
+- name: SubmissionAccepted
+  producer: assignments
+  consumers:
+  - assessment
+  - notifications
+  delivery: outbox

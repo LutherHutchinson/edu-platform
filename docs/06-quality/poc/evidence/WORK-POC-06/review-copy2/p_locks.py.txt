@@ -1,0 +1,44 @@
+"""Много объектов в учебной базе: REASSIGN OWNED берет блокировку на каждый в одной транзакции."""
+import logging
+import sys
+import time
+from common import *
+
+logging.basicConfig(level=logging.WARNING, format="%(message)s")
+with cluster.admin() as c:
+    print([c.execute(f"SHOW {n}").fetchone()[0] for n in ("max_locks_per_transaction", "max_connections")])
+
+for n in (int(a) for a in sys.argv[1:]):
+    env, attempt = new()
+    t = time.monotonic()
+    with conn(env) as c:
+        done = 0
+        while done < n:
+            c.execute(f"SELECT count(lo_create(0)) FROM generate_series(1, 2000)")
+            done += 2000
+    with cluster.admin(env.db) as c:
+        size = c.execute("SELECT pg_database_size(current_database())").fetchone()[0]
+    print("large objects", done, "size MB", round(size / 1e6, 1), "created in", round(time.monotonic() - t, 1))
+    t = time.monotonic()
+    status = send(attempt)
+    print(" send:", status, round(time.monotonic() - t, 1), "s")
+    if status == "succeeded":
+        import threading
+        res = []
+        def one():
+            try:
+                submit.check_copy(pg, attempt); res.append("ok")
+            except Exception as e:
+                res.append(f"{type(e).__name__}: {str(e).splitlines()[0]}")
+        one(); print(" single restore:", res[-1])
+        for k in (4, 8):
+            res.clear()
+            ts = [threading.Thread(target=one) for _ in range(k)]
+            [x.start() for x in ts]; [x.join() for x in ts]
+            print(f" {k} concurrent restores:", res)
+    else:
+        try:
+            submit.archive(pg, env.db); print(" archive ok")
+        except Exception as e:
+            print(" archive:", type(e).__name__, str(e).splitlines()[0])
+        break

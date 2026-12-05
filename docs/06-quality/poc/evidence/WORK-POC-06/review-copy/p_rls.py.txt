@@ -1,0 +1,18 @@
+from common import *
+pg = setup()
+env, att = new(pg)
+sql(env, "ALTER TABLE agro.field ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE agro.field FORCE ROW LEVEL SECURITY",
+    "CREATE POLICY own_small ON agro.field TO CURRENT_USER USING (id <= 5)",
+    "CREATE TABLE agro.two (n int)", "ALTER TABLE agro.two ENABLE ROW LEVEL SECURITY",
+    "CREATE POLICY pub ON agro.two USING (true)")
+POL = "SELECT tablename, policyname, roles::text, qual FROM pg_policies ORDER BY 1,2"
+print("source policies", adm(env.db, POL))
+print("source rows seen by owner", sql(env, "SELECT count(*) FROM agro.field"))
+print("send", send(pg, att))
+copy = submit.check_copy(pg, att)
+print("check copy policies", adm(copy.db, POL))
+print("copy rows seen by owner", sql(copy, "SELECT count(*) FROM agro.field"))
+print("live policies after send", adm(env.db, POL))
+new_env = submit.reset(pg, env.db, 1)
+print("after reset policies", adm(new_env.db, POL), sql(new_env, "SELECT count(*) FROM agro.field"))

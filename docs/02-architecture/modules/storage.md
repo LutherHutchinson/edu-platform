@@ -9,7 +9,7 @@
 StoredObject, File, FileVersion, FileCollection, UploadSession, ArtifactManifest, ManifestEntry, RetentionPolicy
 
 ## Синхронные зависимости
-Нет
+identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

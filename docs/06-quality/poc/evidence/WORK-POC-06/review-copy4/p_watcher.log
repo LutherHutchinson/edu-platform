@@ -1,0 +1,19 @@
+  log 1539 cluster: lock watcher failed: waiter=18606 err=OperationalError('injected: too many clients already')
+  log 8546 submit: submission failed: operation=aa84b2c1-3f90-484d-a7cb-426fdf40b2cf err=FreezeFailed('canceling statement due to lock timeout')
+submission with one failed watcher connect 8.2s 'failed'
+  env dbs=['env_7dd18ebae3868a1a'] login=True connect=True frozen=[(False,)]
+recover ok 0.0s None
+== platform holder together with a student holder: student is terminated although the call fails
+  log 11125 cluster: terminating lock holder: pid=18677 role=env_943aa998915f0b61
+  log 16830 submit: submission failed: operation=f38b4f6a-1b2e-407a-9c8f-1fbcbbad88d8 err=FreezeFailed('canceling statement due to lock timeout')
+submission 8.1s 'failed'
+student holder terminated
+  env dbs=['env_e414217e73e43d3b'] login=True connect=True frozen=[(False,)]
+recover ok 0.0s None
+  env dbs=['env_e414217e73e43d3b'] login=True connect=True frozen=[(False,)]
+== busy queue, no redelivery: recover does not thaw
+delivery 1 FAIL 0.6s QueueBusy: ownership transfer queue timeout
+recover ok 0.0s None
+  env dbs=['env_dbaa505aa44302b4_frz'] login=False connect=True frozen=[(True,)]
+student login FAIL 0.0s OperationalError: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  role "env_dbaa505aa44302b4" is not permitted to log in
+exit 0

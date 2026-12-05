@@ -9,7 +9,7 @@
 Competency, CompetencyEvidence
 
 ## Синхронные зависимости
-assessment
+assessment, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

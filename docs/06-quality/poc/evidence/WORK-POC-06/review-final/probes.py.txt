@@ -1,0 +1,190 @@
+"""Пробы итогового ревью WORK-POC-06."""
+import os, sys, tempfile, threading, traceback, uuid
+from pathlib import Path
+
+import cluster, ledger, psycopg, snapshot, storage, submit
+
+pg = cluster.Cluster(); pg.bootstrap(); ledger.setup()
+store = storage.Store(Path(tempfile.mkdtemp(dir=Path(__file__).parent)) / "store")
+
+
+def new():
+    env = pg.create_env(); ledger.register(env)
+    return env, ledger.new_attempt(env.db)
+
+
+def sql(env, *st):
+    with cluster.connect(env.db, env.role, env.password) as c:
+        for s in st:
+            cur = c.execute(s)
+        return cur.fetchall() if cur.description else None
+
+
+def send(a, key="k1"):
+    return submit.run(pg, store, submit.accept(pg, a, key))
+
+
+def err(fn):
+    try:
+        return "ok: %r" % (fn(),)
+    except Exception as e:
+        return f"{type(e).__name__}: {str(e).strip()[:230]}"
+
+
+def state(db):
+    with cluster.admin() as c:
+        return c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [db]).fetchone(), \
+            ledger.rows("SELECT frozen_by IS NOT NULL FROM environment WHERE name=%s", db)
+
+
+def envs():
+    with cluster.admin() as c:
+        return {r[0] for r in c.execute("SELECT datname FROM pg_database WHERE datname LIKE 'env%%'")}
+
+
+def p_platform_app():
+    with ledger.app(autocommit=False) as c:
+        print("public schema owner:", c.execute("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname='public'").fetchone())
+        for t in ("grade", "submission", "artifact"):
+            print(f"DROP TABLE {t}:", err(lambda: c.execute(f"DROP TABLE {t}") and "allowed"))
+        c.rollback()
+    print("grades after rollback:", ledger.rows("SELECT count(*) FROM grade"))
+
+
+def p_sealed_create():
+    env, a = new(); send(a)
+    m = ledger.submissions(a)[0][2]
+    print("create() on sealed:", err(lambda: store.create(m)))
+    print("manifest now:", store.read(m)["status"], store.read(m)["entries"])
+
+
+def p_commit_blip():
+    env, a = new(); sql(env, "CREATE TABLE agro.log(n int)")
+    op = submit.accept(pg, a, "k1"); orig = submit.commit
+    def blip(*args):
+        submit.commit = orig
+        raise psycopg.OperationalError("platform db blip")
+    submit.commit = blip
+    print("first run:", err(lambda: submit.run(pg, store, op)))
+    print("op/attempt:", ledger.rows("SELECT o.status,a.status FROM operation o JOIN attempt a ON a.id=o.attempt WHERE o.id=%s", op))
+    print("student write while submitting:", err(lambda: sql(env, "INSERT INTO agro.log VALUES (1)")))
+    print("redelivery:", err(lambda: submit.run(pg, store, op)))
+    print("live rows:", sql(env, "SELECT count(*) FROM agro.log"), "snapshot rows:", sql(submit.check_copy(pg, store, a), "SELECT count(*) FROM agro.log"))
+
+
+def p_zombie():
+    env, a = new(); sql(env, "CREATE TABLE agro.log(n int)")
+    op = submit.accept(pg, a, "k1"); orig = snapshot.dump; info = {}
+    def dump(*args):
+        snapshot.dump = orig
+        with cluster.admin(cluster.PLATFORM_DB) as c:
+            info["killed"] = c.execute("SELECT pg_terminate_backend(pid,2000) FROM pg_locks WHERE locktype='advisory'").fetchall()
+        info["B"] = submit.run(pg, store, op)
+        info["sha_commit"] = store.read(op.hex)["entries"][submit.DUMP]
+        info["write"] = err(lambda: sql(env, "INSERT INTO agro.log VALUES (1)"))
+        orig(*args)
+    snapshot.dump = dump
+    info["A"] = err(lambda: submit.run(pg, store, op))
+    print(info)
+    art = ledger.rows("SELECT sha256 FROM artifact WHERE attempt=%s", a)[0][0]
+    now = store.read(op.hex)["entries"][submit.DUMP]
+    print("artifact==manifest:", art == now, "submissions:", len(ledger.submissions(a)))
+    print("rows in submitted snapshot (write came after commit):", sql(submit.check_copy(pg, store, a), "SELECT count(*) FROM agro.log"))
+
+
+def p_matview():
+    env, a = new()
+    sql(env, "CREATE TABLE agro.s(n int)", "INSERT INTO agro.s VALUES (1)",
+        "CREATE MATERIALIZED VIEW agro.m AS SELECT count(*) AS c FROM agro.s", "INSERT INTO agro.s VALUES (2)")
+    print("source matview:", sql(env, "SELECT c FROM agro.m"))
+    print("send:", send(a), "copy matview:", sql(submit.check_copy(pg, store, a), "SELECT c FROM agro.m"))
+
+
+FN = "CREATE OR REPLACE FUNCTION agro.ok(n int) RETURNS boolean IMMUTABLE LANGUAGE plpgsql AS $$ BEGIN RETURN {}; END $$"
+BROKEN = [FN.format("true"), "CREATE TABLE agro.t(n int CHECK (agro.ok(n)))", "INSERT INTO agro.t VALUES (1)", FN.format("false")]
+PATH = ["SET search_path = agro", "CREATE FUNCTION agro.f(n int) RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN PERFORM 1 FROM field; RETURN true; END $$",
+        "CREATE TABLE agro.t(n int CHECK (agro.f(n)))", "INSERT INTO agro.t VALUES (1)"]
+
+
+def p_unrestorable():
+    for name, st in (("replaced CHECK function", BROKEN), ("unqualified name in index function", PATH)):
+        env, a = new(); sql(env, *st)
+        print(name, "| send:", send(a))
+        print(" check_copy:", err(lambda: submit.check_copy(pg, store, a).db))
+        print(" reset:", err(lambda: submit.reset(pg, store, env.db, 1).db))
+    env, a = new(); sql(env, *BROKEN)
+    m = submit.archive(pg, store, env.db)
+    with cluster.admin() as c:
+        print("archive ok, db exists:", cluster._db_exists(c, env.db))
+    print(" reopen:", err(lambda: submit.reopen(pg, store, env.db, m).db))
+
+
+def p_unfreeze_lost():
+    env, a = new(); orig = snapshot.unfreeze
+    def down(*args):
+        raise psycopg.OperationalError("control channel is down")
+    snapshot.unfreeze = down
+    print("run returns:", err(lambda: send(a)))
+    snapshot.unfreeze = orig
+    print("(rolcanlogin, frozen):", state(env.db), "login:", err(lambda: sql(env, "SELECT 1")))
+    env, _ = new(); snapshot.unfreeze = down
+    print("archive:", err(lambda: submit.take and submit.archive(pg, storage.Store(store.root), env.db) and "done"))
+    snapshot.unfreeze = orig
+    env, _ = new(); sql(env, "REVOKE SELECT ON agro.reading FROM CURRENT_USER"); snapshot.unfreeze = down
+    print("failed archive with lost unfreeze:", err(lambda: submit.archive(pg, store, env.db)))
+    snapshot.unfreeze = orig
+    print("state:", state(env.db), "retry archive:", err(lambda: submit.archive(pg, store, env.db)))
+
+
+def p_late_reopen():
+    env, _ = new()
+    m = submit.archive(pg, store, env.db)
+    first = submit.reopen(pg, store, env.db, m)
+    sql(first, "CREATE TABLE agro.work(n int)")
+    second = submit.reopen(pg, store, env.db, m)
+    print("pointer:", ledger.environment(env.db) == (second.db, second.generation), "gen", first.generation, second.generation)
+    print("work in current env:", sql(second, "SELECT to_regclass('agro.work')::text"), "old env still login:", err(lambda: sql(first, "SELECT 1")))
+    other, _ = new(); sql(other, "CREATE TABLE agro.mine(n int)")
+    got = submit.reopen(pg, store, other.db, m)
+    print("reopen of live env with foreign manifest accepted:", got.generation, sql(got, "SELECT to_regclass('agro.mine')::text"))
+
+
+def p_reset_after_archive():
+    env, _ = new(); submit.archive(pg, store, env.db); before = envs()
+    print("reset of archived:", err(lambda: submit.reset(pg, store, env.db, 1)))
+    print("leaked databases:", len(envs() - before), "pointer:", ledger.environment(env.db) == (env.db, 1))
+
+
+def p_dump_timeout_path():
+    env, _ = new(); snapshot.DUMP_TIMEOUT = 3
+    with cluster.admin(env.db) as c, c.transaction():
+        c.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
+        print(err(lambda: snapshot.dump(pg, env.db, store.root / "x.dump")))
+    snapshot.DUMP_TIMEOUT = 60
+
+
+def p_truncate():
+    env, _ = new()
+    sql(env, "SELECT lo_from_bytea(0, 'blob'::bytea)", "CREATE MATERIALIZED VIEW agro.m AS SELECT 1")
+    path = store.root / "t.dump"; snapshot.dump(pg, env.db, path); data = path.read_bytes(); n = len(data)
+    cuts = sorted({n - k for k in range(1, 41)} | {n * k // 40 for k in range(1, 40)})
+    ok = []
+    for cut in cuts:
+        path.write_bytes(data[:cut])
+        if err(lambda: snapshot.verify(pg, path)).startswith("ok"):
+            ok.append(cut)
+    print("size", n, "cuts", len(cuts), "accepted by verify:", ok)
+
+
+def p_role_settings():
+    env, a = new(); sql(env, f"ALTER ROLE {env.role} SET search_path = agro")
+    send(a); copy = submit.check_copy(pg, store, a)
+    print("source:", sql(env, "SHOW search_path"), "copy:", sql(copy, "SHOW search_path"))
+
+
+for name in sys.argv[1:] or [n for n in list(globals()) if n.startswith("p_")]:
+    print(f"\n== {name}", flush=True)
+    try:
+        globals()[name]()
+    except Exception:
+        traceback.print_exc()

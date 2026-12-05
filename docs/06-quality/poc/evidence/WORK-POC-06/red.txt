@@ -1,0 +1,708 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 47 items
+
+poc/WORK-POC-06/tests/test_archive.py::test_b18_ac_006_14_archived_state_is_restored PASSED [  2%]
+poc/WORK-POC-06/tests/test_archive.py::test_b18_ac_006_15_failed_snapshot_keeps_database FAILED [  4%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_reset_during_freeze_conflicts FAILED [  6%]
+poc/WORK-POC-06/tests/test_failures.py::test_c10_ac_006_07_old_generation_is_not_committed FAILED [  8%]
+poc/WORK-POC-06/tests/test_failures.py::test_c11_stale_unfreeze_keeps_new_freeze FAILED [ 10%]
+poc/WORK-POC-06/tests/test_failures.py::test_c11_late_commit_of_failed_operation_rejected FAILED [ 12%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_freeze] PASSED [ 14%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_dump] PASSED [ 17%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_seal] PASSED [ 19%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit] FAILED [ 21%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_truncated_dump_is_not_sealed FAILED [ 23%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_object_changed_before_seal FAILED [ 25%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_oversized_dump_is_not_sealed FAILED [ 27%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_dump_timeout_is_not_sealed FAILED [ 29%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_replaced_object_is_not_restored FAILED [ 31%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_idle_session_cannot_write_after_freeze FAILED [ 34%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_running_write_is_whole_or_absent PASSED [ 36%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c04_ac_009_15_no_commit_after_freeze_confirmed FAILED [ 38%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c05_connect_racing_freeze_leaves_no_writer FAILED [ 40%]
+poc/WORK-POC-06/tests/test_freeze.py::test_n06_student_settings_do_not_bypass_freeze FAILED [ 42%]
+poc/WORK-POC-06/tests/test_freeze.py::test_n06_new_password_does_not_bypass_freeze FAILED [ 44%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c08_dump_waits_for_unknown_backend FAILED [ 46%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c08_unconfirmed_termination_means_no_dump FAILED [ 48%]
+poc/WORK-POC-06/tests/test_freeze.py::test_b09_drain_over_limit_fails_submission FAILED [ 51%]
+poc/WORK-POC-06/tests/test_freeze.py::test_b09_lost_control_request_fails_submission FAILED [ 53%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[check] FAILED [ 55%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[index] PASSED [ 57%]
+poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[matview] PASSED [ 59%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[forced_rls] FAILED [ 61%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[revoked_select] FAILED [ 63%]
+poc/WORK-POC-06/tests/test_restore.py::test_n17_dump_error_is_reported FAILED [ 65%]
+poc/WORK-POC-06/tests/test_submit.py::test_p01_submission_restores_same_state PASSED [ 68%]
+poc/WORK-POC-06/tests/test_submit.py::test_p02_later_changes_do_not_reach_snapshot PASSED [ 70%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_check_copy_is_new_database_and_role PASSED [ 72%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_ac_006_16_reset_returns_last_submission PASSED [ 74%]
+poc/WORK-POC-06/tests/test_submit.py::test_p03_reset_without_submission_uses_template PASSED [ 76%]
+poc/WORK-POC-06/tests/test_submit.py::test_n07_open_transaction_blocks_accept PASSED [ 78%]
+poc/WORK-POC-06/tests/test_submit.py::test_c14_same_key_concurrently_gives_one_result FAILED [ 80%]
+poc/WORK-POC-06/tests/test_submit.py::test_c14_different_keys_conflict PASSED [ 82%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE submission SET manifest = 'x'] PASSED [ 85%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM submission] PASSED [ 87%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE artifact SET sha256 = 'x'] PASSED [ 89%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM artifact] PASSED [ 91%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[UPDATE grade SET score = 0] PASSED [ 93%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[DELETE FROM grade] PASSED [ 95%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_records_are_immutable[INSERT INTO grade VALUES (3, 0)] PASSED [ 97%]
+poc/WORK-POC-06/tests/test_submit.py::test_n15_ac_012_09_sealed_object_survives_delete FAILED [100%]
+
+=================================== FAILURES ===================================
+______________ test_b18_ac_006_15_failed_snapshot_keeps_database _______________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a29bc50>
+work = Work(env=Env(db='env_654a8acbe3ae8bd0', role='env_654a8acbe3ae8bd0', generation=1), attempt=UUID('3afd5881-3acb-4ff5-be9c-f03880ab3165'))
+
+    def test_b18_ac_006_15_failed_snapshot_keeps_database(pg, store, work):
+        run_sql(work.env, "REVOKE SELECT ON agro.reading FROM CURRENT_USER")
+>       with pytest.raises(snapshot.SnapshotError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE SnapshotError
+
+poc/WORK-POC-06/tests/test_archive.py:20: Failed
+____________________ test_c10_reset_during_freeze_conflicts ____________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a29bed0>
+send = <function send.<locals>.make at 0x10a35b1a0>
+work = Work(env=Env(db='env_4b119493133ff5ee', role='env_4b119493133ff5ee', generation=1), attempt=UUID('d0b25590-6e8e-4845-b357-cd282473ea84'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a2b6190>
+
+    def test_c10_reset_during_freeze_conflicts(pg, store, send, work, monkeypatch):
+        seen = []
+
+        def reset():
+            try:
+                submit.reset(pg, store, work.name, 1)
+            except Exception as err:
+                seen.append(err)
+
+        during_dump(monkeypatch, reset)
+>       assert send(work) == "succeeded"
+               ^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_failures.py:40:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:57: in make
+    return submit.run(pg, store, op)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/submit.py:61: in run
+    snapshot.unfreeze(pg, db, op)
+poc/WORK-POC-06/snapshot.py:55: in unfreeze
+    conn.execute(sql.SQL("ALTER ROLE {} RESET default_transaction_read_only").format(sql.Identifier(db)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x10a2b2d50>
+query = Composed([SQL('ALTER ROLE '), Identifier('env_4b119493133ff5ee'), SQL(' RESET default_transaction_read_only')])
+params = None, prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.UndefinedObject: role "env_4b119493133ff5ee" does not exist
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: UndefinedObject
+______________ test_c10_ac_006_07_old_generation_is_not_committed ______________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a2b68b0>
+send = <function send.<locals>.make at 0x10a35b420>
+work = Work(env=Env(db='env_eae892b427f0b746', role='env_eae892b427f0b746', generation=1), attempt=UUID('51913985-752c-4f75-89c6-618627f7cc1f'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a2b6b10>
+
+    def test_c10_ac_006_07_old_generation_is_not_committed(pg, store, send, work, monkeypatch):
+        bump = "UPDATE environment SET generation = 2 WHERE name = %s"
+        during_dump(monkeypatch, lambda: ledger.rows(bump, work.name))
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:48: AssertionError
+___________________ test_c11_stale_unfreeze_keeps_new_freeze ___________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_969ccb8abc23119d', role='env_969ccb8abc23119d', generation=1), attempt=UUID('49bdb06e-62aa-4c78-b355-fc26516ef2d9'))
+
+    def test_c11_stale_unfreeze_keeps_new_freeze(pg, work):
+        old, new = uuid.uuid4(), uuid.uuid4()
+        snapshot.freeze(pg, work.env.db, old)
+        snapshot.unfreeze(pg, work.env.db, old)
+        snapshot.freeze(pg, work.env.db, new)
+        try:
+            snapshot.unfreeze(pg, work.env.db, old)
+>           with pytest.raises(psycopg.Error):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE Error
+
+poc/WORK-POC-06/tests/test_failures.py:59: Failed
+______________ test_c11_late_commit_of_failed_operation_rejected _______________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a2b7360>
+work = Work(env=Env(db='env_4a0b17e34428b1df', role='env_4a0b17e34428b1df', generation=1), attempt=UUID('2f3fbfb7-a175-45f4-8a0c-3dadb28b54db'))
+
+    def test_c11_late_commit_of_failed_operation_rejected(pg, store, work):
+        old = submit.accept(pg, work.attempt, "k1")
+        manifest = submit.take(pg, store, work.env.db)
+        submit.fail(old)
+        submit.accept(pg, work.attempt, "k2")
+>       with pytest.raises(submit.Conflict):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+poc/WORK-POC-06/tests/test_failures.py:71: Failed
+____________ test_b12_ac_009_16_redelivery_after_kill[after_commit] ____________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a2be050>
+work = Work(env=Env(db='env_4aa407723128d5a5', role='env_4aa407723128d5a5', generation=1), attempt=UUID('2979e06d-5869-4e19-8be2-934010ecd5fa'))
+point = 'after_commit'
+
+    @pytest.mark.parametrize("point", ["after_freeze", "after_dump", "after_seal", "after_commit"])
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+        assert submit.run(pg, store, op) == "succeeded"
+        assert len(ledger.submissions(work.attempt)) == 1
+        assert ledger.rows("SELECT count(*) FROM artifact WHERE attempt = %s", work.attempt) == [(1,)]
+        assert ledger.rows("SELECT count(*) FROM outbox WHERE attempt = %s", work.attempt) == [(1,)]
+>       run_sql(work.env, "CREATE TABLE agro.after (n int)")
+
+poc/WORK-POC-06/tests/test_failures.py:94:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:97: in run_sql
+    cur = conn.execute(statement)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x10a2b3890>
+query = 'CREATE TABLE agro.after (n int)', params = None, prepare = None
+binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.ReadOnlySqlTransaction: cannot execute CREATE TABLE in a read-only transaction
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: ReadOnlySqlTransaction
+____________________ test_b13_truncated_dump_is_not_sealed _____________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a2bef50>
+send = <function send.<locals>.make at 0x10a3291c0>
+work = Work(env=Env(db='env_a704b72c07809093', role='env_a704b72c07809093', generation=1), attempt=UUID('ea0b281e-5d2a-4efd-89e7-f7683cacfb4c'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a3b0050>
+
+    def test_b13_truncated_dump_is_not_sealed(pg, store, send, work, monkeypatch):
+        original = snapshot.dump
+
+        def truncated(pg, db, path):
+            original(pg, db, path)
+            os.truncate(path, path.stat().st_size // 2)
+
+        monkeypatch.setattr(snapshot, "dump", truncated)
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:111: AssertionError
+_____________________ test_b13_object_changed_before_seal ______________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a2f57c0>
+send = <function send.<locals>.make at 0x10a328720>
+work = Work(env=Env(db='env_f769ee8669d8a8eb', role='env_f769ee8669d8a8eb', generation=1), attempt=UUID('95b5e9ad-16b6-4301-ac88-83d164ec718b'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a3c9bf0>
+
+    def test_b13_object_changed_before_seal(pg, store, send, work, monkeypatch):
+        original = storage.Store.add
+
+        def damaged(self, manifest, name, path):
+            sha = original(self, manifest, name, path)
+            self.object(sha).write_bytes(b"damaged")
+            return sha
+
+        monkeypatch.setattr(storage.Store, "add", damaged)
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:124: AssertionError
+____________________ test_b13_oversized_dump_is_not_sealed _____________________
+
+store = <storage.Store object at 0x10a2f6120>
+send = <function send.<locals>.make at 0x10a329940>
+work = Work(env=Env(db='env_e27db3f7526809be', role='env_e27db3f7526809be', generation=1), attempt=UUID('d109e22a-e409-4815-8c25-44516549ecad'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a3ca030>
+
+    def test_b13_oversized_dump_is_not_sealed(store, send, work, monkeypatch):
+        monkeypatch.setattr(snapshot, "MAX_DUMP", 1024)
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:130: AssertionError
+_____________________ test_b13_dump_timeout_is_not_sealed ______________________
+
+store = <storage.Store object at 0x10a37f3f0>
+send = <function send.<locals>.make at 0x10a329f80>
+work = Work(env=Env(db='env_3a42029cbad68a68', role='env_3a42029cbad68a68', generation=1), attempt=UUID('51514a45-84af-4ba1-a864-1866bb2b096f'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a2bf050>
+
+    def test_b13_dump_timeout_is_not_sealed(store, send, work, monkeypatch):
+        monkeypatch.setattr(snapshot, "DUMP_TIMEOUT", 3)
+        with cluster.admin(work.env.db) as conn, conn.transaction():
+            conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
+>           assert send(work) == "failed"
+E           AssertionError: assert 'succeeded' == 'failed'
+E
+E             - failed
+E             + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:138: AssertionError
+___________________ test_b13_replaced_object_is_not_restored ___________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a3a9c50>
+send = <function send.<locals>.make at 0x10a35bec0>
+work = Work(env=Env(db='env_031b27a76779c53b', role='env_031b27a76779c53b', generation=1), attempt=UUID('9a6e21b8-4c89-4151-9fa8-f11082c03ae8'))
+
+    def test_b13_replaced_object_is_not_restored(pg, store, send, work):
+        assert send(work) == "succeeded"
+        manifest = ledger.submissions(work.attempt)[0][2]
+        other = pg.create_env()
+        with student(other) as conn:
+            conn.execute("CREATE TABLE agro.foreign_data (n int)")
+        path = store.fetch(manifest, submit.DUMP)
+        path.write_bytes(store.fetch(submit.take(pg, store, other.db), submit.DUMP).read_bytes())
+>       with pytest.raises(storage.Broken):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Broken
+
+poc/WORK-POC-06/tests/test_failures.py:153: Failed
+_______________ test_c04_idle_session_cannot_write_after_freeze ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_b4170c17bb81f386', role='env_b4170c17bb81f386', generation=1), attempt=UUID('1fd51e08-d1cf-420b-a3c2-e6873de5f9d9'))
+
+    def test_c04_idle_session_cannot_write_after_freeze(pg, work):
+        make_log(work.env)
+        with student(work.env) as conn:
+            conn.execute(INSERT)
+            with frozen(pg, work.env.db):
+>               assert_write_rejected(conn)
+
+poc/WORK-POC-06/tests/test_freeze.py:36:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = <psycopg.Connection [BAD] at 0x10a2b24e0>
+
+    def assert_write_rejected(conn):
+>       with pytest.raises(psycopg.Error):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Error
+
+poc/WORK-POC-06/tests/test_freeze.py:27: Failed
+_____________ test_c04_ac_009_15_no_commit_after_freeze_confirmed ______________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_4890ee11d42d8cdf', role='env_4890ee11d42d8cdf', generation=1), attempt=UUID('90f8e809-ae76-47d3-90e3-88c9abf7dfec'))
+
+    def test_c04_ac_009_15_no_commit_after_freeze_confirmed(pg, work):
+        make_log(work.env)
+        stop = False
+
+        def hammer():
+            with contextlib.suppress(psycopg.Error), student(work.env) as conn:
+                while not stop:
+                    conn.execute(INSERT)
+
+        writer = Background(hammer)
+        time.sleep(0.3)
+        try:
+            with frozen(pg, work.env.db):
+                at_freeze = log_count(work.env.db)
+                time.sleep(0.5)
+>               assert log_count(work.env.db) == at_freeze
+E               AssertionError: assert 3558 == 1128
+E                +  where 3558 = log_count('env_4890ee11d42d8cdf')
+E                +    where 'env_4890ee11d42d8cdf' = Env(db='env_4890ee11d42d8cdf', role='env_4890ee11d42d8cdf', generation=1).db
+E                +      where Env(db='env_4890ee11d42d8cdf', role='env_4890ee11d42d8cdf', generation=1) = Work(env=Env(db='env_4890ee11d42d8cdf', role='env_4890ee11d42d8cdf', generation=1), attempt=UUID('90f8e809-ae76-47d3-90e3-88c9abf7dfec')).env
+
+poc/WORK-POC-06/tests/test_freeze.py:67: AssertionError
+_______________ test_c05_connect_racing_freeze_leaves_no_writer ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_f4eff54e4b2d27fa', role='env_f4eff54e4b2d27fa', generation=1), attempt=UUID('ae636251-55b1-4d67-a605-38a72356da07'))
+
+    def test_c05_connect_racing_freeze_leaves_no_writer(pg, work):
+        make_log(work.env)
+        stop = False
+
+        def reconnect():
+            while not stop:
+                with contextlib.suppress(psycopg.Error):
+                    run_sql(work.env, INSERT)
+
+        writers = [Background(reconnect) for _ in range(2)]
+        try:
+            for _ in range(10):
+                time.sleep(0.1)
+                with frozen(pg, work.env.db):
+                    at_freeze = log_count(work.env.db)
+                    time.sleep(0.2)
+                    assert log_count(work.env.db) == at_freeze
+                    with cluster.admin() as conn:
+>                       assert snapshot.backends(conn, work.env.role) == []
+E                       assert [2684] == []
+E
+E                         Left contains one more item: 2684
+E
+E                         Full diff: (-: missing in left side, +: extra in left side)
+E                         - []
+E                         + [
+E                         +     2684,
+E                         + ]
+
+poc/WORK-POC-06/tests/test_freeze.py:91: AssertionError
+________________ test_n06_student_settings_do_not_bypass_freeze ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_c0aad89b05eb7003', role='env_c0aad89b05eb7003', generation=1), attempt=UUID('d33ed736-846e-41d9-9532-7fd9f0d5314a'))
+
+    def test_n06_student_settings_do_not_bypass_freeze(pg, work):
+        make_log(work.env)
+        run_sql(work.env, f"ALTER ROLE {work.env.role} SET default_transaction_read_only = off")
+        with student(work.env) as conn:
+            conn.execute("SET default_transaction_read_only = off")
+            with frozen(pg, work.env.db):
+                with contextlib.suppress(psycopg.Error):
+                    conn.execute("SET default_transaction_read_only = off")
+>               assert_write_rejected(conn)
+
+poc/WORK-POC-06/tests/test_freeze.py:106:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = <psycopg.Connection [BAD] at 0x10a2f58b0>
+
+    def assert_write_rejected(conn):
+>       with pytest.raises(psycopg.Error):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Error
+
+poc/WORK-POC-06/tests/test_freeze.py:27: Failed
+_________________ test_n06_new_password_does_not_bypass_freeze _________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_c225c528ec6e73cc', role='env_c225c528ec6e73cc', generation=1), attempt=UUID('09d2691d-1784-4b51-9cd9-e7fbb776d308'))
+
+    def test_n06_new_password_does_not_bypass_freeze(pg, work):
+        run_sql(work.env, f"ALTER ROLE {work.env.role} PASSWORD 'changed-by-student'")
+        changed = cluster.Env(work.env.db, work.env.role, "changed-by-student")
+        run_sql(changed, "SELECT 1")
+        with frozen(pg, work.env.db):
+>           with pytest.raises(psycopg.OperationalError):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_freeze.py:116: Failed
+___________________ test_c08_dump_waits_for_unknown_backend ____________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+send = <function send.<locals>.make at 0x10a398220>
+work = Work(env=Env(db='env_e54940adf80d4678', role='env_e54940adf80d4678', generation=1), attempt=UUID('7e4bdae3-cb0e-4730-873f-ce21cfa54dfd'))
+make_runner = <function make_runner.<locals>.make at 0x10a3987c0>
+tmp_path = PosixPath('/private/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/pytest-of-mariabychkova/pytest-5/test_c08_dump_waits_for_unknow0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a2bd850>
+
+    def test_c08_dump_waits_for_unknown_backend(pg, send, work, make_runner, tmp_path, monkeypatch):
+        proxy = unknown_run(pg, work, make_runner, tmp_path, monkeypatch)
+        original = snapshot.dump
+        alive = []
+
+        def checked(pg, db, path):
+            with cluster.admin() as conn:
+                alive.extend(snapshot.backends(conn, db))
+            original(pg, db, path)
+
+        monkeypatch.setattr(snapshot, "dump", checked)
+        try:
+            assert send(work) == "succeeded"
+        finally:
+            proxy.close()
+>       assert alive == []
+E       assert [2719] == []
+E
+E         Left contains one more item: 2719
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E         - []
+E         + [
+E         +     2719,
+E         + ]
+
+poc/WORK-POC-06/tests/test_freeze.py:151: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  runner:runner.py:103 backend state unknown: execution=55d68407-75fc-4609-98eb-aaa6e2269a44 err=OperationalError('control channel is down')
+________________ test_c08_unconfirmed_termination_means_no_dump ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+send = <function send.<locals>.make at 0x10a398540>
+work = Work(env=Env(db='env_fc4170522f36f9c6', role='env_fc4170522f36f9c6', generation=1), attempt=UUID('a8f1130f-f643-4e2a-8c98-098e7630097e'))
+make_runner = <function make_runner.<locals>.make at 0x10a398860>
+tmp_path = PosixPath('/private/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/pytest-of-mariabychkova/pytest-5/test_c08_unconfirmed_terminati0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a450140>
+
+    def test_c08_unconfirmed_termination_means_no_dump(pg, send, work, make_runner, tmp_path, monkeypatch):
+        proxy = unknown_run(pg, work, make_runner, tmp_path, monkeypatch)
+        monkeypatch.setattr(snapshot, "terminate", lambda conn, pid: None)
+        monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", 0.5)
+        monkeypatch.setattr(snapshot, "FREEZE_TIMEOUT", 2.0)
+        dumped = []
+        original = snapshot.dump
+        monkeypatch.setattr(snapshot, "dump", lambda *args: dumped.append(args) or original(*args))
+        try:
+>           assert send(work) == "failed"
+E           AssertionError: assert 'succeeded' == 'failed'
+E
+E             - failed
+E             + succeeded
+
+poc/WORK-POC-06/tests/test_freeze.py:163: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  runner:runner.py:103 backend state unknown: execution=1237c2a2-3255-45f7-84a9-6898e238acaf err=OperationalError('control channel is down')
+__________________ test_b09_drain_over_limit_fails_submission __________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+send = <function send.<locals>.make at 0x10a39a2a0>
+work = Work(env=Env(db='env_715f306055d5cbd7', role='env_715f306055d5cbd7', generation=1), attempt=UUID('daa398e1-e1e5-44a1-afcb-d7e115bdf938'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a450d70>
+
+    def test_b09_drain_over_limit_fails_submission(pg, send, work, monkeypatch):
+        monkeypatch.setattr(snapshot, "terminate", lambda conn, pid: None)
+        monkeypatch.setattr(snapshot, "DRAIN_TIMEOUT", 0.5)
+        monkeypatch.setattr(snapshot, "FREEZE_TIMEOUT", 2.0)
+        writer = Background(lambda: run_sql(work.env, "SELECT pg_sleep(8) /* b09 */"))
+        wait_active(work.env.db, "b09")
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_freeze.py:182: AssertionError
+________________ test_b09_lost_control_request_fails_submission ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a47c3c0>
+work = Work(env=Env(db='env_9730aac11e035ee8', role='env_9730aac11e035ee8', generation=1), attempt=UUID('2d5e324b-45ca-4e8e-9cfb-41f5833d4bf1'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10a45f310>
+
+    def test_b09_lost_control_request_fails_submission(pg, store, work, monkeypatch):
+        op = submit.accept(pg, work.attempt, "k1")
+        # теряется один запрос списка backend: freeze не должен ждать ответ бесконечно
+        proxy = BlackholeProxy("pg_stat_activity", times=1)
+        monkeypatch.setattr(snapshot, "PORT", proxy.port)
+        monkeypatch.setattr(snapshot, "FREEZE_TIMEOUT", 3.0)
+        try:
+            call = Background(lambda: submit.run(pg, store, op)).wait(30)
+        finally:
+            proxy.close()
+>       assert proxy.seen == 1
+E       assert 0 == 1
+E        +  where 0 = <proxy.BlackholeProxy object at 0x10a2874d0>.seen
+
+poc/WORK-POC-06/tests/test_freeze.py:197: AssertionError
+_________ test_n16_restore_runs_student_code_without_privileges[check] _________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a39b9d0>
+send = <function send.<locals>.make at 0x10a39b6a0>
+work = Work(env=Env(db='env_4daf314617b1b015', role='env_4daf314617b1b015', generation=1), attempt=UUID('4ef92375-d453-486e-a6b7-a4463666f289'))
+kind = 'check'
+
+    @pytest.mark.parametrize("kind", TRAPS)
+    def test_n16_restore_runs_student_code_without_privileges(pg, store, send, work, kind):
+        evil = f"evil_{work.env.db}"
+        trap = ESCALATE.format(volatility="VOLATILE", evil=evil) if kind == "check" else PROBE
+        run_sql(work.env, trap, *TRAPS[kind])
+        assert send(work) == "succeeded"
+        try:
+            copy = submit.check_copy(pg, store, work.attempt)
+>           assert not role_exists(evil)
+E           AssertionError: assert not True
+E            +  where True = role_exists('evil_env_4daf314617b1b015')
+
+poc/WORK-POC-06/tests/test_restore.py:53: AssertionError
+__________ test_n17_undumpable_database_gives_no_snapshot[forced_rls] __________
+
+store = <storage.Store object at 0x10a44dbd0>
+send = <function send.<locals>.make at 0x10a448c20>
+work = Work(env=Env(db='env_41b1190d7af0a554', role='env_41b1190d7af0a554', generation=1), attempt=UUID('7532d1dd-1d17-4c45-8d36-cc04fd51a6b6'))
+kind = 'forced_rls'
+
+    @pytest.mark.parametrize("kind", SABOTAGE)
+    def test_n17_undumpable_database_gives_no_snapshot(store, send, work, kind):
+        run_sql(work.env, *SABOTAGE[kind])
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_restore.py:72: AssertionError
+________ test_n17_undumpable_database_gives_no_snapshot[revoked_select] ________
+
+store = <storage.Store object at 0x10a44e250>
+send = <function send.<locals>.make at 0x10a448b80>
+work = Work(env=Env(db='env_8456a38c00cee6d6', role='env_8456a38c00cee6d6', generation=1), attempt=UUID('9334137b-8b83-40b1-baf8-2a058ff73611'))
+kind = 'revoked_select'
+
+    @pytest.mark.parametrize("kind", SABOTAGE)
+    def test_n17_undumpable_database_gives_no_snapshot(store, send, work, kind):
+        run_sql(work.env, *SABOTAGE[kind])
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_restore.py:72: AssertionError
+_______________________ test_n17_dump_error_is_reported ________________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+work = Work(env=Env(db='env_7943ad8934e6c8a5', role='env_7943ad8934e6c8a5', generation=1), attempt=UUID('6a7ff8b3-6a0f-4b18-aa5e-61bee2731bd2'))
+tmp_path = PosixPath('/private/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/pytest-of-mariabychkova/pytest-5/test_n17_dump_error_is_reporte0')
+
+    def test_n17_dump_error_is_reported(pg, work, tmp_path):
+        run_sql(work.env, *SABOTAGE["revoked_select"])
+>       with pytest.raises(snapshot.DumpFailed):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE DumpFailed
+
+poc/WORK-POC-06/tests/test_restore.py:79: Failed
+_______________ test_c14_same_key_concurrently_gives_one_result ________________
+
+pg = <cluster.Cluster object at 0x10a286cf0>
+store = <storage.Store object at 0x10a433f70>
+work = Work(env=Env(db='env_76840114c0e337e5', role='env_76840114c0e337e5', generation=1), attempt=UUID('3b7b455d-31a7-4255-95ac-3280f26ea21d'))
+
+    def test_c14_same_key_concurrently_gives_one_result(pg, store, work):
+        calls = [Background(lambda: submit.accept(pg, work.attempt, "k1")) for _ in range(2)]
+        first, second = (c.wait() for c in calls)
+        assert first.error is None and second.error is None
+        assert first.result == second.result
+        runs = [Background(lambda: submit.run(pg, store, first.result)) for _ in range(2)]
+        done = [r.wait(90) for r in runs]
+>       assert [r.error for r in done] == [None, None]
+E       AssertionError: assert [InternalErro...dated'), None] == [None, None]
+E
+E         At index 0 diff: InternalError_('tuple concurrently updated') != None
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E         -     None,
+E         +     InternalError_('tuple concurrently updated'),
+E               None,
+E           ]
+
+poc/WORK-POC-06/tests/test_submit.py:79: AssertionError
+_______________ test_n15_ac_012_09_sealed_object_survives_delete _______________
+
+store = <storage.Store object at 0x10a4a44b0>
+send = <function send.<locals>.make at 0x10a498900>
+work = Work(env=Env(db='env_10cd688793704d4c', role='env_10cd688793704d4c', generation=1), attempt=UUID('0ea8d2d6-bc4a-4dfa-8112-00568e99e497'))
+
+    def test_n15_ac_012_09_sealed_object_survives_delete(store, send, work):
+        assert send(work) == "succeeded"
+        manifest = ledger.submissions(work.attempt)[0][2]
+        sha = store.read(manifest)["entries"][submit.DUMP]
+>       with pytest.raises(Exception, match="sealed"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Exception
+
+poc/WORK-POC-06/tests/test_submit.py:112: Failed
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_archive.py::test_b18_ac_006_15_failed_snapshot_keeps_database
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_c10_reset_during_freeze_conflicts
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_c10_ac_006_07_old_generation_is_not_committed
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_c11_stale_unfreeze_keeps_new_freeze
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_c11_late_commit_of_failed_operation_rejected
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_truncated_dump_is_not_sealed
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_object_changed_before_seal
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_oversized_dump_is_not_sealed
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_dump_timeout_is_not_sealed
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_replaced_object_is_not_restored
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c04_idle_session_cannot_write_after_freeze
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c04_ac_009_15_no_commit_after_freeze_confirmed
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c05_connect_racing_freeze_leaves_no_writer
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_n06_student_settings_do_not_bypass_freeze
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_n06_new_password_does_not_bypass_freeze
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c08_dump_waits_for_unknown_backend
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c08_unconfirmed_termination_means_no_dump
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_b09_drain_over_limit_fails_submission
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_b09_lost_control_request_fails_submission
+FAILED poc/WORK-POC-06/tests/test_restore.py::test_n16_restore_runs_student_code_without_privileges[check]
+FAILED poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[forced_rls]
+FAILED poc/WORK-POC-06/tests/test_restore.py::test_n17_undumpable_database_gives_no_snapshot[revoked_select]
+FAILED poc/WORK-POC-06/tests/test_restore.py::test_n17_dump_error_is_reported
+FAILED poc/WORK-POC-06/tests/test_submit.py::test_c14_same_key_concurrently_gives_one_result
+FAILED poc/WORK-POC-06/tests/test_submit.py::test_n15_ac_012_09_sealed_object_survives_delete
+======================== 26 failed, 21 passed in 27.50s ========================

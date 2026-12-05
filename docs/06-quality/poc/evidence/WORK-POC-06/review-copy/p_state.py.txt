@@ -1,0 +1,3 @@
+from common import *
+print(adm("postgres", "SELECT name, setting FROM pg_settings WHERE source='configuration file' AND name LIKE 'autovacuum%'"))
+print(adm("postgres", "SELECT pg_read_file('postgresql.auto.conf')"))

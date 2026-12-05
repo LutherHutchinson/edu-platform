@@ -6,10 +6,10 @@
 Версионируемые лекции и справочник, без произвольного HTML.
 
 ## Владение
-Lecture, ReferenceArticle
+Lecture, ReferenceArticle, LectureVersion, ReferenceArticleVersion
 
 ## Синхронные зависимости
-storage
+storage, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

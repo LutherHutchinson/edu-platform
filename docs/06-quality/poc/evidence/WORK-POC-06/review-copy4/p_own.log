@@ -1,0 +1,10 @@
+  log 3567 submit: submission failed: operation=f25d00b5-99f0-4ba1-b95e-2fce52234d23 err=SessionOpen('session_open')
+own tx running 3s: submission 2.8s 'failed'
+  student query 3.0s 'slept'
+  commit ok
+  env dbs=['env_805a07daa1a2df52'] login=True connect=True frozen=[(False,)]
+own tx running 60s: submission 6.5s 'succeeded'
+  student query 6.4s AdminShutdown: terminating connection due to administrator command
+  commit: OperationalError: the connection is lost
+  env dbs=['env_69fe88091a137af4'] login=True connect=True frozen=[(False,)]
+exit 0

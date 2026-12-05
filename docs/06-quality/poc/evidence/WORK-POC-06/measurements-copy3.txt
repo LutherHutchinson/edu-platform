@@ -1,0 +1,45 @@
+commit 5c4265680206c6a6979110d4cd60c6f06487e52f
+small: database 8525503 bytes, warmup 10, series 3 x 100, ms
+small  freeze_idle   1    p50=13.6 p95=16.2 p99=17.8 max=24.3
+small  freeze_idle   2    p50=13.4 p95=15.2 p99=15.7 max=16.5
+small  freeze_idle   3    p50=13.5 p95=16.0 p99=22.2 max=25.4
+small  freeze_idle   all  p50=13.5 p95=15.7 p99=20.2 max=25.4
+small  freeze_drain  1    p50=1142.6 p95=1159.5 p99=1165.8 max=1174.4
+small  freeze_drain  2    p50=1135.8 p95=1177.2 p99=1187.3 max=1191.3
+small  freeze_drain  3    p50=1148.2 p95=1167.3 p99=1172.1 max=1178.4
+small  freeze_drain  all  p50=1142.3 p95=1167.3 p99=1181.1 max=1191.3
+small  take          1    p50=91.4 p95=98.9 p99=116.1 max=118.8
+small  take          2    p50=91.6 p95=103.5 p99=114.1 max=121.8
+small  take          3    p50=92.4 p95=112.9 p99=128.5 max=132.3
+small  take          all  p50=91.6 p95=101.9 p99=120.3 max=132.3
+small  restore       1    p50=86.5 p95=95.7 p99=102.5 max=107.7
+small  restore       2    p50=88.8 p95=98.9 p99=110.4 max=114.6
+small  restore       3    p50=86.2 p95=93.3 p99=101.2 max=101.4
+small  restore       all  p50=87.2 p95=95.7 p99=103.4 max=114.6
+small  full          1    p50=167.7 p95=187.1 p99=207.6 max=214.6
+small  full          2    p50=171.9 p95=189.3 p99=199.7 max=241.6
+small  full          3    p50=177.1 p95=191.9 p99=209.7 max=222.7
+small  full          all  p50=172.4 p95=188.4 p99=209.7 max=241.6
+small: snapshot 8541887..8541887 bytes
+large: database 60225215 bytes, warmup 2, series 3 x 20, ms
+large  freeze_idle   1    p50=13.2 p95=14.7 max=15.3
+large  freeze_idle   2    p50=13.7 p95=15.8 max=16.0
+large  freeze_idle   3    p50=13.3 p95=14.4 max=15.3
+large  freeze_idle   all  p50=13.4 p95=15.3 max=16.0
+large  freeze_drain  1    p50=1141.8 p95=1169.3 max=1176.2
+large  freeze_drain  2    p50=1147.5 p95=1168.0 max=1169.6
+large  freeze_drain  3    p50=1147.9 p95=1167.5 max=1169.0
+large  freeze_drain  all  p50=1147.2 p95=1168.9 max=1176.2
+large  take          1    p50=171.9 p95=179.2 max=211.9
+large  take          2    p50=169.3 p95=179.4 max=182.8
+large  take          3    p50=166.8 p95=183.7 max=201.7
+large  take          all  p50=169.1 p95=182.7 max=211.9
+large  restore       1    p50=169.6 p95=212.5 max=387.3
+large  restore       2    p50=163.7 p95=174.7 max=192.4
+large  restore       3    p50=160.9 p95=170.0 max=171.0
+large  restore       all  p50=163.7 p95=192.8 max=387.3
+large  full          1    p50=249.8 p95=258.8 max=260.9
+large  full          2    p50=244.1 p95=258.5 max=268.5
+large  full          3    p50=251.3 p95=272.5 max=279.8
+large  full          all  p50=248.6 p95=268.6 max=279.8
+large: snapshot 60225215..60225215 bytes

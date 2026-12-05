@@ -64,4 +64,21 @@ owners:
   RecoveryPoint: backup
   Operation: operations
   AuditEvent: audit
-
+  Workspace: environments
+  AvailabilityRule: courses
+  Deadline: courses
+  InviteCode: courses
+  CriteriaVersion: assessment
+  TestSet: assessment
+  PasswordResetToken: identity
+  TotpDevice: identity
+  OfferingGroup: courses
+  JoinRequest: courses
+  LectureVersion: knowledge
+  ReferenceArticleVersion: knowledge
+  AssignmentSeries: assignments
+  AssignmentVersion: assignments
+  LatePolicyVersion: assignments
+  EnvironmentTemplate: environments
+  OutboxMessage: operations
+  InboxMessage: operations

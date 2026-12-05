@@ -1,0 +1,31 @@
+# the test helper itself, with a dump of pg_locks and pg_stat_activity when it gives up
+import sys, time, collections, threading
+sys.path.insert(0, "/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/tests")
+from common import *
+import conftest, test_final_review as t
+pg = setup()
+res = collections.Counter(); sample = None
+orig_exec = psycopg.Connection.execute
+for i in range(25):
+    env, _ = new(pg)
+    conftest.make_log(env)
+    stop = threading.Event()
+    seen = []
+    def watch():
+        with cluster.admin() as c:
+            while not stop.is_set():
+                r = c.execute("SELECT l.pid, a.backend_type, a.usename, l.relation, l.locktype, l.mode FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid=l.pid WHERE NOT l.granted").fetchall()
+                if r: seen.append(r)
+                time.sleep(0.2)
+    w = threading.Thread(target=watch, daemon=True)
+    try:
+        # watcher starts first so that its own login is not blocked by the catalog lock
+        w.start(); time.sleep(0.3)
+        with t.stalled_login(env) as resume:
+            resume
+        res["reached"] += 1
+    except AssertionError as err:
+        res[str(err).splitlines()[0]] += 1
+        sample = seen[-3:]
+    stop.set(); w.join(5); pg.drop_env(env)
+print(res); print(sample)

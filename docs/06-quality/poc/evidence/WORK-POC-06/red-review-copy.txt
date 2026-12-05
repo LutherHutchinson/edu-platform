@@ -1,0 +1,439 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 16 items
+
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[own_policy] FAILED [  6%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[mixed_policy] FAILED [ 12%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[policy_in_revoked_schema] FAILED [ 18%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[revoked_schema] FAILED [ 25%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[default_privileges] FAILED [ 31%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_owner_sees_the_same_rows_in_copy FAILED [ 37%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_fails_submission[table] FAILED [ 43%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_fails_submission[sequence] FAILED [ 50%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_keeps_archived_database FAILED [ 56%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_1_kill_while_server_is_copying_leaves_nothing FAILED [ 62%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_2_foreign_grant_does_not_block_archive FAILED [ 68%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_3_archive_without_claim_keeps_database FAILED [ 75%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_3_late_reset_does_not_override_newer_one FAILED [ 81%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_4_recover_fails_operation_without_deliveries_left FAILED [ 87%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_4_recover_fails_operation_killed_before_freeze FAILED [ 93%]
+poc/WORK-POC-06/tests/test_review_copy.py::test_p2_4_recover_leaves_running_delivery_alone PASSED [100%]
+
+=================================== FAILURES ===================================
+_______ test_p1_1_rights_survive_snapshot_restore_and_reset[own_policy] ________
+
+send = <function send.<locals>.make at 0x108821e40>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108821c60>
+reset = <function reset.<locals>.<lambda> at 0x108822020>
+work = Work(env=Env(db='env_f2b80d2da2e8f8c2', role='env_f2b80d2da2e8f8c2', generation=1), attempt=UUID('15dee709-c02a-44a8-b25b-3a272447a510'))
+kind = 'own_policy'
+
+    @pytest.mark.parametrize("kind", RIGHTS)
+    def test_p1_1_rights_survive_snapshot_restore_and_reset(send, copy_of, reset, work, kind):
+        run_sql(work.env, *RIGHTS[kind])
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+        assert fingerprint(work.env.db) == before
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 9 diff: [] != [('field', 'own_small', 'PERMISSIVE', 'ALL', '(id <= 5)', None, ['self'])]
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:63: AssertionError
+______ test_p1_1_rights_survive_snapshot_restore_and_reset[mixed_policy] _______
+
+send = <function send.<locals>.make at 0x1088223e0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1088211c0>
+reset = <function reset.<locals>.<lambda> at 0x108822480>
+work = Work(env=Env(db='env_f0322399021c7506', role='env_f0322399021c7506', generation=1), attempt=UUID('422e4518-55a2-43ec-a667-ba17939e9c94'))
+kind = 'mixed_policy'
+
+    @pytest.mark.parametrize("kind", RIGHTS)
+    def test_p1_1_rights_survive_snapshot_restore_and_reset(send, copy_of, reset, work, kind):
+        run_sql(work.env, *RIGHTS[kind])
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+        assert fingerprint(work.env.db) == before
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 9 diff: [('field', 'two', 'PERMISSIVE', 'ALL', '(id <= 3)', None, ['pg_monitor'])] != [('field', 'two', 'PERMISSIVE', 'ALL', '(id <= 3)', None, ['pg_monitor', 'self'])]
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:63: AssertionError
+_ test_p1_1_rights_survive_snapshot_restore_and_reset[policy_in_revoked_schema] _
+
+send = <function send.<locals>.make at 0x1088200e0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x1088202c0>
+reset = <function reset.<locals>.<lambda> at 0x1088220c0>
+work = Work(env=Env(db='env_e0113257c6a80cfa', role='env_e0113257c6a80cfa', generation=1), attempt=UUID('2d986381-1ea3-4dba-9c80-76fc6011cb1a'))
+kind = 'policy_in_revoked_schema'
+
+    @pytest.mark.parametrize("kind", RIGHTS)
+    def test_p1_1_rights_survive_snapshot_restore_and_reset(send, copy_of, reset, work, kind):
+        run_sql(work.env, *RIGHTS[kind])
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+        assert fingerprint(work.env.db) == before
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 7 diff: [('agro', ['self=C/self'])] != [('agro', [])]
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:63: AssertionError
+_____ test_p1_1_rights_survive_snapshot_restore_and_reset[revoked_schema] ______
+
+send = <function send.<locals>.make at 0x108821260>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108821b20>
+reset = <function reset.<locals>.<lambda> at 0x108822480>
+work = Work(env=Env(db='env_718d9f0e0e19908c', role='env_718d9f0e0e19908c', generation=1), attempt=UUID('8bde42ad-e606-4da2-94f7-cc1bc757115d'))
+kind = 'revoked_schema'
+
+    @pytest.mark.parametrize("kind", RIGHTS)
+    def test_p1_1_rights_survive_snapshot_restore_and_reset(send, copy_of, reset, work, kind):
+        run_sql(work.env, *RIGHTS[kind])
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+        assert fingerprint(work.env.db) == before
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 7 diff: [('agro', ['self=C/self'])] != [('agro', [])]
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:63: AssertionError
+___ test_p1_1_rights_survive_snapshot_restore_and_reset[default_privileges] ____
+
+send = <function send.<locals>.make at 0x108821da0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x108822520>
+reset = <function reset.<locals>.<lambda> at 0x108821e40>
+work = Work(env=Env(db='env_d7d916e864842111', role='env_d7d916e864842111', generation=1), attempt=UUID('8d46a744-1690-46c4-ba76-8cbf7758bd6e'))
+kind = 'default_privileges'
+
+    @pytest.mark.parametrize("kind", RIGHTS)
+    def test_p1_1_rights_survive_snapshot_restore_and_reset(send, copy_of, reset, work, kind):
+        run_sql(work.env, *RIGHTS[kind])
+        before = fingerprint(work.env.db)
+        assert send(work) == "succeeded"
+        assert fingerprint(work.env.db) == before
+>       assert fingerprint(copy_of(work).db) == before
+E       AssertionError: assert [[('agro', 'c..., [], [], ...] == [[('agro', 'c..., [], [], ...]
+E
+E         At index 10 diff: [] != [('-', 'S', ['pg_monitor=U*/self', 'self=rwU/self']), ('-', 'f', ['self=X/self']), ('-', 'r', ['self=rwdDxtm/self']), ('agro', 'r', ['=r/self'])]
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               [
+E                   (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:63: AssertionError
+__________________ test_p1_1_owner_sees_the_same_rows_in_copy __________________
+
+send = <function send.<locals>.make at 0x10880dda0>
+copy_of = <function copy_of.<locals>.<lambda> at 0x10880dee0>
+work = Work(env=Env(db='env_13e7f7b40685ca67', role='env_13e7f7b40685ca67', generation=1), attempt=UUID('a62df49f-9058-4d74-b0f5-3ee5e59e32ac'))
+
+    def test_p1_1_owner_sees_the_same_rows_in_copy(send, copy_of, work):
+        run_sql(work.env, *OWN_POLICY)
+        assert send(work) == "succeeded"
+>       assert run_sql(copy_of(work), "SELECT count(*) FROM agro.field") == [(5,)]
+E       AssertionError: assert [(0,)] == [(5,)]
+E
+E         At index 0 diff: (0,) != (5,)
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               (
+E         -         5,...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:70: AssertionError
+_____________ test_p1_2_unlogged_relation_fails_submission[table] ______________
+
+pg = <cluster.Cluster object at 0x10825b230>
+send = <function send.<locals>.make at 0x10880e160>
+work = Work(env=Env(db='env_b0acfb4326c12251', role='env_b0acfb4326c12251', generation=1), attempt=UUID('a831b48a-524a-42d8-b8bf-029c895e46c0'))
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10825bcb0>
+kind = 'table'
+
+    @pytest.mark.parametrize("kind", UNLOGGED)
+    def test_p1_2_unlogged_relation_fails_submission(pg, send, work, caplog, kind):
+        run_sql(work.env, UNLOGGED[kind])
+        submit.cleanup(pg)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_review_copy.py:84: AssertionError
+____________ test_p1_2_unlogged_relation_fails_submission[sequence] ____________
+
+pg = <cluster.Cluster object at 0x10825b230>
+send = <function send.<locals>.make at 0x10880db20>
+work = Work(env=Env(db='env_4beb603487b08a1e', role='env_4beb603487b08a1e', generation=1), attempt=UUID('a270b53c-c021-46c8-b701-f7775db74754'))
+caplog = <_pytest.logging.LogCaptureFixture object at 0x108778b90>
+kind = 'sequence'
+
+    @pytest.mark.parametrize("kind", UNLOGGED)
+    def test_p1_2_unlogged_relation_fails_submission(pg, send, work, caplog, kind):
+        run_sql(work.env, UNLOGGED[kind])
+        submit.cleanup(pg)
+        before = leftovers()
+>       assert send(work) == "failed"
+E       AssertionError: assert 'succeeded' == 'failed'
+E
+E         - failed
+E         + succeeded
+
+poc/WORK-POC-06/tests/test_review_copy.py:84: AssertionError
+_____________ test_p1_2_unlogged_relation_keeps_archived_database ______________
+
+archive = <function archive.<locals>.<lambda> at 0x10880e7a0>
+work = Work(env=Env(db='env_a06794bf446ade73', role='env_a06794bf446ade73', generation=1), attempt=UUID('eaf3d81b-6505-4090-97b2-310f5ccfce86'))
+
+    def test_p1_2_unlogged_relation_keeps_archived_database(archive, work):
+        run_sql(work.env, UNLOGGED["table"])
+>       with pytest.raises(snapshot.CopyFailed, match="unlogged"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CopyFailed
+
+poc/WORK-POC-06/tests/test_review_copy.py:92: Failed
+____________ test_p2_1_kill_while_server_is_copying_leaves_nothing _____________
+
+pg = <cluster.Cluster object at 0x10825b230>
+work = Work(env=Env(db='env_10a41a30631b26d9', role='env_10a41a30631b26d9', generation=1), attempt=UUID('836318ea-88fe-4b75-9ea3-a8721291afe1'))
+
+    def test_p2_1_kill_while_server_is_copying_leaves_nothing(pg, work):
+        submit.cleanup(pg)
+        before = leftovers()
+        env = os.environ | {"POC_PROVISIONER_PASSWORD": pg._password, "POC_APP_PASSWORD": ledger._PASSWORD}
+        with cluster.admin() as watcher:
+            # посторонняя сессия в источнике задерживает CREATE DATABASE на сервере
+            with cluster.admin(work.env.db):
+                worker = subprocess.Popen([sys.executable, "worker.py", "take", work.env.db], cwd=ROOT, env=env)
+                wait_copying(watcher, True)
+                worker.send_signal(signal.SIGKILL)
+                worker.wait(10)
+                submit.cleanup(pg)
+            wait_copying(watcher, False)
+>       assert leftovers() == before
+E       AssertionError: assert {('db', 'env_...1be206'), ...} == {('db', 'env_...1be206'), ...}
+E
+E         Extra items in the left set:
+E         ('db', 'snap_b74a08751cc731be')
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           {
+E               (...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/test_review_copy.py:121: AssertionError
+________________ test_p2_2_foreign_grant_does_not_block_archive ________________
+
+pg = <cluster.Cluster object at 0x10825b230>
+send = <function send.<locals>.make at 0x10880f6a0>
+archive = <function archive.<locals>.<lambda> at 0x10880eac0>
+reopen = <function reopen.<locals>.<lambda> at 0x10880f740>
+work = Work(env=Env(db='env_2086af4837ac3369', role='env_2086af4837ac3369', generation=1), attempt=UUID('2bd74c8c-b2d2-4ddc-8b66-6397c2c0da47'))
+
+    def test_p2_2_foreign_grant_does_not_block_archive(pg, send, archive, reopen, work):
+        other = pg.create_env()
+        ledger.register(other)
+        author = Work(other, ledger.new_attempt(other.db))
+        run_sql(other, f"GRANT SELECT ON agro.field TO {work.env.role}")
+        assert send(author) == "succeeded"
+        run_sql(other, f"REVOKE SELECT ON agro.field FROM {work.env.role}")
+>       snap = archive(work)
+               ^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_review_copy.py:131:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+poc/WORK-POC-06/tests/conftest.py:108: in <lambda>
+    return lambda work: submit.archive(pg, work.name)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-06/submit.py:223: in archive
+    pg.drop_env(cluster.Env(snapshot.current_name(pg, db), db, "", generation))
+poc/WORK-POC-06/cluster.py:141: in drop_env
+    conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <psycopg.Connection [BAD] at 0x1087a33e0>
+query = Composed([SQL('DROP ROLE IF EXISTS '), Identifier('env_2086af4837ac3369')])
+params = None, prepare = None, binary = False
+
+    def execute(
+        self,
+        query: Query,
+        params: Params | None = None,
+        *,
+        prepare: bool | None = None,
+        binary: bool = False,
+    ) -> Cursor[Row]:
+        """Execute a query and return a cursor to read its results."""
+        try:
+            cur = self.cursor()
+            if binary:
+                cur.format = BINARY
+
+            if isinstance(query, Template):
+                if params is not None:
+                    raise TypeError(
+                        "'execute()' with string template query doesn't support parameters"
+                    )
+                return cur.execute(query, prepare=prepare)
+            else:
+                return cur.execute(query, params, prepare=prepare)
+        except e._NO_TRACEBACK as ex:
+>           raise ex.with_traceback(None)
+E           psycopg.errors.DependentObjectsStillExist: role "env_2086af4837ac3369" cannot be dropped because some objects depend on it
+E           DETAIL:  1 object in database snap_a3f8c557cd8acaa2
+
+poc/WORK-POC-06/.venv/lib/python3.13/site-packages/psycopg/connection.py:304: DependentObjectsStillExist
+________________ test_p2_3_archive_without_claim_keeps_database ________________
+
+pg = <cluster.Cluster object at 0x10825b230>
+archive = <function archive.<locals>.<lambda> at 0x10880f920>
+work = Work(env=Env(db='env_7ec7d9badfe5294a', role='env_7ec7d9badfe5294a', generation=1), attempt=UUID('6f8ed508-ae08-491b-a7e6-62c85596ce9c'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x108287e10>
+
+    def test_p2_3_archive_without_claim_keeps_database(pg, archive, work, monkeypatch):
+        make_log(work.env)
+        done = lose_lock_once(pg, monkeypatch, "take", lambda: run_sql(work.env, "INSERT INTO agro.log VALUES (1)") or 1)
+>       with pytest.raises(submit.Conflict):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+poc/WORK-POC-06/tests/test_review_copy.py:155: Failed
+_______________ test_p2_3_late_reset_does_not_override_newer_one _______________
+
+pg = <cluster.Cluster object at 0x10825b230>
+send = <function send.<locals>.make at 0x108822020>
+reset = <function reset.<locals>.<lambda> at 0x10880e840>
+work = Work(env=Env(db='env_83e5a84395f350fd', role='env_83e5a84395f350fd', generation=1), attempt=UUID('97d401d0-7f9c-4fe3-a464-99c0aef70e14'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x108287ce0>
+
+    def test_p2_3_late_reset_does_not_override_newer_one(pg, send, reset, work, monkeypatch):
+        assert send(work) == "succeeded"
+        submit.cleanup(pg)
+        done = lose_lock_once(pg, monkeypatch, "restore", lambda: reset(work, 1))
+>       with pytest.raises((submit.Conflict, psycopg.Error)):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE any of (Conflict, Error)
+
+poc/WORK-POC-06/tests/test_review_copy.py:165: Failed
+__________ test_p2_4_recover_fails_operation_without_deliveries_left ___________
+
+pg = <cluster.Cluster object at 0x10825b230>
+work = Work(env=Env(db='env_0f094bc743fe737c', role='env_0f094bc743fe737c', generation=1), attempt=UUID('f76e3a15-9c2c-4694-8e90-677480a1b741'))
+
+    def test_p2_4_recover_fails_operation_without_deliveries_left(pg, work):
+        op = submit.accept(pg, work.attempt, "k1")
+        for _ in range(3):
+            kill_worker(pg, "after_freeze", "run", op)
+        with pytest.raises(psycopg.OperationalError):
+            student(work.env).close()
+        submit.recover(pg)
+>       assert_clean_failure(work)
+
+poc/WORK-POC-06/tests/test_review_copy.py:183:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+work = Work(env=Env(db='env_0f094bc743fe737c', role='env_0f094bc743fe737c', generation=1), attempt=UUID('f76e3a15-9c2c-4694-8e90-677480a1b741'))
+
+    def assert_clean_failure(work):
+        assert ledger.submissions(work.attempt) == []
+>       assert ledger.rows("SELECT status FROM attempt WHERE id = %s", work.attempt) == [("in_progress",)]
+E       AssertionError: assert [('submitting',)] == [('in_progress',)]
+E
+E         At index 0 diff: ('submitting',) != ('in_progress',)
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               (
+E         -         'in_progress',...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/conftest.py:204: AssertionError
+____________ test_p2_4_recover_fails_operation_killed_before_freeze ____________
+
+pg = <cluster.Cluster object at 0x10825b230>
+work = Work(env=Env(db='env_1033f13f9762cde0', role='env_1033f13f9762cde0', generation=1), attempt=UUID('19cb2bc7-562e-4b9f-b882-4c39cf26c151'))
+
+    def test_p2_4_recover_fails_operation_killed_before_freeze(pg, work):
+        op = submit.accept(pg, work.attempt, "k1")
+        ledger.rows("UPDATE operation SET tries = 3 WHERE id = %s", op)
+        submit.recover(pg)
+>       assert_clean_failure(work)
+
+poc/WORK-POC-06/tests/test_review_copy.py:191:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+work = Work(env=Env(db='env_1033f13f9762cde0', role='env_1033f13f9762cde0', generation=1), attempt=UUID('19cb2bc7-562e-4b9f-b882-4c39cf26c151'))
+
+    def assert_clean_failure(work):
+        assert ledger.submissions(work.attempt) == []
+>       assert ledger.rows("SELECT status FROM attempt WHERE id = %s", work.attempt) == [("in_progress",)]
+E       AssertionError: assert [('submitting',)] == [('in_progress',)]
+E
+E         At index 0 diff: ('submitting',) != ('in_progress',)
+E
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               (
+E         -         'in_progress',...
+E
+E         ...Full output truncated, use '-vv' to show
+
+poc/WORK-POC-06/tests/conftest.py:204: AssertionError
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[own_policy]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[mixed_policy]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[policy_in_revoked_schema]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[revoked_schema]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_rights_survive_snapshot_restore_and_reset[default_privileges]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_1_owner_sees_the_same_rows_in_copy
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_fails_submission[table]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_fails_submission[sequence]
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p1_2_unlogged_relation_keeps_archived_database
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_1_kill_while_server_is_copying_leaves_nothing
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_2_foreign_grant_does_not_block_archive
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_3_archive_without_claim_keeps_database
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_3_late_reset_does_not_override_newer_one
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_4_recover_fails_operation_without_deliveries_left
+FAILED poc/WORK-POC-06/tests/test_review_copy.py::test_p2_4_recover_fails_operation_killed_before_freeze
+======================== 15 failed, 1 passed in 10.06s =========================

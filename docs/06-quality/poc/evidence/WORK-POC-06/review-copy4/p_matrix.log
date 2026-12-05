@@ -1,0 +1,85 @@
+== foreign GRANT own table TO victim role / submit
+  result 0.2s 'succeeded'
+  holder alive
+  env dbs=['env_537f3e9498d79b61'] login=True connect=True frozen=[(False,)]
+  recover ok 0.0s None
+== foreign GRANT own table TO victim role / archive
+  log 4166 submit: role is left: role=env_356b657553192970 err=LockNotAvailable('canceling statement due to lock timeout')
+  result 3.3s 'ok'
+  holder alive
+  env dbs=[] login=False connect=None frozen=[(False,)]
+  recover ok 0.0s None
+== foreign GRANT own table TO victim role / reset
+  log 7552 submit: role is left: role=env_dd55c6e700d0637d err=LockNotAvailable('canceling statement due to lock timeout')
+  result 3.2s 'ok'
+  holder alive
+  env dbs=[] login=False connect=None frozen=[]
+  recover ok 0.0s None
+== foreign ALTER DEFAULT PRIVILEGES GRANT TO victim / submit
+  result 0.2s 'succeeded'
+  holder alive
+  env dbs=['env_355c27a8c9996ae9'] login=True connect=True frozen=[(False,)]
+  recover ok 0.0s None
+== foreign ALTER DEFAULT PRIVILEGES GRANT TO victim / archive
+  log 11445 submit: role is left: role=env_ace5b1f6891d47b4 err=LockNotAvailable('canceling statement due to lock timeout')
+  result 3.3s 'ok'
+  holder alive
+  env dbs=[] login=False connect=None frozen=[(False,)]
+  recover ok 0.0s None
+== foreign ALTER DEFAULT PRIVILEGES GRANT TO victim / reset
+  log 14796 submit: role is left: role=env_b232f980881549cf err=LockNotAvailable('canceling statement due to lock timeout')
+  result 3.2s 'ok'
+  holder alive
+  env dbs=[] login=False connect=None frozen=[]
+  recover ok 0.0s None
+== foreign ALTER ROLE self IN DATABASE victim / submit
+  log 17379 cluster: terminating lock holder: pid=13004 role=env_2748afc7982290fa
+  result 2.6s 'succeeded'
+  holder terminated
+  env dbs=['env_c8dc6e7d4f651c3c'] login=True connect=True frozen=[(False,)]
+  recover ok 0.0s None
+== foreign ALTER ROLE self IN DATABASE victim / archive
+  log 20200 cluster: terminating lock holder: pid=13064 role=env_1b6a12688589667a
+  result 2.8s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[(False,)]
+  recover ok 0.0s None
+== foreign ALTER ROLE self IN DATABASE victim / reset
+  log 23159 cluster: terminating lock holder: pid=13123 role=env_3f5ac642a074cff7
+  result 2.4s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[]
+  recover ok 0.0s None
+== own ALTER ROLE self IN DATABASE self / submit
+  log 23411 submit: submission failed: operation=abba0e70-3dc2-4c6f-8e61-f5aed7dea31f err=SessionOpen('session_open')
+  result 0.1s 'failed'
+  holder alive
+  env dbs=['env_9fffa2e54aeb91eb'] login=True connect=True frozen=[(False,)]
+  recover ok 0.0s None
+== own ALTER ROLE self IN DATABASE self / archive
+  result 0.4s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[(False,)]
+  recover ok 0.0s None
+== own ALTER ROLE self IN DATABASE self / reset
+  result 0.2s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[]
+  recover ok 0.0s None
+== own GRANT own table TO self db peer / submit
+  log 24397 submit: submission failed: operation=a5b1338d-9617-4d6d-9eb0-f9606a57d4a3 err=SessionOpen('session_open')
+  result 0.1s 'failed'
+  holder alive
+  env dbs=['env_d4a952443dc3004a'] login=True connect=True frozen=[(False,)]
+  recover ok 0.0s None
+== own GRANT own table TO self db peer / archive
+  result 0.4s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[(False,)]
+  recover ok 0.0s None
+== own GRANT own table TO self db peer / reset
+  result 0.2s 'ok'
+  holder terminated
+  env dbs=[] login=None connect=None frozen=[]
+  recover ok 0.0s None
+exit 0

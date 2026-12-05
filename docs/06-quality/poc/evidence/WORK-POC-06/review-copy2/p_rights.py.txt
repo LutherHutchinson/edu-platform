@@ -1,0 +1,64 @@
+import logging
+from common import *
+
+logging.basicConfig(level=logging.WARNING, format="%(message)s")
+CASES = {
+    "objects": [
+        "CREATE FUNCTION agro.f() RETURNS int LANGUAGE sql AS 'select 1'",
+        "REVOKE EXECUTE ON FUNCTION agro.f() FROM PUBLIC",
+        "GRANT EXECUTE ON FUNCTION agro.f() TO pg_monitor WITH GRANT OPTION",
+        "CREATE TYPE agro.rng AS RANGE (subtype = int4)",
+        "REVOKE USAGE ON TYPE agro.rng FROM PUBLIC",
+        "CREATE DOMAIN agro.d AS int",
+        "REVOKE USAGE ON DOMAIN agro.d FROM PUBLIC, CURRENT_USER",
+        "SELECT lo_from_bytea(4242, 'abc')",
+        "GRANT SELECT ON LARGE OBJECT 4242 TO PUBLIC",
+        "REVOKE UPDATE ON LARGE OBJECT 4242 FROM CURRENT_USER",
+        "GRANT SELECT (name), UPDATE (area) ON agro.field TO pg_monitor",
+        "CREATE TABLE agro.ser (id serial, n int GENERATED ALWAYS AS IDENTITY)",
+        "GRANT USAGE ON SEQUENCE agro.ser_id_seq TO pg_monitor",
+        "REVOKE UPDATE ON SEQUENCE agro.ser_n_seq FROM CURRENT_USER",
+        "ALTER TABLE agro.sensor ENABLE ROW LEVEL SECURITY",
+        "CREATE POLICY p_pub ON agro.sensor TO PUBLIC USING (true)",
+        "CREATE POLICY p_multi ON agro.sensor AS RESTRICTIVE FOR UPDATE TO pg_monitor, CURRENT_USER, pg_read_all_data USING (id>0) WITH CHECK (id>1)",
+    ],
+    "defaults_all_kinds": [
+        "ALTER DEFAULT PRIVILEGES GRANT SELECT ON LARGE OBJECTS TO PUBLIC",
+        "ALTER DEFAULT PRIVILEGES REVOKE USAGE ON TYPES FROM PUBLIC",
+        "ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO pg_monitor",
+        "ALTER DEFAULT PRIVILEGES REVOKE ALL ON SEQUENCES FROM CURRENT_USER",
+        "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO CURRENT_USER WITH GRANT OPTION",
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA agro GRANT EXECUTE ON FUNCTIONS TO CURRENT_USER WITH GRANT OPTION",
+    ],
+    "defaults_public_schema": ["ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC"],
+    "defaults_pg_catalog": ["ALTER DEFAULT PRIVILEGES IN SCHEMA pg_catalog GRANT SELECT ON TABLES TO PUBLIC"],
+    "defaults_info_schema": ["ALTER DEFAULT PRIVILEGES IN SCHEMA information_schema GRANT SELECT ON TABLES TO PUBLIC"],
+    "defaults_temp_schema": [
+        "CREATE TEMP TABLE t(x int)",
+        "DO $$ BEGIN EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %s GRANT SELECT ON TABLES TO PUBLIC', pg_my_temp_schema()::regnamespace); END $$",
+    ],
+    "defaults_then_drop_schema": [
+        "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC",
+        "DROP SCHEMA agro CASCADE",
+    ],
+}
+for name, stmts in CASES.items():
+    print("==", name)
+    env, attempt = new()
+    sql(env, *stmts)
+    try:
+        before = acls(env.db) if name != "defaults_then_drop_schema" else None
+        status = send(attempt)
+        print(" send:", status)
+        if status == "succeeded":
+            c1 = submit.check_copy(pg, attempt)
+            if before:
+                print(" diff copy:", diff(before, acls(c1.db)) or "none")
+                print(" diff source after:", diff(before, acls(env.db)) or "none")
+                r = submit.reset(pg, env.db, 1)
+                print(" diff reset:", diff(before, acls(r.db)) or "none")
+            else:
+                print(" restore ok")
+            print(" pg_default_acl in copy rows ok")
+    except Exception as err:
+        print(" ERROR", type(err).__name__, err)

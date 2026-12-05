@@ -1,0 +1,16 @@
+import time
+from common import *
+pg = setup()
+env, att = new(pg)
+adm("postgres", "ALTER SYSTEM SET autovacuum_naptime = '1s'"); adm("postgres", "SELECT pg_reload_conf()")
+try:
+    sql(env, "ALTER TABLE agro.reading SET (autovacuum_vacuum_threshold = 0, autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_cost_delay = 100, autovacuum_vacuum_cost_limit = 1)",
+        "UPDATE agro.reading SET value = value + 1")
+    Q = "SELECT 1 FROM pg_stat_activity WHERE datname=%s AND backend_type='autovacuum worker'"
+    t = time.monotonic()
+    while not adm("postgres", Q, [env.db]):
+        assert time.monotonic() - t < 90
+        time.sleep(0.05)
+    print("send under autovacuum", send(pg, att))
+finally:
+    adm("postgres", "ALTER SYSTEM RESET autovacuum_naptime"); adm("postgres", "SELECT pg_reload_conf()")

@@ -1,0 +1,52 @@
+"""Наблюдатель не смог подключиться один раз; блокировка держится не ролью среды вместе с ролью среды."""
+from common import *
+
+original = pg.provisioner
+failed = []
+
+
+def flaky(db="postgres"):
+    if threading.current_thread().name.endswith("(_watch_blockers)") and not failed:
+        failed.append(1)
+        raise psycopg.OperationalError("injected: too many clients already")
+    return original(db)
+
+
+other = new()[0]
+victim, attempt = new()
+h = held(other, f"ALTER ROLE {other.role} IN DATABASE {victim.db} SET work_mem = '1MB'")
+pg.provisioner = flaky
+run = Bg(lambda: send(attempt))
+run.show("submission with one failed watcher connect", 60)
+pg.provisioner = original
+envstate(victim)
+h.close()
+timed("recover", lambda: submit.recover(pg))
+
+print("== platform holder together with a student holder: student is terminated although the call fails")
+victim, attempt = new()
+h = held(other, f"ALTER ROLE {other.role} IN DATABASE {victim.db} SET work_mem = '1MB'")
+with cluster.admin() as a:
+    a.autocommit = False
+    a.execute(f"ALTER ROLE platform_app IN DATABASE {victim.db} SET work_mem = '1MB'")
+    run = Bg(lambda: send(attempt))
+    run.show("submission", 60)
+    a.rollback()
+try:
+    h.execute("SELECT 1")
+    print("student holder alive")
+except psycopg.Error:
+    print("student holder terminated")
+envstate(victim)
+timed("recover", lambda: submit.recover(pg))
+envstate(victim)
+
+print("== busy queue, no redelivery: recover does not thaw")
+victim, attempt = new()
+op = submit.accept(pg, attempt, "k1")
+snapshot.QUEUE_TIMEOUT = 0.2
+with ledger.try_lock("reassign:0"), ledger.try_lock("reassign:1"):
+    timed("delivery 1", lambda: submit.run(pg, op))
+timed("recover", lambda: submit.recover(pg))
+envstate(victim)
+timed("student login", lambda: sql(victim, "SELECT 1"))

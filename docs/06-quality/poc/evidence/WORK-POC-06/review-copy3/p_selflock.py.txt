@@ -1,0 +1,50 @@
+"""Студент держит незакоммиченный ALTER ROLE своей роли: freeze, reset, archive, recover."""
+from common import *
+from conftest import Background, db_exists, role_row
+
+
+def hostile(env):
+    c = conn(env, autocommit=False)
+    c.execute("SET idle_in_transaction_session_timeout = 0")
+    c.execute(f"ALTER ROLE {env.role} PASSWORD 'x'")
+    return c
+
+
+def waiting(role):
+    q = "SELECT usename, wait_event, left(query, 60) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+    with cluster.admin() as c:
+        return c.execute(q).fetchall()
+
+
+def case(label, call, env, wait=40):
+    h = hostile(env)
+    run = Background(call)
+    run.join(wait)
+    print(label, "still running" if run.is_alive() else f"returned: {type(run.error).__name__ if run.error else run.result}")
+    print("  student backend alive:", not h.closed and h.pgconn.status == 0)
+    print("  lock waiters:", waiting(env.role))
+    print("  frozen_by:", ledger.rows("SELECT frozen_by IS NOT NULL FROM environment WHERE db = %s", env.db))
+    print("  db exists:", db_exists(env.db), "role:", role_row(env.role) and role_row(env.role)[0])
+    return h, run
+
+
+def release(h, run):
+    h.rollback()
+    h.close()
+    run.join(40)
+    print("  after rollback:", "hung" if run.is_alive() else (repr(run.error)[:150] if run.error else "ok"))
+
+
+env, _ = new()
+release(*case("reset", lambda: submit.reset(pg, env.db, 1) and "ok", env))
+env, _ = new()
+h, run = case("archive", lambda: submit.archive(pg, env.db), env)
+timed("recover while locked", lambda: submit.recover(pg))
+print("  lock waiters:", waiting(env.role))
+release(h, run)
+timed("recover after", lambda: submit.recover(pg))
+env, attempt = new()
+op = submit.accept(pg, attempt, "k1")
+h, run = case("submission", lambda: submit.run(pg, op), env)
+print("  submissions:", ledger.submissions(attempt))
+release(h, run)

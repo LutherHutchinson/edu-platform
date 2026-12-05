@@ -1,0 +1,25 @@
+0 stopped: [(26132, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_e0cb3155d7619848" does not exist
+1 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26165 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+2 stopped: [(26192, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_06b3a3606352ed0f" does not exist
+3 stopped: [(26225, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_a960430f21963498" does not exist
+4 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26250 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+5 stopped: [(26284, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_173c78de26415c4e" does not exist
+6 stopped: [(26310, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_11756b5e26f07ed6" does not exist
+7 stopped: [(26343, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_284c346bcb769ef6" does not exist
+8 stopped: [(26368, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_5360675d3999c146" does not exist
+9 stopped: [(26401, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_69b7ca7ea1ab6a97" does not exist
+10 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26427 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+11 stopped: [(26461, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_495a9390477c2a5a" does not exist
+12 stopped: [(26493, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_654ba3dfa63af24e" does not exist
+13 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26520 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+14 stopped: [(26553, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_8fa800510e443a5f" does not exist
+15 stopped: [(26579, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_89d25ccd51fac1a0" does not exist
+16 stopped: [(26611, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_67132456a35c7c38" does not exist
+17 stopped: [(26637, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_deccac27a71ec4ab" does not exist
+18 stopped: [(26670, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_752140efff8237eb" does not exist
+19 stopped: [(26696, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_bce86895a4f3ce38" does not exist
+20 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26728 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+21 stopped: [(86, ('autovacuum launcher', None, None, None, 'Lock', 'relation'))] -> LOGGED IN pid=26755 insert=raised AdminShutdown: terminating connection due to administrator command rows=0
+22 stopped: [(26789, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_02276d4eacbd1623" does not exist
+23 stopped: [(26815, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_a827f848295aac6f" does not exist
+24 stopped: [(26848, ('client backend', None, None, 'starting', 'Lock', 'relation'))] -> login rejected: database "env_9dafe26f71dc0931" does not exist

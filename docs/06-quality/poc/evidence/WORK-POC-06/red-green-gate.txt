@@ -1,0 +1,228 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python
+rootdir: /Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06
+configfile: pyproject.toml
+collecting ... collected 72 items / 62 deselected / 10 selected
+
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_freeze] FAILED [ 10%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_rename] FAILED [ 20%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_freeze] FAILED [ 30%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_dump] FAILED [ 40%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[before_seal] FAILED [ 50%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_seal] FAILED [ 60%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit] FAILED [ 70%]
+poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_fail] FAILED [ 80%]
+poc/WORK-POC-06/tests/test_failures.py::test_b13_dump_timeout_is_not_sealed FAILED [ 90%]
+poc/WORK-POC-06/tests/test_freeze.py::test_c05_login_past_role_check_cannot_write_after_freeze FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_b12_ac_009_16_redelivery_after_kill[mid_freeze] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x109837770>
+work = Work(env=Env(db='env_1b59637fb243284f', role='env_1b59637fb243284f', generation=1), attempt=UUID('7ec9a2bc-00f5-4eb7-98ec-33f2270b02de'))
+point = 'mid_freeze'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+_____________ test_b12_ac_009_16_redelivery_after_kill[mid_rename] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x10984bed0>
+work = Work(env=Env(db='env_c871281ccf7a7c39', role='env_c871281ccf7a7c39', generation=1), attempt=UUID('f498e76b-43cf-4d15-a13d-06c662bb28d5'))
+point = 'mid_rename'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+>       kill_worker(pg, store, op, point)
+
+poc/WORK-POC-06/tests/test_failures.py:139:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x10984bed0>
+op = UUID('d0519787-70e5-47b9-a4ff-5b69df829bd3'), point = 'mid_rename'
+
+    def kill_worker(pg, store, op, point):
+        env = os.environ | {
+            "POC_CRASH": point,
+            "POC_PROVISIONER_PASSWORD": pg._password,
+            "POC_APP_PASSWORD": ledger._PASSWORD,
+        }
+        done = subprocess.run([sys.executable, "worker.py", str(store.root), str(op)], cwd=ROOT, env=env, timeout=90)
+>       assert done.returncode == -signal.SIGKILL
+E       AssertionError: assert 0 == -<Signals.SIGKILL: 9>
+E        +  where 0 = CompletedProcess(args=['/Users/mariabychkova/PycharmProjects/edu-platform/poc/WORK-POC-06/.venv/bin/python', 'worker.py', '/private/var/folders/b6/659fhvyx52ndxkflmy577z4w0000gn/T/pytest-of-mariabychkova/pytest-9/test_b12_ac_009_16_redelivery_1/store', 'd0519787-70e5-47b9-a4ff-5b69df829bd3'], returncode=0).returncode
+E        +  and   <Signals.SIGKILL: 9> = signal.SIGKILL
+
+poc/WORK-POC-06/tests/test_failures.py:130: AssertionError
+____________ test_b12_ac_009_16_redelivery_after_kill[after_freeze] ____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x1098f8f50>
+work = Work(env=Env(db='env_6927c9109b096a8c', role='env_6927c9109b096a8c', generation=1), attempt=UUID('6bcea5f2-7d72-49ec-a761-8549a6997cb0'))
+point = 'after_freeze'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+_____________ test_b12_ac_009_16_redelivery_after_kill[after_dump] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x10986a520>
+work = Work(env=Env(db='env_ddba753ed870e011', role='env_ddba753ed870e011', generation=1), attempt=UUID('e126ef34-f7e5-4a11-adfd-cc6c374bfd1d'))
+point = 'after_dump'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+____________ test_b12_ac_009_16_redelivery_after_kill[before_seal] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x10986ab10>
+work = Work(env=Env(db='env_ad5ab813a5cc9a6d', role='env_ad5ab813a5cc9a6d', generation=1), attempt=UUID('5b03ca11-78e8-4586-b3ca-a46774231b10'))
+point = 'before_seal'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+_____________ test_b12_ac_009_16_redelivery_after_kill[after_seal] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x1098ce330>
+work = Work(env=Env(db='env_db06f468ff9f8b62', role='env_db06f468ff9f8b62', generation=1), attempt=UUID('2383810f-ae43-4168-aa7f-3cd6656d729c'))
+point = 'after_seal'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+____________ test_b12_ac_009_16_redelivery_after_kill[after_commit] ____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x109885590>
+work = Work(env=Env(db='env_e396b51575c78f2f', role='env_e396b51575c78f2f', generation=1), attempt=UUID('c4c44265-00e1-4a99-bc77-6cb967d4bd42'))
+point = 'after_commit'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+_____________ test_b12_ac_009_16_redelivery_after_kill[after_fail] _____________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+store = <storage.Store object at 0x1098857b0>
+work = Work(env=Env(db='env_40c7eaff10623b13', role='env_40c7eaff10623b13', generation=1), attempt=UUID('433a6883-95d9-49fd-9d4e-37f7a4a2bc5b'))
+point = 'after_fail'
+
+    @pytest.mark.parametrize("point", POINTS)
+    def test_b12_ac_009_16_redelivery_after_kill(pg, store, work, point):
+        op = submit.accept(pg, work.attempt, "k1")
+        kill_worker(pg, store, op, point)
+>       with pytest.raises(psycopg.OperationalError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE OperationalError
+
+poc/WORK-POC-06/tests/test_failures.py:140: Failed
+_____________________ test_b13_dump_timeout_is_not_sealed ______________________
+
+store = <storage.Store object at 0x10986e950>
+send = <function send.<locals>.make at 0x1098b8900>
+work = Work(env=Env(db='env_c9f2157cdcdc9c9c', role='env_c9f2157cdcdc9c9c', generation=1), attempt=UUID('86340875-9759-4b6b-aebf-db21861f7abe'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10986b360>
+
+    def test_b13_dump_timeout_is_not_sealed(store, send, work, monkeypatch):
+        monkeypatch.setattr(snapshot, "DUMP_TIMEOUT", 3)
+        query = "SELECT count(*) FROM pg_stat_activity WHERE datname = %s AND application_name = 'pg_dump'"
+        with cluster.admin() as watcher, contextlib.ExitStack() as held:
+
+            def lock(*args):
+                conn = held.enter_context(cluster.admin(work.env.db))
+                held.enter_context(conn.transaction())
+                conn.execute("LOCK TABLE agro.reading IN ACCESS EXCLUSIVE MODE")
+
+            dumped = spy(monkeypatch, "dump", before=lock)
+>           assert send(work) == "failed"
+E           AssertionError: assert 'succeeded' == 'failed'
+E
+E             - failed
+E             + succeeded
+
+poc/WORK-POC-06/tests/test_failures.py:229: AssertionError
+___________ test_c05_login_past_role_check_cannot_write_after_freeze ___________
+
+pg = <cluster.Cluster object at 0x109836cf0>
+work = Work(env=Env(db='env_a22b649eb03e7e69', role='env_a22b649eb03e7e69', generation=1), attempt=UUID('a1656577-d581-495b-a65f-1609ea5cf57a'))
+
+    def test_c05_login_past_role_check_cannot_write_after_freeze(pg, work):
+        make_log(work.env)
+        # вход задержан уже после проверки LOGIN, backend ещё не виден в pg_stat_activity по роли
+        login = Background(lambda: student(work.env, options="-c post_auth_delay=4", connect_timeout=20))
+        time.sleep(1)
+        assert login.is_alive()
+        try:
+            # freeze обязан дождаться такого входа и закрыть его, а не просто отказаться
+            with frozen(pg, work.env.db):
+                login.wait()
+                if login.error is None:
+>                   assert_write_rejected(login.result)
+
+poc/WORK-POC-06/tests/test_freeze.py:113:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = <psycopg.Connection [BAD] at 0x1098ec5f0>
+
+    def assert_write_rejected(conn):
+>       with pytest.raises(psycopg.Error):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Error
+
+poc/WORK-POC-06/tests/test_freeze.py:28: Failed
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_freeze]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[mid_rename]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_freeze]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_dump]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[before_seal]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_seal]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_commit]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b12_ac_009_16_redelivery_after_kill[after_fail]
+FAILED poc/WORK-POC-06/tests/test_failures.py::test_b13_dump_timeout_is_not_sealed
+FAILED poc/WORK-POC-06/tests/test_freeze.py::test_c05_login_past_role_check_cannot_write_after_freeze
+====================== 10 failed, 62 deselected in 13.09s ======================

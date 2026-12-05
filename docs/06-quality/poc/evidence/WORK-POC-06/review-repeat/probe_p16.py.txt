@@ -1,0 +1,34 @@
+"""P1-6: which backend gets stopped by the test helper and what a surviving login can do."""
+import contextlib, time, uuid
+from common import *
+from conftest import Background, make_log, log_count
+import test_final_review as t
+
+pg = setup()
+seen = []
+orig = t.signal_backend
+def sig(name, pid):
+    if name == "-CONT":
+        with cluster.admin() as c:
+            r = c.execute("SELECT backend_type, usename, datname, state, wait_event_type, wait_event FROM pg_stat_activity WHERE pid=%s", [pid]).fetchone()
+        seen.append((pid, r))
+    orig(name, pid)
+t.signal_backend = sig
+
+for i in range(25):
+    w = work(pg); make_log(w.env)
+    token = uuid.uuid4(); seen.clear()
+    with t.stalled_login(w.env) as resume:
+        snapshot.freeze(pg, w.env.db, token)
+        try:
+            lg = resume()
+            if lg.error:
+                out = "login rejected: " + str(lg.error).strip().split("FATAL:")[-1].strip()
+            else:
+                pid = lg.result.info.backend_pid
+                ins = err(lambda: lg.result.execute("INSERT INTO agro.log VALUES (1)"))
+                out = f"LOGGED IN pid={pid} insert={ins[0]} {'' if ins[0]=='ok' else ins[1][:90]} rows={log_count(w.env.db)}"
+                with contextlib.suppress(Exception): lg.result.close()
+        finally:
+            snapshot.unfreeze(pg, w.env.db, token)
+    print(i, "stopped:", seen, "->", out, flush=True)

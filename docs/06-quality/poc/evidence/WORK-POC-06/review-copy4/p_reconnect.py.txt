@@ -1,0 +1,76 @@
+"""Чужой студент с автопереподключением (3 соединения) заново берёт блокировку на базу жертвы и на новые копии."""
+from common import *
+
+attacker, _ = new()
+victim, _ = new()
+stop = threading.Event()
+taken = {"n": 0}
+
+
+def names(c, oid):
+    rows = c.execute(
+        "SELECT datname FROM pg_database WHERE oid = %s OR (oid > %s AND datname ~ '^(snap|env)_')", [oid, oid]
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+def hold():
+    while not stop.is_set():
+        try:
+            with conn(attacker, autocommit=False) as c:
+                c.execute("SET idle_in_transaction_session_timeout = 0")
+                seen = set()
+                while not stop.is_set():
+                    for name in names(c, target["oid"]):
+                        if name not in seen:
+                            try:
+                                with c.transaction():
+                                    c.execute("SET LOCAL lock_timeout = '20ms'")
+                                    c.execute(f"ALTER ROLE {attacker.role} IN DATABASE {name} SET work_mem = '1MB'")
+                                    seen.add(name)
+                                    taken["n"] += 1
+                            except (psycopg.errors.LockNotAvailable, psycopg.errors.UndefinedObject,
+                                    psycopg.errors.InvalidCatalogName, psycopg.errors.InternalError_):
+                                pass
+                    time.sleep(0.01)
+        except psycopg.Error:
+            time.sleep(0.01)
+
+
+def oid(db):
+    with cluster.admin() as c:
+        return c.execute("SELECT oid::int FROM pg_database WHERE datname = %s", [db]).fetchone()[0]
+
+
+target = {"oid": oid(victim.db)}
+threads = [threading.Thread(target=hold, daemon=True) for _ in range(3)]
+for t in threads:
+    t.start()
+time.sleep(1)
+for i in range(3):
+    attempt = ledger.new_attempt(victim.db)
+    run = Bg(lambda: send(attempt))
+    run.show(f"submit {i}", 90)
+    envstate(victim)
+    run = Bg(lambda: submit.recover(pg))
+    run.show("  recover", 30)
+run = Bg(lambda: submit.archive(pg, victim.db))
+run.show("archive", 90)
+envstate(victim)
+print("locks taken by attacker:", taken["n"])
+if run.out and isinstance(run.out, str):
+    r = Bg(lambda: submit.reopen(pg, victim.db, run.out))
+    r.show("reopen", 90)
+v2, _ = new()
+target["oid"] = oid(v2.db)
+time.sleep(1)
+r = Bg(lambda: submit.reset(pg, v2.db, 1) and "ok")
+r.show("reset", 90)
+envstate(v2)
+r = Bg(lambda: submit.cleanup(pg))
+r.show("cleanup", 90)
+stop.set()
+print("locks taken by attacker:", taken["n"])
+timed("recover after", lambda: submit.recover(pg))
+timed("cleanup after", lambda: submit.cleanup(pg))
+print("leftover copies:", ledger.rows("SELECT name, kind, ready FROM db_copy WHERE NOT ready"))

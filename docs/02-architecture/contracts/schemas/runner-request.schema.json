@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RunnerExecutionRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "execution_id",
+    "db_name",
+    "generation",
+    "engine",
+    "engine_version",
+    "mode",
+    "sql",
+    "limits",
+    "wait_ms"
+  ],
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "db_name": {
+      "type": "string"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "engine": {
+      "const": "postgresql"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "statement",
+        "session"
+      ]
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sql": {
+      "type": "string",
+      "minLength": 1
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeout_ms",
+        "max_rows",
+        "max_bytes"
+      ],
+      "properties": {
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "wait_ms": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "if": {
+    "properties": {
+      "mode": {
+        "const": "session"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "session_id"
+    ]
+  }
+}

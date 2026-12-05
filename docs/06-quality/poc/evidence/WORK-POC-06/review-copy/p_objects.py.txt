@@ -1,0 +1,31 @@
+from common import *
+pg = setup()
+env, att = new(pg)
+sql(env, "SET search_path = agro",
+ "CREATE TYPE r AS RANGE (subtype = int4)", "CREATE TYPE e AS ENUM ('a')", "CREATE TYPE c AS (a int)",
+ "CREATE DOMAIN d AS int", "CREATE SEQUENCE s", "CREATE TABLE p (n int) PARTITION BY RANGE (n)",
+ "CREATE TABLE p1 PARTITION OF p FOR VALUES FROM (0) TO (10)",
+ "CREATE TABLE i (id int GENERATED ALWAYS AS IDENTITY, x r, y r[])",
+ "CREATE FUNCTION add(int,int) RETURNS int LANGUAGE sql AS 'select $1+$2'",
+ "CREATE AGGREGATE agg(int) (sfunc = add, stype = int, initcond = '0')",
+ "CREATE OPERATOR === (leftarg=int, rightarg=int, function=add)",
+ "CREATE PROCEDURE pr() LANGUAGE sql AS 'select 1'",
+ "CREATE COLLATION col FROM pg_catalog.\"C\"",
+ "CREATE STATISTICS st ON sensor_id, value FROM reading",
+ "CREATE TEXT SEARCH DICTIONARY dict (template = pg_catalog.simple)",
+ "CREATE TEXT SEARCH CONFIGURATION cfg (copy = pg_catalog.simple)",
+ "CREATE VIEW v WITH (security_invoker) AS SELECT * FROM field",
+ "CREATE FUNCTION who() RETURNS text LANGUAGE sql SECURITY DEFINER AS 'select current_user::text'",
+ "SELECT lo_from_bytea(0, 'x')", "CREATE TEMP TABLE tmp (n int)",
+ "CREATE UNLOGGED TABLE scratch (n int)", "INSERT INTO scratch VALUES (1),(2)")
+print("send", send(pg, att))
+snap = ledger.submissions(att)[0][2]
+copy = submit.check_copy(pg, att)
+print("who", sql(copy, "SELECT agro.who()"), copy.role)
+DEP = ("SELECT r.rolname, s.classid::regclass::text, d.datname FROM pg_shdepend s JOIN pg_roles r ON r.oid = s.refobjid "
+       "JOIN pg_database d ON d.oid = s.dbid WHERE d.datname = %s AND r.rolname = %s")
+print("copy deps on holder", adm("postgres", DEP, [copy.db, snap]))
+print("snap deps on student", adm("postgres", DEP, [snap, env.role]))
+print("copy unlogged", adm(copy.db, "SELECT relpersistence, (SELECT count(*) FROM agro.scratch) FROM pg_class WHERE oid='agro.scratch'::regclass"))
+a = submit.archive(pg, env.db)
+print("archive ok", a, "reopen", submit.reopen(pg, env.db, a).db)

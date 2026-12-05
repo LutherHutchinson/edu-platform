@@ -1,0 +1,57 @@
+"""P1-5: can a snapshot pass the trial restore and be unrestorable later."""
+from common import *
+
+pg = setup()
+
+def trap(w, body):
+    run_sql(w.env,
+        f"CREATE FUNCTION agro.t(n int) RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN {body} RETURN true; END $$",
+        "CREATE TABLE agro.c (n int CHECK (agro.t(n)))",
+        "INSERT INTO agro.c VALUES (1)")
+
+def only_trial(db):
+    # restore passes only while the source database carries the frozen name
+    return (f"IF current_database() <> '{db}' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database"
+            f" WHERE datname = '{db}{snapshot.FROZEN_SUFFIX}') THEN RAISE EXCEPTION 'not a trial restore'; END IF;")
+
+print("== A1 deterministic: submission accepted, check copy and reset fail")
+w, s = work(pg), store()
+trap(w, only_trial(w.env.db))
+op = submit.accept(pg, w.attempt, "k1")
+print("run:", submit.run(pg, s, op))
+print("submissions:", len(ledger.submissions(w.attempt)))
+print("check_copy:", err(lambda: submit.check_copy(pg, s, w.attempt)))
+print("reset:", err(lambda: submit.reset(pg, s, w.name, 1)))
+
+print("== A2 deterministic: archive deletes the database, reopen fails")
+w, s = work(pg), store()
+trap(w, only_trial(w.env.db))
+r = err(lambda: submit.archive(pg, s, w.name))
+print("archive:", r[0])
+print("db exists:", db_exists(w.env.db), "frozen copy exists:", db_exists(w.env.db + snapshot.FROZEN_SUFFIX))
+print("reopen:", err(lambda: submit.reopen(pg, s, w.name, r[1])))
+
+print("== A3 check copy silently differs from snapshot")
+w, s = work(pg), store()
+db = w.env.db
+run_sql(w.env, "CREATE TABLE agro.answers (n int)", "INSERT INTO agro.answers VALUES (1),(2),(3)")
+trap(w, f"IF current_database() <> '{db}' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = '{db}_frz')"
+        " THEN INSERT INTO agro.answers VALUES (999); END IF;")
+before = fingerprint(db)
+op = submit.accept(pg, w.attempt, "k1")
+print("run:", submit.run(pg, s, op))
+c = err(lambda: submit.check_copy(pg, s, w.attempt))
+print("check_copy:", c[0], "" if c[0] == "ok" else c[1])
+if c[0] == "ok":
+    print("answers in source:", run_sql(w.env, "SELECT n FROM agro.answers ORDER BY 1"))
+    print("answers in copy:  ", run_sql(c[1], "SELECT n FROM agro.answers ORDER BY 1"))
+    print("fingerprint equal:", fingerprint(c[1].db) == before)
+
+print("== A4 non-malicious: CHECK against current time")
+w, s = work(pg), store()
+run_sql(w.env, "CREATE TABLE agro.booking (until timestamptz CHECK (until > now()))",
+        "INSERT INTO agro.booking VALUES (now() + interval '25 seconds')")
+r = err(lambda: submit.archive(pg, s, w.name))
+print("archive:", r[0], "db exists:", db_exists(w.env.db))
+time.sleep(27)
+print("reopen:", err(lambda: submit.reopen(pg, s, w.name, r[1])))

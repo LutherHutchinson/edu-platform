@@ -1,0 +1,76 @@
+"""Kill during trial restore, N07, matview, platform_app privileges, P1-6 stall check."""
+import os, subprocess, signal
+from common import *
+
+pg = setup()
+
+print("== F kill during trial restore")
+w, s = work(pg), store()
+op = submit.accept(pg, w.attempt, "k1")
+before = leftovers()
+env = os.environ | {"POC_PROVISIONER_PASSWORD": pg._password, "POC_APP_PASSWORD": ledger._PASSWORD}
+d = subprocess.run([sys.executable, "/private/tmp/claude-501/s/375930357484/scratchpad/review2/worker_kill_verify.py", str(s.root), str(op)], env=env, timeout=120)
+print("worker exit:", d.returncode)
+print("redelivery:", submit.run(pg, s, op))
+left = leftovers() - before
+print("left after successful redelivery:", left)
+for kind, name in left:
+    if kind == "role":
+        with cluster.admin() as c:
+            print("role can login:", c.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname=%s", [name]).fetchone())
+
+print("== G N07: statement running inside an open transaction")
+w, s = work(pg), store()
+run_sql(w.env, "CREATE TABLE agro.log (n int)")
+from conftest import Background, wait_active
+def session():
+    with student(w.env) as c:
+        c.execute("BEGIN")
+        c.execute("INSERT INTO agro.log VALUES (1)")
+        c.execute("SELECT pg_sleep(9) /* n07 */")
+        c.execute("COMMIT")
+bg = Background(session)
+wait_active(w.env.db, "n07")
+a = err(lambda: submit.accept(pg, w.attempt, "k1"))
+print("accept:", a[0])
+if a[0] == "ok":
+    print("run:", submit.run(pg, s, a[1]))
+bg.wait()
+print("session error:", type(bg.error).__name__ if bg.error else None)
+print("rows after:", run_sql(w.env, "SELECT count(*) FROM agro.log"))
+
+print("== H P2-7 stale materialized view")
+w, s = work(pg), store()
+run_sql(w.env, "CREATE TABLE agro.src (n int)", "INSERT INTO agro.src VALUES (1)",
+        "CREATE MATERIALIZED VIEW agro.m AS SELECT count(*) AS c FROM agro.src",
+        "INSERT INTO agro.src VALUES (2)")
+op = submit.accept(pg, w.attempt, "k1")
+print("run:", submit.run(pg, s, op))
+copy = submit.check_copy(pg, s, w.attempt)
+print("source:", run_sql(w.env, "SELECT c FROM agro.m"), "copy:", run_sql(copy, "SELECT c FROM agro.m"))
+print("fingerprint equal:", fingerprint(w.env.db) == fingerprint(copy.db))
+
+print("== I platform_app")
+for q in ["DROP SCHEMA public CASCADE", "DROP DATABASE platform_db", "CREATE TABLE x (n int)", "CREATE SCHEMA x",
+          "ALTER TABLE grade ADD COLUMN x int", "ALTER DATABASE platform_db OWNER TO platform_app",
+          "TRUNCATE submission", "CREATE TEMP TABLE x (n int)", "ALTER TABLE grade OWNER TO platform_app"]:
+    def go():
+        with ledger.app() as c:
+            c.execute(q)
+    r = err(go)
+    print(q, "->", r[0], r[1].split(":")[0] if r[0] == "raised" else "")
+with ledger.app() as c:
+    print("memberships/attrs:", c.execute("SELECT rolsuper, rolcreatedb, rolcreaterole, (SELECT count(*) FROM pg_auth_members WHERE member=r.oid) FROM pg_roles r WHERE rolname=current_user").fetchone())
+
+print("== J P1-6 what happens to the stalled login")
+from test_final_review import stalled_login
+for i in range(3):
+    w = work(pg)
+    token = uuid.uuid4()
+    with stalled_login(w.env) as resume:
+        snapshot.freeze(pg, w.env.db, token)
+        try:
+            lg = resume()
+            print("login error:", str(lg.error).strip()[-160:] if lg.error else "NONE (logged in)")
+        finally:
+            snapshot.unfreeze(pg, w.env.db, token)

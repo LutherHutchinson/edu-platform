@@ -1,0 +1,6 @@
+waiting backends: [(52082,)]
+freeze confirmed in 0.022 s
+login: succeeded
+rolcanlogin: (False,) role backends: [52082]
+rows written after confirmed freeze: 1
+second write after seal accepted; snapshot rows: 1

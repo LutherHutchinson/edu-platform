@@ -1,0 +1,49 @@
+"""Чужой студент не читает ответ сервера: backend стоит в ClientWrite. reset, archive, cleanup других сред."""
+from common import *
+
+
+def stuck(env):
+    c = conn(env)
+    c.pgconn.send_query(b"SELECT repeat('x', 100000) FROM generate_series(1, 2000)")
+    c.pgconn.flush()
+    return c
+
+
+attacker, _ = new()
+c = stuck(attacker)
+time.sleep(3)
+print("attacker backend:")
+activity(f"usename = '{attacker.role}'")
+
+victim, _ = new()
+snap = submit.take(pg, victim.db)
+print("take works:", snap[:5])
+
+run = Bg(lambda: submit.reset(pg, victim.db, 1) and "ok")
+run.show("reset", 30)
+print("waiting backends:")
+activity()
+envstate(victim)
+
+v2, a2 = new()
+arch = Bg(lambda: submit.archive(pg, v2.db) and "ok")
+arch.show("archive", 30)
+envstate(v2)
+
+clean = Bg(lambda: submit.cleanup(pg))
+clean.show("cleanup", 30)
+
+v3, a3 = new()
+s = Bg(lambda: send(a3))
+s.show("submission of third env", 30)
+
+rec = Bg(lambda: submit.recover(pg))
+rec.show("recover", 30)
+print("waiting backends after 2 minutes:")
+activity()
+
+print("closing attacker socket")
+cluster.disconnect(c)
+run.show("reset after", 30)
+arch.show("archive after", 30)
+clean.show("cleanup after", 30)

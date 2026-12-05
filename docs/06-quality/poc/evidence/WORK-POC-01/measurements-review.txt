@@ -1,0 +1,41 @@
+date: 2026-12-04 14:12 MSK
+base commit: e6f218ebfb827ff80782157bc828e43919877a54, review fixes not committed
+command: uv run --project poc/WORK-POC-01 python poc/WORK-POC-01/measure.py
+
+sha256:
+9728aa40ee9d1a8e67cfcaa1ea24c4e641dec9388c6395a2024b6bf8b66baefb  poc/WORK-POC-01/caller.py
+780ae98f510d27543f99258e680ec249f6bbb4f75eff43e26837ae1747491917  poc/WORK-POC-01/capability.py
+d6da481f96ad625acfd906bc94f97f57a318f2346c5fe824b4fe1e1e1b269f0e  poc/WORK-POC-01/cluster.py
+66629dbd4c2fd842f3591084ca06b76898c4e043fb7426950b42ca88d053d6b8  poc/WORK-POC-01/compose.yaml
+183bf0118a9dcbc56e007fa25e180efea950f0ba431548f55afceadd859f7bba  poc/WORK-POC-01/measure.py
+50e3627a8fe3302e70a1ca7c880b81baa462c7c04a444c0e3d885186a475e507  poc/WORK-POC-01/pg_hba.conf
+e09315e537e9206fe36fcda89fb8f94b38814735413738d05af4aad8708ca5b5  poc/WORK-POC-01/pyproject.toml
+96785172c8d11466661182bc811f073dcff9db9707ff5c91dd793aa0a1346243  poc/WORK-POC-01/runner.py
+10b06494d759d5467a4c529f7d5f64a4e29a3b83cf8642d4fe28018a140850b6  poc/WORK-POC-01/tests/conftest.py
+7754d9238ade8d4a2225b7a2a8fe783227569a1c582f5e72dc27336a68426bcd  poc/WORK-POC-01/tests/proxy.py
+7684bda54dda70d116f54190ccf494f232efd8ab8550a4f4217ab6f7fd27d6c2  poc/WORK-POC-01/tests/test_access.py
+6317bbc9c45c9d12446c7feccd613839a11910b14a1e42e9c9464138215d1618  poc/WORK-POC-01/tests/test_review.py
+c0ccf82829062311cca2c7e136576ba427be20ae1a1081b45bbfc131f9a9669c  poc/WORK-POC-01/tests/test_runner.py
+be28929af44f5ffdc12fb1989262caa6b131734ab36019932cc3c848990b6d2d  poc/WORK-POC-01/uv.lock
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+
+template size: 8517311 bytes
+warmup 10, series 3 x 100, ms
+operation  series      p50      p95      p99      max
+create     1          39.7     43.1     49.1     51.9
+create     2          39.5     43.4     53.4     84.7
+create     3          39.4     45.1     47.1     54.1
+create     all        39.5     44.3     51.9     84.7
+connect    1           4.1      4.9      5.0      5.2
+connect    2           4.1      5.4      6.0      6.2
+connect    3           3.9      5.0      5.8     10.4
+connect    all         4.1      5.0      5.7     10.4
+cancel     1           2.6      5.1      9.5      9.8
+cancel     2           3.2      7.1     11.0     45.9
+cancel     3           3.2      6.6      8.2      8.9
+cancel     all         3.0      6.6      9.5     45.9
+terminate  1          22.4     30.0     30.8     31.6
+terminate  2          21.2     35.5    109.1    142.7
+terminate  3          19.7     28.2     32.5     33.7
+terminate  all        21.2     30.2     43.4    142.7
+exit: 0

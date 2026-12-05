@@ -1,0 +1,7 @@
+N=500 width=200 objects=511 size=9MB created in 7s
+  submission 16.1s 'succeeded'
+N=1900 width=1 objects=1911 size=9MB created in 2s
+  submission 5.2s 'succeeded'
+N=1900 width=100 objects=1911 size=10MB created in 55s
+  submission 114.0s 'succeeded'
+exit 0

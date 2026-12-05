@@ -1,0 +1,246 @@
+note: G0 по WORK-CR-001; G1 восстановлен по сводке; критерии G2–G8 предложены для утверждения.
+  G1 для M1a учитывает критерии с release M1a и критерии без release.
+  По WORK-CR-004 каждый критерий G1 блокирует функцию из blocks; доказательством служат тесты и ревью production-компонента.
+gates:
+- id: G0
+  title: Baseline
+  status: passed
+  criteria:
+  - id: G0-01
+    requirement: Требования M1a с критериями Given/When/Then
+    evidence: docs/01-product/acceptance/ принят владельцем 2026-12-04
+    status: verified
+  - id: G0-02
+    requirement: Модель данных M1a
+    evidence: docs/02-architecture/data-model/ принята владельцем 2026-12-04
+    status: verified
+  - id: G0-03
+    requirement: Контракты M1a
+    evidence: docs/02-architecture/contracts/ приняты владельцем 2026-12-04
+    status: verified
+  - id: G0-04
+    requirement: Окружение разработки описано и воспроизводимо
+    evidence: docs/05-development/environment.md; uv sync --locked в CI https://github.com/LutherHutchinson/edu-platform/actions/runs/47317704453 (b17659e)
+    status: verified
+  - id: G0-05
+    requirement: CI проверяет целостность документов, идентичность инструкций и ацикличность зависимостей
+    evidence: CI https://github.com/LutherHutchinson/edu-platform/actions/runs/47317704453 (b17659e)
+    status: verified
+- id: G1
+  title: Feasibility
+  status: not_passed
+  criteria:
+  - id: G1-01
+    release: M1a
+    requirement: PG isolation
+    evidence: docs/06-quality/poc/WORK-POC-01.md, Conditional Pass, отмечено владельцем 2026-12-04
+    status: verified
+  - id: G1-02
+    release: M2
+    requirement: Python isolation или явное исключение
+    evidence: null
+    blocks: включение исполнения Python
+    status: not_verified
+  - id: G1-03
+    release: M2
+    requirement: Kernel или явное исключение
+    evidence: null
+    blocks: включение исполнения Python
+    status: not_verified
+  - id: G1-04
+    release: M1b
+    requirement: Hybrid frontend
+    evidence: null
+    blocks: срезы с React
+    status: not_verified
+  - id: G1-05
+    release: M1b
+    requirement: Notebook
+    evidence: null
+    blocks: срезы с Notebook
+    status: not_verified
+  - id: G1-06
+    release: M1a
+    requirement: Snapshots
+    evidence: null
+    blocks: включение отправки с состоянием БД
+    status: not_verified
+  - id: G1-07
+    release: M1a
+    requirement: Assessment
+    evidence: null
+    blocks: включение автоматической оценки
+    status: not_verified
+  - id: G1-08
+    release: M1a
+    requirement: Idempotency/reconciliation
+    evidence: null
+    blocks: включение асинхронных академических операций
+    status: not_verified
+  - id: G1-09
+    release: M1a
+    requirement: Performance
+    evidence: null
+    blocks: пилот
+    status: not_verified
+  - id: G1-10
+    requirement: Риски и fallback
+    evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
+    status: not_verified
+  - id: G1-11
+    requirement: ADR
+    evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
+    status: not_verified
+  - id: G1-12
+    requirement: Независимое ревью
+    evidence: null
+    blocks: проверяется для каждой функции из G1-02–G1-09
+    status: not_verified
+- id: G2
+  title: Foundation
+  status: not_passed
+  criteria:
+  - id: G2-01
+    requirement: Воспроизводимое окружение
+    evidence: null
+    status: not_verified
+  - id: G2-02
+    requirement: CI
+    evidence: null
+    status: not_verified
+  - id: G2-03
+    requirement: Контракты
+    evidence: null
+    status: not_verified
+  - id: G2-04
+    requirement: Авторизация и аудит
+    evidence: null
+    status: not_verified
+  - id: G2-05
+    requirement: Резервирование и восстановление
+    evidence: null
+    status: not_verified
+  - id: G2-06
+    requirement: Архитектурные проверки
+    evidence: null
+    status: not_verified
+- id: G3
+  title: First learning
+  status: not_passed
+  criteria:
+  - id: G3-01
+    requirement: Регистрация и группа
+    evidence: null
+    status: not_verified
+  - id: G3-02
+    release: M1b
+    requirement: Публикация контента
+    evidence: null
+    status: not_verified
+  - id: G3-03
+    requirement: SQL-редактор (Notebook в M1b)
+    evidence: null
+    status: not_verified
+  - id: G3-04
+    requirement: Проверка изоляции
+    evidence: null
+    status: not_verified
+- id: G4
+  title: Assessment
+  status: not_passed
+  criteria:
+  - id: G4-01
+    requirement: Неизменяемая Submission
+    evidence: null
+    status: not_verified
+  - id: G4-02
+    requirement: Воспроизводимая проверка
+    evidence: null
+    status: not_verified
+  - id: G4-03
+    requirement: Ревизии оценок
+    evidence: null
+    status: not_verified
+  - id: G4-04
+    requirement: Утверждённые академические правила
+    evidence: null
+    status: not_verified
+- id: G5
+  title: Project
+  status: not_passed
+  criteria:
+  - id: G5-01
+    requirement: Постоянная БД
+    evidence: null
+    status: not_verified
+  - id: G5-02
+    requirement: Контрольные точки
+    evidence: null
+    status: not_verified
+  - id: G5-03
+    requirement: Восстановление
+    evidence: null
+    status: not_verified
+  - id: G5-04
+    requirement: Закрытие этапов
+    evidence: null
+    status: not_verified
+- id: G6
+  title: Pilot ready
+  status: not_passed
+  criteria:
+  - id: G6-01
+    requirement: Сквозные сценарии M1a
+    evidence: null
+    status: not_verified
+  - id: G6-02
+    requirement: Безопасность
+    evidence: null
+    status: not_verified
+  - id: G6-03
+    requirement: Нагрузка
+    evidence: null
+    status: not_verified
+  - id: G6-04
+    requirement: Согласованные ресурсы и privacy
+    evidence: null
+    status: not_verified
+- id: G7
+  title: Pilot accepted
+  status: not_passed
+  criteria:
+  - id: G7-01
+    requirement: Результаты пилота
+    evidence: null
+    status: not_verified
+  - id: G7-02
+    requirement: Исправлены блокирующие дефекты
+    evidence: null
+    status: not_verified
+  - id: G7-03
+    requirement: Приёмка владельцем
+    evidence: null
+    status: not_verified
+- id: G8
+  title: Full course
+  status: not_passed
+  criteria:
+  - id: G8-01
+    requirement: Полный курс M2
+    evidence: null
+    status: not_verified
+  - id: G8-02
+    requirement: Python и экзамен
+    evidence: null
+    status: not_verified
+  - id: G8-03
+    requirement: Проверка академических правил
+    evidence: null
+    status: not_verified
+  - id: G8-04
+    requirement: Приёмка владельцем
+    evidence: null
+    status: not_verified
+

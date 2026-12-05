@@ -1,0 +1,136 @@
+date: 2026-12-04 14:10 MSK
+base commit: e6f218ebfb827ff80782157bc828e43919877a54, review tests against unchanged runner.py, caller.py is a stub
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests/test_review.py -v --tb=short -p no:cacheprovider
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 8 items
+
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost] FAILED [ 12%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost] FAILED [ 25%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable] FAILED [ 37%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database FAILED [ 50%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation FAILED [ 62%]
+poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped FAILED [ 75%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error] FAILED [ 87%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed] FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_ac_007_11_caller_only_reconciles[response-lost] _____________
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+
+During handling of the above exception, another exception occurred:
+poc/WORK-POC-01/tests/test_review.py:54: in test_ac_007_11_caller_only_reconciles
+    assert caller.execute(link, req, make_token(req)).status == status
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/caller.py:8: in execute
+    return svc.execute(req, token)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+_____________ test_ac_007_11_caller_only_reconciles[request-lost] ______________
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+
+During handling of the above exception, another exception occurred:
+poc/WORK-POC-01/tests/test_review.py:54: in test_ac_007_11_caller_only_reconciles
+    assert caller.execute(link, req, make_token(req)).status == status
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/caller.py:8: in execute
+    return svc.execute(req, token)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+__________ test_ac_007_11_caller_only_reconciles[runner-unavailable] ___________
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+
+During handling of the above exception, another exception occurred:
+poc/WORK-POC-01/tests/test_review.py:54: in test_ac_007_11_caller_only_reconciles
+    assert caller.execute(link, req, make_token(req)).status == status
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/caller.py:8: in execute
+    return svc.execute(req, token)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+poc/WORK-POC-01/tests/test_review.py:35: in execute
+    raise ConnectionError("response lost")
+E   ConnectionError: response lost
+_____________________ test_execution_id_bound_to_database ______________________
+poc/WORK-POC-01/tests/test_review.py:67: in test_execution_id_bound_to_database
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+____________________ test_execution_id_bound_to_generation _____________________
+poc/WORK-POC-01/tests/test_review.py:81: in test_execution_id_bound_to_generation
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+________________ test_c13_late_result_of_old_generation_dropped ________________
+poc/WORK-POC-01/tests/test_review.py:108: in test_c13_late_result_of_old_generation_dropped
+    assert results == [runner.Result("unknown")]
+E   AssertionError: assert [Result(statu...b607e05c',)])] == [Result(statu...', rows=None)]
+E     
+E     At index 0 diff: Result(status='succeeded', rows=[('canary-env_9f7d2fccb607e05c',)]) != Result(status='unknown', rows=None)
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       [
+E           Result(
+E     -         status='unknown',...
+E     
+E     ...Full output truncated, use '-vv' to show
+_________________ test_b10_failed_terminate_is_unknown[error] __________________
+poc/WORK-POC-01/tests/test_review.py:128: in test_b10_failed_terminate_is_unknown
+    assert not thread.is_alive(), "runner waits for the query to finish"
+E   AssertionError: runner waits for the query to finish
+E   assert not True
+E    +  where True = is_alive()
+E    +    where is_alive = <Thread(Thread-7 (<lambda>), started daemon 6180646912)>.is_alive
+_____________ test_b10_failed_terminate_is_unknown[not-confirmed] ______________
+poc/WORK-POC-01/tests/test_review.py:128: in test_b10_failed_terminate_is_unknown
+    assert not thread.is_alive(), "runner waits for the query to finish"
+E   AssertionError: runner waits for the query to finish
+E   assert not True
+E    +  where True = is_alive()
+E    +    where is_alive = <Thread(Thread-9 (<lambda>), started daemon 6214299648)>.is_alive
+=============================== warnings summary ===============================
+tests/test_review.py::test_b10_failed_terminate_is_unknown[error]
+  poc/WORK-POC-01/.venv/lib/python3.13/site-packages/_pytest/threadexception.py:54: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-8 (_watch)
+  
+  Traceback (most recent call last):
+    File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/threading.py", line 1041, in _bootstrap_inner
+      self.run()
+      ~~~~~~~~^^
+    File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/threading.py", line 992, in run
+      self._target(*self._args, **self._kwargs)
+      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "poc/WORK-POC-01/runner.py", line 121, in _watch
+      cluster.terminate_backend(self._pid)
+      ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+    File "poc/WORK-POC-01/tests/test_review.py", line 116, in _raise
+      raise cluster.psycopg.OperationalError("runner_ctl unavailable")
+  psycopg.OperationalError: runner_ctl unavailable
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database
+FAILED poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation
+FAILED poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped
+FAILED poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed]
+======================== 8 failed, 1 warning in 11.06s =========================
+exit: 1

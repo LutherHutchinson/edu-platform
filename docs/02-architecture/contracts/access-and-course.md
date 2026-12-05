@@ -1,0 +1,43 @@
+# Доступ и курс
+
+## identity
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| register(email, password, full_name) | гость | всегда одинаковый ответ, в том числе для занятого email | validation, rate_limited | AC-001-01, 06, 07 |
+| authenticate(email, password, totp) | гость | сессия; сотруднику нужен TOTP | unauthenticated, rate_limited | AC-001-10, 11 |
+| assign_role / revoke_role(user, role, scope) | admin | отзыв действует со следующего запроса | conflict | AC-001-06, 14 |
+| issue_password_reset(user) | преподаватель студенту своей области, admin сотруднику | одноразовая ссылка, показывается один раз | forbidden | AC-001-17, 20 |
+| reset_password(token, password) | гость | меняет пароль, отзывает сессии | validation, conflict | AC-001-08, 17, 22 |
+| get_actor(session) | система | ActorContext | unauthenticated | AC-001-14 |
+
+Область преподавателя identity не знает: её проверяет workflow сброса пароля, прямого веб-доступа к issue_password_reset нет.
+
+## academic_structure
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| add_membership(user, group) | через courses.approve_join | первое активное членство | conflict | AC-001-02 |
+| transfer(user, to_group, reason, expected_version) | transfer_officer, admin с этим правом | закрывает старое членство, открывает новое, пишет StudentTransfer; перевод в текущую группу ничего не меняет | validation, conflict, version_conflict | AC-002-01, 04, 06, 07, 10 |
+| current_group(user) | модули | группа или пусто | | AC-002-03, 05, 08 |
+| transfer_history(user) | сотрудник области | записи переводов | | AC-002-01 |
+
+## courses
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| create_invite(offering, group, expires_at, max_uses) | преподаватель области | код, показывается один раз | validation | AC-001-12 |
+| disable_invite(invite) | преподаватель области | прежние зачисления сохраняются | | AC-001-04, 12 |
+| request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
+| approve_join(requests) | преподаватель области | Enrollment и членство; каждый запрос решается отдельно | conflict, version_conflict | AC-001-02, 19, 21 |
+| reject_join(request) | преподаватель области | статус rejected | version_conflict | AC-001-18, 21 |
+| set_availability(offering, group, target, opens_at, closes_at, expected_version) | преподаватель группы | правило доступности | validation, version_conflict | AC-003-01, 05, 06, 07, 12 |
+| set_deadline(scope, assignment, due_at, cutoff_at, reason, expected_number) | преподаватель группы | новая версия Deadline; scope: группа или enrollment | validation, version_conflict | AC-003-02, 03, 05, 06, 12, 15 |
+| check_access(enrollment, target, at) | модули | доступно или нет по серверному времени | not_found | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
+| effective_deadline(enrollment, assignment) | модули | личная версия, иначе групповая; due_at, cutoff_at, uuid | | AC-003-08, 09, 13; AC-002-08, 09; AC-009-19 |
+| teaches(actor, enrollment) | модули и workflows | да или нет по текущей группе | | AC-002-03, 05; AC-001-19, 20 |
+
+## knowledge
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| load_material(slug, markdown, attachments, checksum) | роль content, служебная команда | новая неизменяемая версия, переключение current атомарно | validation, forbidden | AC-004-01, 03, 05, 08, 09 |
+| get_lecture(slug) / get_article(slug) | через workflow доступа | санитизированный HTML текущей версии | not_found | AC-004-01, 02, 04, 07 |
+
+Чтение материала не публикует событий прогресса и не меняет оценки.

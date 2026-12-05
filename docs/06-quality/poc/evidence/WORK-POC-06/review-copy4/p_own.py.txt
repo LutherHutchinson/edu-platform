@@ -1,0 +1,20 @@
+"""Своя транзакция держит строку роли: выполняющийся запрос дольше drain и короче drain."""
+from common import *
+
+for seconds in (3, 60):
+    env, attempt = new()
+    sql(env, "CREATE TABLE agro.log (n int)")
+    op = submit.accept(pg, attempt, "k1")
+    h = held(env, f"ALTER ROLE {env.role} SET work_mem = '1MB'", "INSERT INTO agro.log VALUES (1)")
+    q = Bg(lambda: h.execute(f"SELECT pg_sleep({seconds})") and "slept")
+    time.sleep(0.3)
+    run = Bg(lambda: submit.run(pg, op))
+    run.show(f"own tx running {seconds}s: submission", 40)
+    q.show("  student query", 5)
+    try:
+        h.commit()
+        print("  commit ok")
+    except psycopg.Error as e:
+        print("  commit:", short(e))
+    envstate(env)
+    h.close()

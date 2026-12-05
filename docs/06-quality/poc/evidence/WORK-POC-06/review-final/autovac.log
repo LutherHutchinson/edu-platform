@@ -1,0 +1,5 @@
+worker: (52878, 'autovacuum: VACUUM ANALYZE agro.reading')
+reset failed: InsufficientPrivilege permission denied to terminate process
+old env rolcanlogin: (False,)
+pointer unchanged: True frozen_by: [(None,)]
+student login: connection failed: connection to server at "127.0.0.1", port 55433 failed: FATAL:  role "env_d2b00dc28ddc803b" is not permitted to log in

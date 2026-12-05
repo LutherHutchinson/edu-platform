@@ -1,33 +1,22 @@
-# Architecture Baseline 1.0 — Foundation, рабочая редакция
+# edu-platform — baseline 0.9.6
 
-Статус: Draft. G0 не пройден. Это первый пакет, не полная поставка. Источники зарегистрированы по SHA-256; содержательная сверка не завершена. Поздние явно согласованные решения имеют приоритет над прежними редакциями. Новые предложения не считаются утверждёнными.
+Рабочий пакет, не утверждённая версия 1.0. G0 пройден; G1 не пройден, проверен только G1-01. Следующая задача: `docs/07-delivery/first-task.md`.
+
+Проверки: `uv run python tools/check_docs.py`, окружение описано в `docs/05-development/environment.md`.
 
 ## Навигация
-- `source-register.yaml` — инвентаризация исходников.
-- `docs/01-product/product-foundation.md` — продуктовые границы.
-- `docs/02-architecture/module-registry.yaml` — каталог модулей.
-- `docs/02-architecture/reconciliation.md` — начальные противоречия и открытые вопросы.
-- `docs/05-development/development-method.md` — согласованная политика разработки (Risk-Based TDD).
-- `docs/06-quality/g0-status.md` — ограничения готовности.
-- `AGENTS.md` — начальные ограничения для агентов.
+- `docs/01-product/` — PRD, требования, академические вопросы, change requests.
+- `docs/02-architecture/` — модули, зависимости, владение, ADR.
+- `docs/05-development/` — метод разработки, gates, правила агентов.
+- `docs/06-quality/` — PoC, gates, fitness tests.
+- `docs/07-delivery/` — первая задача и backlog.
+- `source-register.yaml`, `sources/` — исторические материалы, не действующие требования; PDF РПД хранятся только локально.
 
-## Обновление Governance
-Корневой AGENTS.md переработан; шаблоны и политики находятся в `docs/05-development/agent-governance/`. Локальные инструкции будут размещены при создании соответствующих подсистем. Полная консолидация DoR/DoD и автоматические проверки ещё не завершены.
+## Принятые решения
+Один разработчик с ИИ, пилот M1a в сентябре 2028. M1 разделён по WORK-CR-001. Источник истины — этот репозиторий.
 
-## Уточнение назначения
-Платформа предназначена для IT-дисциплин высшего образования. Первая дисциплина — «Технологии хранения и управления данными в АПК». Её специфические правила не являются глобальными ограничениями.
+## Ограничения
+Стенограммы блоков 1–16 утрачены, 17–30 восстановлены по сводке. Модель данных и контракты M1a приняты без независимого ревью. Выполнен WORK-POC-01, WORK-POC-06 завершается без объявления Passed. Production-кода пока нет; порядок проверки рисков задан WORK-CR-004.
 
-## Product Documentation — рабочее дополнение
-- `docs/01-product/prd.md` — начальный PRD.
-- `docs/01-product/requirements.yaml` — 30 укрупнённых требований с временными ID.
-- `docs/01-product/academic-alignment.md` — сверка с РПД.
-- `docs/01-product/open-questions.yaml` — открытые вопросы.
-
-## Редакция 0.9.3 — многодиалектная архитектура
-Согласованы 16 уточнений образовательной модели и СУБД. См. `docs/02-architecture/database-engines.md`, `docs/02-architecture/database-engine-registry.yaml`, `docs/06-quality/sqlite-validation.md`. Реестр требований расширен до 30 укрупнённых записей. G0 не пройден.
-
-## 0.9.4 Architecture Documentation
-См. `docs/02-architecture/sdd.md`, `module-registry.yaml`, `modules/`, `dependencies.yaml`, `data-ownership.yaml`, `adr-index.yaml`, `architecture-review.md`. Рабочая редакция; G0 не пройден.
-
-## Кроссмодельная разработка
-`AGENTS.md` — канонический источник; `CLAUDE.md` — побайтовая копия для Claude Code. При изменении AGENTS.md синхронизировать соответствующий CLAUDE.md. Правило распространяется на будущие локальные инструкции. Проверка идентичности в CI предстоит.
+## Инструкции агентам
+`AGENTS.md` — канонический, `CLAUDE.md` — побайтовая копия.

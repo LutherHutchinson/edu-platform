@@ -3,13 +3,13 @@
 Статус: Draft; рабочая консолидация, не реализация. Профиль: L3.
 
 ## Ответственность и инварианты
-Логический ID и физическое поколение; fencing, движок и профиль.
+Логический ID и физическое поколение; fencing, движок и профиль. Workspace общая для IDE и Notebook; песочница является профилем среды.
 
 ## Владение
-Environment, EnvironmentGeneration, EditingLease
+Environment, EnvironmentGeneration, EditingLease, Workspace, EnvironmentTemplate
 
 ## Синхронные зависимости
-storage, operations, audit
+storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

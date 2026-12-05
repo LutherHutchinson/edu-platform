@@ -5,7 +5,7 @@ engines:
   role: primary
   platform_database: true
   first_course_project: true
-  release: M1
+  release: M1a
   capabilities:
     sql: true
     transactions: true
@@ -18,7 +18,7 @@ engines:
   role: additional
   platform_database: false
   first_course_project: false
-  release: M1
+  release: M1b
   capabilities:
     sql: true
     transactions: true
@@ -27,5 +27,5 @@ engines:
     procedures: false
     jsonb: version_dependent_sqlite_format
     multi_session: limited
-version_policy: Версии и разрешённые возможности подтверждаются M0; реестр не является
+version_policy: Версии и разрешённые возможности подтверждаются до M1b; реестр не является
   разрешением на выполнение.

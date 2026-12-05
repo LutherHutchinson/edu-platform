@@ -1,0 +1,20 @@
+poc/WORK-POC-06/probes/template_copy.py, PostgreSQL 18.6, 2026-12-04
+snapshot taken, student code did not abort it
+source still usable: [(1,)]
+source environment and role dropped
+fingerprint equal (data, constraints, matview, sequences, large objects): True
+stale matview kept: [(0,)]
+expired CHECK row kept: [(1,)]
+security definer runs as new role: True
+revoked self SELECT kept: InsufficientPrivilege
+relation owners are the new role: True
+new role attributes: [(False, False, False)]
+snapshot unaffected by writes in a copy: [(1,)]
+student login to snapshot: OperationalError
+superuser login to snapshot: OperationalError
+small take: median 109 ms, max 130 ms, n=5
+small restore: median 56 ms, max 74 ms, n=5
+small snapshot size: 8525503 bytes
+large take: median 153 ms, max 255 ms, n=5
+large restore: median 116 ms, max 167 ms, n=5
+large snapshot size: 60192447 bytes

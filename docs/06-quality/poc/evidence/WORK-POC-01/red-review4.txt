@@ -1,0 +1,80 @@
+date: 2026-12-04 18:06 MSK
+base commit: 38be70b27c252fc76c837f845ed2c51cf4d35c6a, fourth review tests, control queries have no deadline and no role filter
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests/test_deadlines.py -v --tb=short -p no:cacheprovider
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 4 items
+
+poc/WORK-POC-01/tests/test_deadlines.py::test_ac_007_07_stalled_control_session_is_abandoned FAILED [ 25%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_close_returns_while_control_session_stalled FAILED [ 50%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_b10_lost_response_after_confirmed_stop FAILED [ 75%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_ac_007_07_stalled_control_session_is_abandoned ______________
+poc/WORK-POC-01/tests/test_deadlines.py:46: in test_ac_007_07_stalled_control_session_is_abandoned
+    assert not thread.is_alive(), "execute hangs on a stalled control session"
+E   AssertionError: execute hangs on a stalled control session
+E   assert not True
+E    +  where True = is_alive()
+E    +    where is_alive = <Thread(Thread-3 (<lambda>), started daemon 6182187008)>.is_alive
+---------------------------- Captured log teardown -----------------------------
+WARNING  runner:runner.py:171 terminate failed: execution=6b7d99d5-8de3-4e34-a28a-0c846408ccb2 err=OperationalError('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.')
+_______________ test_close_returns_while_control_session_stalled _______________
+poc/WORK-POC-01/tests/test_deadlines.py:58: in test_close_returns_while_control_session_stalled
+    assert not thread.is_alive(), "execute hangs on a stalled control session"
+E   AssertionError: execute hangs on a stalled control session
+E   assert not True
+E    +  where True = is_alive()
+E    +    where is_alive = <Thread(Thread-9 (<lambda>), started daemon 6199013376)>.is_alive
+_________________ test_b10_lost_response_after_confirmed_stop __________________
+poc/WORK-POC-01/tests/test_deadlines.py:77: in test_b10_lost_response_after_confirmed_stop
+    assert not thread.is_alive(), "execute waits for a response that never comes"
+E   AssertionError: execute waits for a response that never comes
+E   assert not True
+E    +  where True = is_alive()
+E    +    where is_alive = <Thread(Thread-15 (<lambda>), started daemon 6215839744)>.is_alive
+------------------------------ Captured log setup ------------------------------
+WARNING  runner:runner.py:171 terminate failed: execution=9a36af3d-e1a6-40e7-9086-8f3f7a79496c err=OperationalError('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request.')
+_______________ test_stop_ignores_backend_of_another_environment _______________
+poc/WORK-POC-01/tests/test_deadlines.py:90: in test_stop_ignores_backend_of_another_environment
+    assert cluster.terminate_backend(victim.info.backend_pid, a.db) is None
+E   AssertionError: assert True is None
+E    +  where True = <function terminate_backend at 0x109d5d9e0>(388, 'env_830eadebaa45ece2')
+E    +    where <function terminate_backend at 0x109d5d9e0> = cluster.terminate_backend
+E    +    and   388 = <psycopg.ConnectionInfo object at 0x109e5a550>.backend_pid
+E    +      where <psycopg.ConnectionInfo object at 0x109e5a550> = <psycopg.Connection [BAD] at 0x109e64aa0>.info
+E    +    and   'env_830eadebaa45ece2' = Env(db='env_830eadebaa45ece2', role='env_830eadebaa45ece2', generation=1).db
+=============================== warnings summary ===============================
+tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment
+  poc/WORK-POC-01/.venv/lib/python3.13/site-packages/_pytest/threadexception.py:54: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-21 (<lambda>)
+  
+  Traceback (most recent call last):
+    File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/threading.py", line 1041, in _bootstrap_inner
+      self.run()
+      ~~~~~~~~^^
+    File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/threading.py", line 992, in run
+      self._target(*self._args, **self._kwargs)
+      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "poc/WORK-POC-01/tests/test_deadlines.py", line 86, in <lambda>
+      thread = threading.Thread(target=lambda: victim.execute("SELECT pg_sleep(2) /* victim */"))
+                                               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "poc/WORK-POC-01/.venv/lib/python3.13/site-packages/psycopg/connection.py", line 304, in execute
+      raise ex.with_traceback(None)
+  psycopg.errors.AdminShutdown: terminating connection due to administrator command
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-01/tests/test_deadlines.py::test_ac_007_07_stalled_control_session_is_abandoned
+FAILED poc/WORK-POC-01/tests/test_deadlines.py::test_close_returns_while_control_session_stalled
+FAILED poc/WORK-POC-01/tests/test_deadlines.py::test_b10_lost_response_after_confirmed_stop
+FAILED poc/WORK-POC-01/tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment
+======================== 4 failed, 1 warning in 40.74s =========================
+exit: 1

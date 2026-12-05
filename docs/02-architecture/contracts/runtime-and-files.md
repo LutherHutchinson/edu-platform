@@ -1,0 +1,52 @@
+# Среды, исполнение, файлы и служебные модули
+
+## environments
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| ensure(owner, offering, kind, scope, template) | модули | одна Workspace и Environment на ключ; provisioning асинхронный | conflict, unavailable | AC-006-01, 02, 08, 10, 12 |
+| reset(environment, expected_generation, source) | владелец через workflow | новое поколение, старое отсекается; source: шаблон или снимок последней отправки серии, выбирает workflow | version_conflict, conflict | AC-006-03, 07, 11, 16 |
+| get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check студенту не видны | | AC-006-06; AC-010-05 |
+| freeze(environment) / unfreeze | workflow отправки | запрет новых запусков на время снимка | conflict | AC-009-15 |
+| snapshot(environment) | workflow отправки | sealed-манифест с дампом | unavailable | AC-009-01, 09, 12, 15 |
+| create_check_copy(manifest, run) | workflow проверки | временная среда kind check из снимка | unavailable | AC-010-01, 05 |
+| archive_idle(environment, expected_version) | планировщик | серия: снимок, затем удаление базы; прочие: удаление | version_conflict, unavailable | AC-006-13, 14, 15, 17 |
+| check_quota(environment) | планировщик, execution | ограничение записи при превышении | | AC-006-09 |
+| save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
+
+Базы и роли создаёт порт Provisioner в worker с отдельной учётной записью кластера: create, run_template, set_readonly, dump, restore, drop. Роль студента не получает CREATEDB, CREATEROLE, доступ к чужим базам и файлам сервера (AC-006-04, 05).
+
+## execution
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| run(generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
+| get(execution) | автор запуска | статус и результат; при unknown сверка с runner | | AC-007-02, 06, 11 |
+| cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
+| open_session(generation) / close_session(session) | владелец | SQLSession с TTL | conflict, rate_limited | AC-007-03, 12, 16 |
+| has_open_transaction(generation) | workflow отправки | да или нет | | AC-009-15 |
+
+Статусы sql_error и infra_error различаются всегда. Повторная отправка в runner не выполняется ни для какого статуса.
+
+## storage
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| start_upload(name, size) | пользователь | UploadSession | validation | AC-012-06 |
+| complete_upload(upload) | владелец | карантин, SHA-256, FileVersion; повтор возвращает ту же | conflict, validation | AC-012-01, 05, 08, 10 |
+| create_manifest / add_entry / seal | модули | принимаются только доступные и разрешённые объекты | conflict, checksum_mismatch | AC-012-03, 04, 05, 09, 11; AC-009-16 |
+| download_link(object, grant) | модуль-владелец после проверки прав | краткоживущая ссылка | checksum_mismatch | AC-012-02, 03, 04, 07 |
+| cleanup_temporary() | планировщик | объекты из sealed-манифестов не трогает | | AC-012-09 |
+
+storage не зависит от audit: событие о несовпадении суммы записывает вызывающий модуль.
+
+## operations
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| begin(kind, key, payload_hash) | модули | новая или существующая Operation | idempotency_mismatch | AC-009-11, 13, 16 |
+| heartbeat / succeed / fail / mark_unknown | worker | переход по FSM условным обновлением | conflict | AC-009-16 |
+| publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
+| once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
+
+## audit
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| record(actor, action, object, reason, data) | модули | неизменяемое событие; секреты и тексты решений не принимаются | validation | AC-001-02, 11, 17; AC-002-01; AC-003-02; AC-010-03; AC-012-04 |
+| events_for(object) | через workflow; студент видит события своей учётной записи | список | | AC-001-17 |

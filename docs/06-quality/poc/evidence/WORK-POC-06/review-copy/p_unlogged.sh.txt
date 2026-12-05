@@ -1,0 +1,21 @@
+#!/bin/sh
+# throwaway server of the same image, the shared test container is not touched
+set -e
+IMG=$(docker inspect work-poc-06-pg-1 --format '{{.Config.Image}}')
+C=review-copy-unlogged
+docker run -d --name $C -e POSTGRES_HOST_AUTH_METHOD=trust "$IMG" >/dev/null
+trap 'docker rm -f -v $C >/dev/null' EXIT
+ready() { until docker exec $C pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do :; done; }
+q() { docker exec $C psql -U postgres -v ON_ERROR_STOP=1 -At -d "$1" -c "$2"; }
+ready
+q postgres "CREATE DATABASE src"
+q src "CREATE UNLOGGED TABLE t (n int)"
+q src "INSERT INTO t VALUES (1),(2),(3)"
+q postgres "CREATE DATABASE snap TEMPLATE src ALLOW_CONNECTIONS false"
+q postgres "CREATE DATABASE before TEMPLATE snap"
+echo "restore before crash: $(q before 'SELECT count(*) FROM t')"
+docker kill -s KILL $C >/dev/null
+docker start $C >/dev/null
+ready
+q postgres "CREATE DATABASE after TEMPLATE snap"
+echo "restore after crash: $(q after 'SELECT count(*) FROM t')"

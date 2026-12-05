@@ -1,0 +1,19 @@
+"""Цена одной передачи владения при N политиках шириной WIDTH."""
+from common import *
+
+for n, width in [tuple(map(int, a.split("x"))) for a in sys.argv[1:]]:
+    env, attempt = new()
+    cols = ",".join(str(i) for i in range(width))
+    t = time.monotonic()
+    sql(env, "ALTER TABLE agro.field ENABLE ROW LEVEL SECURITY",
+        f"DO $$ BEGIN FOR i IN 1..{n} LOOP EXECUTE format('CREATE POLICY p%s ON agro.field TO CURRENT_USER"
+        f" USING (id IN ({cols}))', i); END LOOP; END $$")
+    created = time.monotonic() - t
+    with cluster.admin(env.db) as c:
+        objs = c.execute(snapshot.OBJECTS).fetchone()[0]
+        mb = c.execute("SELECT pg_database_size(current_database()) / 1048576").fetchone()[0]
+    print(f"N={n} width={width} objects={objs} size={mb}MB created in {created:.0f}s", flush=True)
+    run = Bg(lambda: send(attempt))
+    run.show("  submission", 400)
+    if run.is_alive():
+        break

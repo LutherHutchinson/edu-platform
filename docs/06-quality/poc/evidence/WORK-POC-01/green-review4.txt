@@ -1,0 +1,284 @@
+date: 2026-12-04 18:09 MSK
+commit: 7140b185f5ea21abb0ef61e6b69b3bc2c325dd45
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests -v --tb=short -p no:cacheprovider
+
+sha256:
+25c61c78a36b4b518cb4537cf1135d44314e502a845a247713f9cd09e2fd065c  poc/WORK-POC-01/caller.py
+f999a5a9bcc0c83eba3e40607b18b271339a1a4392deb9dd0918198c018b6f29  poc/WORK-POC-01/capability.py
+0b2a092497afb09c36ce806b470003aae86e4467ed94b3eaa834f5e35cde8576  poc/WORK-POC-01/cluster.py
+66629dbd4c2fd842f3591084ca06b76898c4e043fb7426950b42ca88d053d6b8  poc/WORK-POC-01/compose.yaml
+ab0fcaebbdc8caec00ec8a71b048e69ad7a7734e18d7bb4023c49dbdfc5b6dd7  poc/WORK-POC-01/measure.py
+50e3627a8fe3302e70a1ca7c880b81baa462c7c04a444c0e3d885186a475e507  poc/WORK-POC-01/pg_hba.conf
+e09315e537e9206fe36fcda89fb8f94b38814735413738d05af4aad8708ca5b5  poc/WORK-POC-01/pyproject.toml
+b47032dfef95ddb171f2ff5c49dcb5a718a519b4e1d975d5dfca277596fb328f  poc/WORK-POC-01/registry.py
+edb3235653c9ff3d288df708bfa73431b1a7124a091479801cad393b9ce0aa34  poc/WORK-POC-01/runner.py
+6b9deb46cda8dafdd0cc629470cd4bdf21b8608e5708819751b9bd83174fe872  poc/WORK-POC-01/tests/conftest.py
+64720de11fc7bcae2ff969dea2b8885ca0744f9c51838874a3fc9f245cbb3568  poc/WORK-POC-01/tests/proxy.py
+7684bda54dda70d116f54190ccf494f232efd8ab8550a4f4217ab6f7fd27d6c2  poc/WORK-POC-01/tests/test_access.py
+1bd29498685e892eeaf882dc877223bd4c1cf16b27ef4681f6bbf0a85ed272be  poc/WORK-POC-01/tests/test_deadlines.py
+5da16d8a946ce1ba6b8240f06b286adb3511ce36cb160d2b38d42dd4c3a999a5  poc/WORK-POC-01/tests/test_recovery.py
+43d19a714ecd09f5c0ae752479234273ae3d4da96103c8bff531a306ebdfd60d  poc/WORK-POC-01/tests/test_review.py
+c8f6fd8ec8d1ec252f890234d6c2728a2f8df6a0b5742f66c7511dd798c52c44  poc/WORK-POC-01/tests/test_runner.py
+be28929af44f5ffdc12fb1989262caa6b131734ab36019932cc3c848990b6d2d  poc/WORK-POC-01/uv.lock
+each run on a fresh cluster
+
+run 1
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 75 items
+
+poc/WORK-POC-01/tests/test_access.py::test_p01_own_database_works PASSED [  1%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_foreign_database_refused PASSED [  2%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[platform_db] PASSED [  4%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[postgres] PASSED [  5%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[template1] PASSED [  6%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[tpl_agro] PASSED [  8%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_n03_grants_deny_connect PASSED [  9%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE DATABASE stolen] PASSED [ 10%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE ROLE stolen] PASSED [ 12%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE provisioner] PASSED [ 13%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE postgres] PASSED [ 14%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE {other}] PASSED [ 16%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} SUPERUSER] PASSED [ 17%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} CREATEDB] PASSED [ 18%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT pg_read_file('/etc/passwd')] PASSED [ 20%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM PROGRAM 'id'] PASSED [ 21%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary TO PROGRAM 'cat'] PASSED [ 22%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM '/etc/passwd'] PASSED [ 24%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION dblink] PASSED [ 25%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION file_fdw] PASSED [ 26%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT lo_import('/etc/passwd')] PASSED [ 28%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_authid] PASSED [ 29%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_shadow] PASSED [ 30%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_foreign_query_text_hidden PASSED [ 32%]
+poc/WORK-POC-01/tests/test_access.py::test_n07_owner_cannot_share_database PASSED [ 33%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_cancel_backend] PASSED [ 34%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_terminate_backend] PASSED [ 36%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_temp_file_limit PASSED    [ 37%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_connection_limit PASSED   [ 38%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_ac_007_07_stalled_control_session_is_abandoned PASSED [ 40%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_close_returns_while_control_session_stalled PASSED [ 41%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_b10_lost_response_after_confirmed_stop PASSED [ 42%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment PASSED [ 44%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c13_swap_between_authorization_and_lookup PASSED [ 45%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b10_unconfirmed_stop_blocks_environment PASSED [ 46%]
+poc/WORK-POC-01/tests/test_recovery.py::test_reset_unblocks_environment PASSED [ 48%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b15_cut_during_update_stops_orphan PASSED [ 49%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-stopped] PASSED [ 50%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-alive] PASSED [ 52%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_stop_is_retried_without_requests PASSED [ 53%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_orphan_stopped_after_restart PASSED [ 54%]
+poc/WORK-POC-01/tests/test_recovery.py::test_close_stops_retries PASSED  [ 56%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost] PASSED [ 57%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost] PASSED [ 58%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable] PASSED [ 60%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database PASSED [ 61%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation PASSED [ 62%]
+poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped PASSED [ 64%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error] PASSED [ 65%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed] PASSED [ 66%]
+poc/WORK-POC-01/tests/test_review.py::test_get_returns_own_result PASSED [ 68%]
+poc/WORK-POC-01/tests/test_review.py::test_get_unknown_execution PASSED  [ 69%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[audience] PASSED [ 70%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[expired] PASSED [ 72%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[db] PASSED [ 73%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[execution] PASSED [ 74%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[generation] PASSED [ 76%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[signature] PASSED [ 77%]
+poc/WORK-POC-01/tests/test_review.py::test_get_foreign_environment_rejected PASSED [ 78%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_rejected_reconcile_is_unknown PASSED [ 80%]
+poc/WORK-POC-01/tests/test_runner.py::test_runner_executes_valid_request PASSED [ 81%]
+poc/WORK-POC-01/tests/test_runner.py::test_b09_timer_ignores_session_timeout PASSED [ 82%]
+poc/WORK-POC-01/tests/test_runner.py::test_b10_swallowed_cancel_ends_in_terminate PASSED [ 84%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_timer_survives_role_settings PASSED [ 85%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_password_change_is_infra_error PASSED [ 86%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[audience] PASSED [ 88%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[expired] PASSED [ 89%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[db] PASSED [ 90%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[execution] PASSED [ 92%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[generation] PASSED [ 93%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[signature] PASSED [ 94%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_stale_generation_rejected PASSED [ 96%]
+poc/WORK-POC-01/tests/test_runner.py::test_c13_reset_fences_running_query PASSED [ 97%]
+poc/WORK-POC-01/tests/test_runner.py::test_b15_lost_response_is_unknown_and_not_resent PASSED [ 98%]
+poc/WORK-POC-01/tests/test_runner.py::test_c16_same_execution_id_runs_once PASSED [100%]
+
+======================== 75 passed in 64.84s (0:01:04) =========================
+exit: 0
+
+run 2
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 75 items
+
+poc/WORK-POC-01/tests/test_access.py::test_p01_own_database_works PASSED [  1%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_foreign_database_refused PASSED [  2%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[platform_db] PASSED [  4%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[postgres] PASSED [  5%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[template1] PASSED [  6%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[tpl_agro] PASSED [  8%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_n03_grants_deny_connect PASSED [  9%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE DATABASE stolen] PASSED [ 10%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE ROLE stolen] PASSED [ 12%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE provisioner] PASSED [ 13%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE postgres] PASSED [ 14%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE {other}] PASSED [ 16%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} SUPERUSER] PASSED [ 17%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} CREATEDB] PASSED [ 18%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT pg_read_file('/etc/passwd')] PASSED [ 20%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM PROGRAM 'id'] PASSED [ 21%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary TO PROGRAM 'cat'] PASSED [ 22%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM '/etc/passwd'] PASSED [ 24%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION dblink] PASSED [ 25%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION file_fdw] PASSED [ 26%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT lo_import('/etc/passwd')] PASSED [ 28%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_authid] PASSED [ 29%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_shadow] PASSED [ 30%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_foreign_query_text_hidden PASSED [ 32%]
+poc/WORK-POC-01/tests/test_access.py::test_n07_owner_cannot_share_database PASSED [ 33%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_cancel_backend] PASSED [ 34%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_terminate_backend] PASSED [ 36%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_temp_file_limit PASSED    [ 37%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_connection_limit PASSED   [ 38%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_ac_007_07_stalled_control_session_is_abandoned PASSED [ 40%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_close_returns_while_control_session_stalled PASSED [ 41%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_b10_lost_response_after_confirmed_stop PASSED [ 42%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment PASSED [ 44%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c13_swap_between_authorization_and_lookup PASSED [ 45%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b10_unconfirmed_stop_blocks_environment PASSED [ 46%]
+poc/WORK-POC-01/tests/test_recovery.py::test_reset_unblocks_environment PASSED [ 48%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b15_cut_during_update_stops_orphan PASSED [ 49%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-stopped] PASSED [ 50%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-alive] PASSED [ 52%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_stop_is_retried_without_requests PASSED [ 53%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_orphan_stopped_after_restart PASSED [ 54%]
+poc/WORK-POC-01/tests/test_recovery.py::test_close_stops_retries PASSED  [ 56%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost] PASSED [ 57%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost] PASSED [ 58%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable] PASSED [ 60%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database PASSED [ 61%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation PASSED [ 62%]
+poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped PASSED [ 64%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error] PASSED [ 65%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed] PASSED [ 66%]
+poc/WORK-POC-01/tests/test_review.py::test_get_returns_own_result PASSED [ 68%]
+poc/WORK-POC-01/tests/test_review.py::test_get_unknown_execution PASSED  [ 69%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[audience] PASSED [ 70%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[expired] PASSED [ 72%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[db] PASSED [ 73%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[execution] PASSED [ 74%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[generation] PASSED [ 76%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[signature] PASSED [ 77%]
+poc/WORK-POC-01/tests/test_review.py::test_get_foreign_environment_rejected PASSED [ 78%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_rejected_reconcile_is_unknown PASSED [ 80%]
+poc/WORK-POC-01/tests/test_runner.py::test_runner_executes_valid_request PASSED [ 81%]
+poc/WORK-POC-01/tests/test_runner.py::test_b09_timer_ignores_session_timeout PASSED [ 82%]
+poc/WORK-POC-01/tests/test_runner.py::test_b10_swallowed_cancel_ends_in_terminate PASSED [ 84%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_timer_survives_role_settings PASSED [ 85%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_password_change_is_infra_error PASSED [ 86%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[audience] PASSED [ 88%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[expired] PASSED [ 89%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[db] PASSED [ 90%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[execution] PASSED [ 92%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[generation] PASSED [ 93%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[signature] PASSED [ 94%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_stale_generation_rejected PASSED [ 96%]
+poc/WORK-POC-01/tests/test_runner.py::test_c13_reset_fences_running_query PASSED [ 97%]
+poc/WORK-POC-01/tests/test_runner.py::test_b15_lost_response_is_unknown_and_not_resent PASSED [ 98%]
+poc/WORK-POC-01/tests/test_runner.py::test_c16_same_execution_id_runs_once PASSED [100%]
+
+======================== 75 passed in 65.28s (0:01:05) =========================
+exit: 0
+
+run 3
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 75 items
+
+poc/WORK-POC-01/tests/test_access.py::test_p01_own_database_works PASSED [  1%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_foreign_database_refused PASSED [  2%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[platform_db] PASSED [  4%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[postgres] PASSED [  5%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[template1] PASSED [  6%]
+poc/WORK-POC-01/tests/test_access.py::test_n03_system_databases_refused[tpl_agro] PASSED [  8%]
+poc/WORK-POC-01/tests/test_access.py::test_n02_n03_grants_deny_connect PASSED [  9%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE DATABASE stolen] PASSED [ 10%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[CREATE ROLE stolen] PASSED [ 12%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE provisioner] PASSED [ 13%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE postgres] PASSED [ 14%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[SET ROLE {other}] PASSED [ 16%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} SUPERUSER] PASSED [ 17%]
+poc/WORK-POC-01/tests/test_access.py::test_n04_no_privilege_escalation[ALTER ROLE {me} CREATEDB] PASSED [ 18%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT pg_read_file('/etc/passwd')] PASSED [ 20%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM PROGRAM 'id'] PASSED [ 21%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary TO PROGRAM 'cat'] PASSED [ 22%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[COPY agro.canary FROM '/etc/passwd'] PASSED [ 24%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION dblink] PASSED [ 25%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[CREATE EXTENSION file_fdw] PASSED [ 26%]
+poc/WORK-POC-01/tests/test_access.py::test_n05_no_server_files_or_network[SELECT lo_import('/etc/passwd')] PASSED [ 28%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_authid] PASSED [ 29%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_password_hashes_hidden[pg_shadow] PASSED [ 30%]
+poc/WORK-POC-01/tests/test_access.py::test_n06_foreign_query_text_hidden PASSED [ 32%]
+poc/WORK-POC-01/tests/test_access.py::test_n07_owner_cannot_share_database PASSED [ 33%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_cancel_backend] PASSED [ 34%]
+poc/WORK-POC-01/tests/test_access.py::test_n08_cannot_signal_foreign_backend[pg_terminate_backend] PASSED [ 36%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_temp_file_limit PASSED    [ 37%]
+poc/WORK-POC-01/tests/test_access.py::test_b12_connection_limit PASSED   [ 38%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_ac_007_07_stalled_control_session_is_abandoned PASSED [ 40%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_close_returns_while_control_session_stalled PASSED [ 41%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_b10_lost_response_after_confirmed_stop PASSED [ 42%]
+poc/WORK-POC-01/tests/test_deadlines.py::test_stop_ignores_backend_of_another_environment PASSED [ 44%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c13_swap_between_authorization_and_lookup PASSED [ 45%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b10_unconfirmed_stop_blocks_environment PASSED [ 46%]
+poc/WORK-POC-01/tests/test_recovery.py::test_reset_unblocks_environment PASSED [ 48%]
+poc/WORK-POC-01/tests/test_recovery.py::test_b15_cut_during_update_stops_orphan PASSED [ 49%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-stopped] PASSED [ 50%]
+poc/WORK-POC-01/tests/test_recovery.py::test_c16_restart_does_not_rerun[orphan-alive] PASSED [ 52%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_stop_is_retried_without_requests PASSED [ 53%]
+poc/WORK-POC-01/tests/test_recovery.py::test_ac_007_07_orphan_stopped_after_restart PASSED [ 54%]
+poc/WORK-POC-01/tests/test_recovery.py::test_close_stops_retries PASSED  [ 56%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost] PASSED [ 57%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost] PASSED [ 58%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable] PASSED [ 60%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database PASSED [ 61%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation PASSED [ 62%]
+poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped PASSED [ 64%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error] PASSED [ 65%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed] PASSED [ 66%]
+poc/WORK-POC-01/tests/test_review.py::test_get_returns_own_result PASSED [ 68%]
+poc/WORK-POC-01/tests/test_review.py::test_get_unknown_execution PASSED  [ 69%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[audience] PASSED [ 70%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[expired] PASSED [ 72%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[db] PASSED [ 73%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[execution] PASSED [ 74%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[generation] PASSED [ 76%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[signature] PASSED [ 77%]
+poc/WORK-POC-01/tests/test_review.py::test_get_foreign_environment_rejected PASSED [ 78%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_rejected_reconcile_is_unknown PASSED [ 80%]
+poc/WORK-POC-01/tests/test_runner.py::test_runner_executes_valid_request PASSED [ 81%]
+poc/WORK-POC-01/tests/test_runner.py::test_b09_timer_ignores_session_timeout PASSED [ 82%]
+poc/WORK-POC-01/tests/test_runner.py::test_b10_swallowed_cancel_ends_in_terminate PASSED [ 84%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_timer_survives_role_settings PASSED [ 85%]
+poc/WORK-POC-01/tests/test_runner.py::test_b11_password_change_is_infra_error PASSED [ 86%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[audience] PASSED [ 88%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[expired] PASSED [ 89%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[db] PASSED [ 90%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[execution] PASSED [ 92%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[generation] PASSED [ 93%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_bad_capability_rejected[signature] PASSED [ 94%]
+poc/WORK-POC-01/tests/test_runner.py::test_n14_stale_generation_rejected PASSED [ 96%]
+poc/WORK-POC-01/tests/test_runner.py::test_c13_reset_fences_running_query PASSED [ 97%]
+poc/WORK-POC-01/tests/test_runner.py::test_b15_lost_response_is_unknown_and_not_resent PASSED [ 98%]
+poc/WORK-POC-01/tests/test_runner.py::test_c16_same_execution_id_runs_once PASSED [100%]
+
+======================== 75 passed in 65.90s (0:01:05) =========================
+exit: 0

@@ -1,0 +1,31 @@
+"""Чужой студент занимает общую таблицу блокировок advisory locks."""
+import logging
+from common import *
+
+logging.basicConfig(level=logging.CRITICAL)
+victim, va = new()
+with conn(victim) as c:
+    for d in range(0, 4000, 500):
+        c.execute(";".join(f"CREATE VIEW agro.v{i} AS SELECT 1 AS x" for i in range(d, d + 500)))
+print("send", send(va))
+hostile = pg.create_env(); ledger.register(hostile)
+h = conn(hostile, autocommit=False)
+h.execute("SET idle_in_transaction_session_timeout = 0")
+taken = 0
+for n in range(0, 100000, 500):
+    h.execute("SAVEPOINT s")
+    try:
+        h.execute(f"SELECT count(pg_advisory_xact_lock(i)) FROM generate_series({n}::bigint, {n + 499}::bigint) i")
+        taken = n + 500
+    except Exception as e:
+        print("hostile stopped:", str(e).splitlines()[0])
+        h.execute("ROLLBACK TO SAVEPOINT s")
+        break
+    h.execute("RELEASE SAVEPOINT s")
+print("hostile holds about", taken)
+try:
+    submit.check_copy(pg, va); print("victim restore ok")
+except Exception as e:
+    print("victim restore:", type(e).__name__, str(e).splitlines()[0])
+h.close()
+submit.check_copy(pg, va); print("victim restore after release ok")

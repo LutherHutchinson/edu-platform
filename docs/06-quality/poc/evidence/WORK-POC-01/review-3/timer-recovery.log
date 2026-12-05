@@ -1,0 +1,5 @@
+PostgreSQL 18.6
+max_connections 100
+initial unknown terminate_failed attempts 2
+after control recovery and 2 s idle backend_alive True attempts 2
+after next distinct execute backend_alive False attempts 3 new_status succeeded

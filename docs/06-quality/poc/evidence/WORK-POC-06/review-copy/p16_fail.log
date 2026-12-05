@@ -1,0 +1,47 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_p1_6_login_before_database_is_taken_cannot_write _____________
+
+pg = <cluster.Cluster object at 0x1098a7230>
+work = Work(env=Env(db='env_d07f04b206856db5', role='env_d07f04b206856db5', generation=1), attempt=UUID('c3ce0623-9f52-42f4-9a5c-86c7ac91d1d9'))
+
+    def test_p1_6_login_before_database_is_taken_cannot_write(pg, work):
+        make_log(work.env)
+        token = "00000000-0000-0000-0000-000000000006"
+>       with stalled_login(work.env) as resume:
+             ^^^^^^^^^^^^^^^^^^^^^^^
+
+poc/WORK-POC-06/tests/test_final_review.py:159:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+env = Env(db='env_d07f04b206856db5', role='env_d07f04b206856db5', generation=1)
+
+    @contextlib.contextmanager
+    def stalled_login(env):
+        """Вход, остановленный после проверки LOGIN и до того, как он занял базу."""
+        # без фильтра по типу можно остановить autovacuum launcher и ничего не проверить
+        waiting = (
+            "SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+            " WHERE NOT l.granted AND l.relation = 'pg_database'::regclass AND a.backend_type = 'client backend'"
+        )
+        pid = None
+        try:
+            with cluster.admin() as conn, conn.transaction():
+                conn.execute("LOCK TABLE pg_catalog.pg_database IN ACCESS EXCLUSIVE MODE")
+                login = Background(lambda: student(env, connect_timeout=60))
+                deadline = time.monotonic() + 10
+                while not (row := conn.execute(waiting).fetchone()):
+>                   assert time.monotonic() < deadline, "login did not reach the lock"
+E                   AssertionError: login did not reach the lock
+E                   assert 16848.887420875 < 16848.848279166
+E                    +  where 16848.887420875 = <built-in function monotonic>()
+E                    +    where <built-in function monotonic> = time.monotonic
+
+poc/WORK-POC-06/tests/test_final_review.py:139: AssertionError
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-06/tests/test_final_review.py::test_p1_6_login_before_database_is_taken_cannot_write
+1 failed in 10.31s

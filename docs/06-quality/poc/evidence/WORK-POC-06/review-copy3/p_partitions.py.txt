@@ -1,0 +1,12 @@
+"""Законная база: суточные партиции за год с первичным ключом, индексом и текстовой колонкой."""
+from common import *
+
+env, attempt = new()
+sql(env, "CREATE TABLE agro.m (day date, sensor int, note text, PRIMARY KEY (day, sensor)) PARTITION BY RANGE (day)",
+    "CREATE INDEX ON agro.m (sensor)",
+    "DO $$ BEGIN FOR i IN 0..399 LOOP EXECUTE format('CREATE TABLE agro.m%s PARTITION OF agro.m FOR VALUES FROM (%L) TO (%L)',"
+    " i, date '2026-01-01' + i, date '2026-01-01' + i + 1); END LOOP; END $$")
+with cluster.admin(env.db) as c:
+    print("partitions 400, counted", c.execute(snapshot.OBJECTS).fetchone()[0],
+          "size", c.execute("SELECT pg_database_size(current_database())").fetchone()[0])
+timed("send", lambda: send(attempt))

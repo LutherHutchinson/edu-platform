@@ -1,0 +1,21 @@
+import csv, statistics, re, collections
+d = collections.defaultdict(list)
+for r in csv.DictReader(open("docs/06-quality/poc/evidence/WORK-POC-06/measurements.csv")):
+    d[(r["size"], r["operation"])].append(float(r["ms"]))
+names = {"freeze без нагрузки": "freeze_idle", "freeze с drain, запрос 1 с": "freeze_drain", "дамп": "dump",
+         "проверка и seal": "seal", "восстановление": "restore", "полный путь отправки": "full"}
+text = open("docs/06-quality/poc/WORK-POC-06.md").read().split("### Результаты измерений")[1]
+size, bad, n = None, 0, 0
+for line in text.splitlines():
+    if line.startswith("Малая"): size = "small"
+    if line.startswith("Большая"): size = "large"
+    c = [x.strip() for x in line.strip("|").split("|")]
+    if c[0] not in names: continue
+    v = d[(size, names[c[0]])]
+    q = statistics.quantiles(v, n=100, method="inclusive")
+    calc = [q[49], q[94]] + ([q[98]] if size == "small" else []) + [max(v)]
+    shown = [float(x.replace(",", ".")) for x in c[1:]]
+    ok = all(abs(a - b) <= 0.051 for a, b in zip(calc, shown))
+    n += 1; bad += not ok
+    print(size, names[c[0]], len(v), ok, "" if ok else (calc, shown))
+print("rows", n, "mismatch", bad)

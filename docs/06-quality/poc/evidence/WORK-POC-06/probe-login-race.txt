@@ -1,0 +1,3 @@
+backends visible by role after NOLOGIN: 0
+rename refused after 7.6 s: ObjectInUse
+write after NOLOGIN succeeded

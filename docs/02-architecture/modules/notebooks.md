@@ -9,7 +9,7 @@
 NotebookTemplate, NotebookTemplateVersion, NotebookDocument, NotebookCell, CellPolicy, NotebookRevision, CellOutputReference, NotebookExport
 
 ## Синхронные зависимости
-storage, operations, audit
+storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

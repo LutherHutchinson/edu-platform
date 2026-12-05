@@ -1,0 +1,55 @@
+"""Чужой студент: незакоммиченный ALTER ROLE <свой> IN DATABASE <база жертвы> SET."""
+from common import *
+from conftest import Background, db_exists, role_row
+
+
+def hostile(dbname):
+    other = pg.create_env()
+    c = conn(other, autocommit=False)
+    c.execute("SET idle_in_transaction_session_timeout = 0")
+    c.execute(f"ALTER ROLE {other.role} IN DATABASE {dbname} SET work_mem = '1MB'")
+    return c
+
+
+def state(env):
+    frozen = env.db + snapshot.FROZEN_SUFFIX
+    q = "SELECT left(query, 70) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+    with cluster.admin() as c:
+        print("  lock waiters:", [r[0] for r in c.execute(q)])
+    print("  env frozen_by:", ledger.rows("SELECT frozen_by IS NOT NULL FROM environment WHERE db = %s", env.db),
+          "db:", db_exists(env.db), "frz:", db_exists(frozen), "role login:", (role_row(env.role) or [None])[0])
+
+
+def case(label, env, call, wait=40):
+    h = hostile(env.db)
+    run = Background(call)
+    run.join(wait)
+    print(label, "still running" if run.is_alive() else f"returned: {repr(run.error)[:150] if run.error else run.result}")
+    state(env)
+    return h, run
+
+
+def release(env, h, run):
+    h.rollback()
+    h.close()
+    run.join(40)
+    print("  after rollback:", "hung" if run.is_alive() else (repr(run.error)[:150] if run.error else run.result))
+    timed("  recover", lambda: submit.recover(pg))
+    state(env)
+
+
+env, attempt = new()
+h, run = case("submission", env, lambda: send(attempt))
+print("  submissions:", ledger.submissions(attempt))
+timed("  recover while locked", lambda: submit.recover(pg))
+timed("  recover while locked", lambda: submit.recover(pg))
+state(env)
+release(env, h, run)
+
+env, _ = new()
+h, run = case("reset", env, lambda: submit.reset(pg, env.db, 1) and "ok")
+release(env, h, run)
+
+env, _ = new()
+h, run = case("archive", env, lambda: submit.archive(pg, env.db))
+release(env, h, run)

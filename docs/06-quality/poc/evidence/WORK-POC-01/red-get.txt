@@ -1,0 +1,89 @@
+date: 2026-12-04 14:15 MSK
+base commit: e6f218ebfb827ff80782157bc828e43919877a54, review fixes not committed, Runner.get ignores token
+command: uv run --project poc/WORK-POC-01 pytest poc/WORK-POC-01/tests/test_review.py -v --tb=short -p no:cacheprovider
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.0, pytest-9.2.0, pluggy-1.7.0 -- poc/WORK-POC-01/.venv/bin/python
+rootdir: poc/WORK-POC-01
+configfile: pyproject.toml
+collecting ... collected 18 items
+
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[response-lost] PASSED [  5%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[request-lost] PASSED [ 11%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_caller_only_reconciles[runner-unavailable] PASSED [ 16%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_database PASSED [ 22%]
+poc/WORK-POC-01/tests/test_review.py::test_execution_id_bound_to_generation PASSED [ 27%]
+poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped FAILED [ 33%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[error] PASSED [ 38%]
+poc/WORK-POC-01/tests/test_review.py::test_b10_failed_terminate_is_unknown[not-confirmed] PASSED [ 44%]
+poc/WORK-POC-01/tests/test_review.py::test_get_returns_own_result PASSED [ 50%]
+poc/WORK-POC-01/tests/test_review.py::test_get_unknown_execution PASSED  [ 55%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[audience] FAILED [ 61%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[expired] FAILED [ 66%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[db] FAILED [ 72%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[execution] FAILED [ 77%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[generation] FAILED [ 83%]
+poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[signature] FAILED [ 88%]
+poc/WORK-POC-01/tests/test_review.py::test_get_foreign_environment_rejected FAILED [ 94%]
+poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_rejected_reconcile_is_unknown FAILED [100%]
+
+=================================== FAILURES ===================================
+________________ test_c13_late_result_of_old_generation_dropped ________________
+poc/WORK-POC-01/tests/test_review.py:109: in test_c13_late_result_of_old_generation_dropped
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+__________________ test_get_bad_capability_rejected[audience] __________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+__________________ test_get_bad_capability_rejected[expired] ___________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+_____________________ test_get_bad_capability_rejected[db] _____________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+_________________ test_get_bad_capability_rejected[execution] __________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+_________________ test_get_bad_capability_rejected[generation] _________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+_________________ test_get_bad_capability_rejected[signature] __________________
+poc/WORK-POC-01/tests/test_review.py:165: in test_get_bad_capability_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+____________________ test_get_foreign_environment_rejected _____________________
+poc/WORK-POC-01/tests/test_review.py:173: in test_get_foreign_environment_rejected
+    with pytest.raises(runner.Rejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Rejected
+_________________ test_ac_007_11_rejected_reconcile_is_unknown _________________
+poc/WORK-POC-01/tests/test_review.py:183: in test_ac_007_11_rejected_reconcile_is_unknown
+    assert caller.execute(link, req, make_token(req)).status == "unknown"
+E   AssertionError: assert 'succeeded' == 'unknown'
+E     
+E     - unknown
+E     + succeeded
+=========================== short test summary info ============================
+FAILED poc/WORK-POC-01/tests/test_review.py::test_c13_late_result_of_old_generation_dropped
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[audience]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[expired]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[db]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[execution]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[generation]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_bad_capability_rejected[signature]
+FAILED poc/WORK-POC-01/tests/test_review.py::test_get_foreign_environment_rejected
+FAILED poc/WORK-POC-01/tests/test_review.py::test_ac_007_11_rejected_reconcile_is_unknown
+========================= 9 failed, 9 passed in 5.86s ==========================
+exit: 1

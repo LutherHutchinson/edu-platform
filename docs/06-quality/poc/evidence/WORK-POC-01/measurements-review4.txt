@@ -1,0 +1,48 @@
+date: 2026-12-04 18:13 MSK
+commit: 7140b185f5ea21abb0ef61e6b69b3bc2c325dd45
+command: uv run --project poc/WORK-POC-01 python poc/WORK-POC-01/measure.py measurements-review4.csv
+
+sha256:
+25c61c78a36b4b518cb4537cf1135d44314e502a845a247713f9cd09e2fd065c  poc/WORK-POC-01/caller.py
+f999a5a9bcc0c83eba3e40607b18b271339a1a4392deb9dd0918198c018b6f29  poc/WORK-POC-01/capability.py
+0b2a092497afb09c36ce806b470003aae86e4467ed94b3eaa834f5e35cde8576  poc/WORK-POC-01/cluster.py
+66629dbd4c2fd842f3591084ca06b76898c4e043fb7426950b42ca88d053d6b8  poc/WORK-POC-01/compose.yaml
+ab0fcaebbdc8caec00ec8a71b048e69ad7a7734e18d7bb4023c49dbdfc5b6dd7  poc/WORK-POC-01/measure.py
+50e3627a8fe3302e70a1ca7c880b81baa462c7c04a444c0e3d885186a475e507  poc/WORK-POC-01/pg_hba.conf
+e09315e537e9206fe36fcda89fb8f94b38814735413738d05af4aad8708ca5b5  poc/WORK-POC-01/pyproject.toml
+b47032dfef95ddb171f2ff5c49dcb5a718a519b4e1d975d5dfca277596fb328f  poc/WORK-POC-01/registry.py
+edb3235653c9ff3d288df708bfa73431b1a7124a091479801cad393b9ce0aa34  poc/WORK-POC-01/runner.py
+6b9deb46cda8dafdd0cc629470cd4bdf21b8608e5708819751b9bd83174fe872  poc/WORK-POC-01/tests/conftest.py
+64720de11fc7bcae2ff969dea2b8885ca0744f9c51838874a3fc9f245cbb3568  poc/WORK-POC-01/tests/proxy.py
+7684bda54dda70d116f54190ccf494f232efd8ab8550a4f4217ab6f7fd27d6c2  poc/WORK-POC-01/tests/test_access.py
+1bd29498685e892eeaf882dc877223bd4c1cf16b27ef4681f6bbf0a85ed272be  poc/WORK-POC-01/tests/test_deadlines.py
+5da16d8a946ce1ba6b8240f06b286adb3511ce36cb160d2b38d42dd4c3a999a5  poc/WORK-POC-01/tests/test_recovery.py
+43d19a714ecd09f5c0ae752479234273ae3d4da96103c8bff531a306ebdfd60d  poc/WORK-POC-01/tests/test_review.py
+c8f6fd8ec8d1ec252f890234d6c2728a2f8df6a0b5742f66c7511dd798c52c44  poc/WORK-POC-01/tests/test_runner.py
+be28929af44f5ffdc12fb1989262caa6b131734ab36019932cc3c848990b6d2d  poc/WORK-POC-01/uv.lock
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+
+template size: 8517311 bytes
+warmup 10, series 3 x 100, ms
+operation    series      p50      p95      p99      max
+create       1          37.8     44.1     48.3     51.1
+create       2          38.6     42.8     53.0     55.5
+create       3          38.6     46.4     50.6     50.7
+create       all        38.3     44.3     50.7     55.5
+connect      1           4.1      5.1      5.7      6.0
+connect      2           4.0      4.6      5.3      6.3
+connect      3           4.0      4.6      5.0      5.1
+connect      all         4.0      4.8      5.3      6.3
+cancel       1           1.9      2.5      2.6      2.6
+cancel       2           2.1      2.8      5.3      5.5
+cancel       3           2.0      3.0      3.3      3.4
+cancel       all         2.0      2.7      3.3      5.5
+term_client  1          19.4     24.3     28.1     28.9
+term_confirm 1         121.4    126.8    128.8    133.1
+term_client  2          19.6     26.8     37.4     58.1
+term_confirm 2         120.6    130.4    144.8    159.8
+term_client  3          19.5     25.2     31.3     49.6
+term_confirm 3         120.2    127.4    133.6    149.3
+term_client  all        19.6     25.8     31.2     58.1
+term_confirm all       120.8    128.5    136.0    159.8
+exit: 0

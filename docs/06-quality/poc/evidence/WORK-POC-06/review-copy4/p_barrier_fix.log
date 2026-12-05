@@ -1,0 +1,11 @@
+delay 1s: drop_env of another env 0.1s 'dropped'
+  [(20225, 'active', 'ClientWrite', [])]
+  drop_env finally 0.1s 'dropped'
+delay 3s: drop_env of another env 0.0s 'dropped'
+  [(20250, 'active', 'ClientWrite', [])]
+  drop_env finally 0.0s 'dropped'
+delay 10s: drop_env of another env STILL RUNNING after 20s
+  [(20366, 'active', 'ProcSignalBarrier', []), (20290, 'active', 'ClientWrite', [])]
+  terminated by provisioner: [(True,)]
+  drop_env finally 20.0s 'dropped'
+exit 0

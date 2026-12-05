@@ -1,0 +1,47 @@
+date: 2026-12-04 14:51 MSK
+base commit: e6f218ebfb827ff80782157bc828e43919877a54, review fixes not committed
+command: uv run --project poc/WORK-POC-01 python poc/WORK-POC-01/measure.py measurements-review2.csv
+
+sha256:
+25c61c78a36b4b518cb4537cf1135d44314e502a845a247713f9cd09e2fd065c  poc/WORK-POC-01/caller.py
+f999a5a9bcc0c83eba3e40607b18b271339a1a4392deb9dd0918198c018b6f29  poc/WORK-POC-01/capability.py
+352f96e212761ed4c73cb6bf09319048577c6cc4b42020771b9f8b5a806ad457  poc/WORK-POC-01/cluster.py
+66629dbd4c2fd842f3591084ca06b76898c4e043fb7426950b42ca88d053d6b8  poc/WORK-POC-01/compose.yaml
+c278d02dc9fd00e7dcbd5a3e48e0861fd2351e0551e277a8490a2b8a3ab50f5d  poc/WORK-POC-01/measure.py
+50e3627a8fe3302e70a1ca7c880b81baa462c7c04a444c0e3d885186a475e507  poc/WORK-POC-01/pg_hba.conf
+e09315e537e9206fe36fcda89fb8f94b38814735413738d05af4aad8708ca5b5  poc/WORK-POC-01/pyproject.toml
+b47032dfef95ddb171f2ff5c49dcb5a718a519b4e1d975d5dfca277596fb328f  poc/WORK-POC-01/registry.py
+7ce80a1d2394f3a3cf213b0d789ee609dcb78c948800c70769e34527b9a5a010  poc/WORK-POC-01/runner.py
+dd095bff33faef6a9068596a085041e68866451d59259f14037aadaa11b17e00  poc/WORK-POC-01/tests/conftest.py
+718987520478475de1e5da9fad10f7ee03bb71938aced453cc6948853fcdcb58  poc/WORK-POC-01/tests/proxy.py
+7684bda54dda70d116f54190ccf494f232efd8ab8550a4f4217ab6f7fd27d6c2  poc/WORK-POC-01/tests/test_access.py
+e8e99d06129505022b1291a956a35b4c16494555b675f3c2251a5fc2259c118c  poc/WORK-POC-01/tests/test_recovery.py
+cdc417d187fc9594dad2f3e47e309819882d88aa989eb682dab3e5c0fba0fd77  poc/WORK-POC-01/tests/test_review.py
+de3066cea0fd372378c889f1e35a2044da670df3324a6c00fe80dc29c95af023  poc/WORK-POC-01/tests/test_runner.py
+be28929af44f5ffdc12fb1989262caa6b131734ab36019932cc3c848990b6d2d  poc/WORK-POC-01/uv.lock
+server: PostgreSQL 18.6 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+
+template size: 8517311 bytes
+warmup 10, series 3 x 100, ms
+operation    series      p50      p95      p99      max
+create       1          38.4     46.9     64.8    224.2
+create       2          46.0     88.6    144.4    833.2
+create       3          42.3     58.7     82.0    129.9
+create       all        42.2     69.1    130.0    833.2
+connect      1           4.6      5.8      7.2      8.1
+connect      2           4.6      5.6      5.8      5.9
+connect      3           4.2      4.7      4.9      4.9
+connect      all         4.4      5.5      6.1      8.1
+cancel       1           2.2      4.8      8.6     15.0
+cancel       2           2.5      5.2      6.9      8.1
+cancel       3           2.6      7.0     19.8     22.4
+cancel       all         2.4      5.3     12.8     22.4
+term_client  1          17.3     27.2     31.3     33.3
+term_confirm 1         118.4    128.9    133.0    138.6
+term_client  2          19.0     25.3     28.1     29.5
+term_confirm 2         119.5    126.6    130.2    134.7
+term_client  3          18.5     21.4     23.4     23.8
+term_confirm 3         118.0    123.5    128.1    130.5
+term_client  all        18.4     25.3     28.2     33.3
+term_confirm all       118.6    127.0    132.4    138.6
+exit: 0

@@ -1,0 +1,39 @@
+import logging
+from common import *
+
+logging.basicConfig(level=logging.WARNING, format="%(message)s")
+CASES = {
+    "shell_type": ["CREATE TYPE agro.shell"],
+    "multirange_acl": [
+        "CREATE TYPE agro.r AS RANGE (subtype = int4)",
+        "REVOKE USAGE ON TYPE agro.r FROM PUBLIC",
+        "GRANT USAGE ON TYPE agro.r TO pg_monitor",
+    ],
+    "misc_owned": [
+        "CREATE COLLATION agro.c (locale = 'C')",
+        "CREATE TEXT SEARCH DICTIONARY agro.dict (template = simple)",
+        "CREATE TEXT SEARCH CONFIGURATION agro.cfg (copy = simple)",
+        "CREATE STATISTICS agro.st ON field_id, id FROM agro.sensor",
+        "CREATE OPERATOR agro.+++ (function = int4pl, leftarg = int, rightarg = int)",
+        "CREATE AGGREGATE agro.s(int) (sfunc = int4pl, stype = int)",
+        "CREATE PROCEDURE agro.p() LANGUAGE sql AS 'select 1'",
+        "CREATE CONVERSION agro.conv FOR 'UTF8' TO 'LATIN1' FROM utf8_to_iso8859_1",
+        "CREATE TABLE agro.part (n int) PARTITION BY RANGE (n)",
+        "CREATE TABLE agro.part1 PARTITION OF agro.part FOR VALUES FROM (0) TO (10)",
+    ],
+    "schema_dropped": ["DROP SCHEMA agro CASCADE", "SELECT lo_from_bytea(77, 'x')"],
+}
+for name, stmts in CASES.items():
+    print("==", name)
+    env, attempt = new()
+    sql(env, *stmts)
+    try:
+        before = None if name == "schema_dropped" else acls(env.db)
+        status = send(attempt)
+        print(" send:", status)
+        if status == "succeeded":
+            c = submit.check_copy(pg, attempt)
+            if before:
+                print(" diff:", [d for d in diff(before, acls(c.db)) if d[0] != "ns"] or "none")
+    except Exception as err:
+        print(" ERROR", type(err).__name__, err)
