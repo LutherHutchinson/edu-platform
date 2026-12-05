@@ -1,0 +1,26 @@
+submission returned: failed
+  lock waiters: ['GRANT CONNECT, TEMPORARY ON DATABASE "env_f4371b1353f066f8" TO "env_f4', 'ALTER DATABASE "env_f4371b1353f066f8" RENAME TO "env_f4371b1353f066f8_', '']
+  env frozen_by: [(True,)] db: True frz: False role login: False
+  submissions: []
+  recover while locked ok 10.1s
+  recover while locked ok 10.1s
+  lock waiters: ['GRANT CONNECT, TEMPORARY ON DATABASE "env_f4371b1353f066f8" TO "env_f4', 'GRANT CONNECT, TEMPORARY ON DATABASE "env_f4371b1353f066f8" TO "env_f4', 'GRANT CONNECT, TEMPORARY ON DATABASE "env_f4371b1353f066f8" TO "env_f4', 'ALTER DATABASE "env_f4371b1353f066f8" RENAME TO "env_f4371b1353f066f8_', '']
+  env frozen_by: [(True,)] db: True frz: False role login: False
+  after rollback: failed
+  recover ok 0.1s
+  lock waiters: []
+  env frozen_by: [(False,)] db: True frz: False role login: True
+reset still running
+  lock waiters: ['DROP DATABASE IF EXISTS "env_d46450d728190d89"']
+  env frozen_by: [(True,)] db: True frz: False role login: False
+  after rollback: ok
+  recover ok 0.0s
+  lock waiters: []
+  env frozen_by: [] db: False frz: False role login: None
+archive returned: FreezeFailed('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or w
+  lock waiters: ['ALTER DATABASE "env_70e6df944c6bd828" RENAME TO "env_70e6df944c6bd828_', 'GRANT CONNECT, TEMPORARY ON DATABASE "env_70e6df944c6bd828" TO "env_70', '']
+  env frozen_by: [(True,)] db: True frz: False role login: False
+  after rollback: FreezeFailed('consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or w
+  recover ok 0.1s
+  lock waiters: []
+  env frozen_by: [(False,)] db: True frz: False role login: True

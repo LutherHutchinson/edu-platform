@@ -1,0 +1,30 @@
+"""Две враждебные базы занимают очередь передач: жертвы получают отказ."""
+from common import *
+from conftest import Background
+
+
+def rls(n):
+    env, attempt = new()
+    sql(env, "CREATE TABLE agro.p (n int)", "ALTER TABLE agro.p ENABLE ROW LEVEL SECURITY")
+    with conn(env) as c:
+        for d in range(0, n, 500):
+            c.execute(";".join(f"CREATE POLICY p{i} ON agro.p TO {env.role} USING (true)" for i in range(d, d + 500)))
+    return env, attempt
+
+
+victim, va = new()
+timed("victim send before", lambda: send(va))
+other, oa = new()
+bad = [rls(8000), rls(8000)]
+runs = [Background(lambda a=a: timed("hostile send", lambda: send(a))) for _, a in bad]
+time.sleep(8)
+v = [
+    Background(lambda: timed("victim restore", lambda: submit.check_copy(pg, va) and "")),
+    Background(lambda: timed("other student send", lambda: send(oa))),
+]
+for r in v:
+    r.join(100)
+print("other attempt:", ledger.rows("SELECT status FROM attempt WHERE id = %s", oa),
+      ledger.rows("SELECT status FROM operation WHERE attempt = %s", oa))
+for r in runs:
+    r.join(400)

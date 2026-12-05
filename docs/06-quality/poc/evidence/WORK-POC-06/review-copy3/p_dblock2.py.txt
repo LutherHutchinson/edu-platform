@@ -1,0 +1,29 @@
+"""Одна чужая транзакция запирает все базы сразу, включая снимки: что ещё ломается."""
+from common import *
+from conftest import Background
+
+victim, va = new()
+second, sa = new()
+timed("victim send", lambda: send(va))
+done, da = new()
+timed("done send", lambda: send(da))
+other = pg.create_env()
+h = conn(other, autocommit=False)
+h.execute("SET idle_in_transaction_session_timeout = 0")
+h.execute(
+    "DO $$ DECLARE d text; BEGIN FOR d IN SELECT datname FROM pg_database WHERE datname ~ '^(env|snap)_' LOOP"
+    " EXECUTE format('ALTER ROLE %I IN DATABASE %I SET work_mem = %L', current_user, d, '1MB'); END LOOP; END $$"
+)
+runs = {
+    "restore of locked snapshot": lambda: submit.check_copy(pg, da) and "",
+    "other student send": lambda: send(sa),
+}
+bg = {k: Background(lambda k=k, f=f: timed(k, f)) for k, f in runs.items()}
+for r in bg.values():
+    r.join(40)
+print("other student submissions:", ledger.submissions(sa))
+h.rollback()
+h.close()
+for r in bg.values():
+    r.join(40)
+timed("recover", lambda: submit.recover(pg))

@@ -1,0 +1,42 @@
+import logging
+import time
+
+import cluster
+import ledger
+import snapshot
+import submit
+
+logging.basicConfig(level=logging.CRITICAL)
+pg = cluster.Cluster()
+pg.bootstrap()
+ledger.setup()
+
+
+def new():
+    env = pg.create_env()
+    ledger.register(env)
+    return env, ledger.new_attempt(env.db)
+
+
+def conn(env, **kw):
+    return cluster.connect(env.db, env.role, env.password, **kw)
+
+
+def sql(env, *stmts):
+    with conn(env) as c:
+        for s in stmts:
+            c.execute(s)
+
+
+def send(attempt, key="k1"):
+    return submit.run(pg, submit.accept(pg, attempt, key))
+
+
+def timed(label, fn):
+    t = time.monotonic()
+    try:
+        r = fn()
+        print(label, "ok", f"{time.monotonic() - t:.1f}s", r if isinstance(r, str) else "")
+        return r
+    except Exception as e:
+        print(label, "FAIL", f"{time.monotonic() - t:.1f}s", type(e).__name__, str(e).splitlines()[0][:200])

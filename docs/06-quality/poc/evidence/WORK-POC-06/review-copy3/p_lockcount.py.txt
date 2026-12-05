@@ -1,0 +1,26 @@
+"""Сколько блокировок берёт REASSIGN OWNED на разные виды объектов."""
+from common import *
+
+CASES = {
+    "empty": [],
+    "lo_1000": ["SELECT count(lo_create(0)) FROM generate_series(1,1000)"],
+    "views_200": ["DO $$ BEGIN FOR i IN 1..200 LOOP EXECUTE format('CREATE VIEW agro.v%s AS SELECT 1 n', i); END LOOP; END $$"],
+    "funcs_200": ["DO $$ BEGIN FOR i IN 1..200 LOOP EXECUTE format('CREATE FUNCTION agro.f%s() RETURNS int LANGUAGE sql AS ''SELECT 1''', i); END LOOP; END $$"],
+    "policies_200": ["DO $$ BEGIN FOR i IN 1..200 LOOP EXECUTE format('CREATE POLICY p%s ON agro.field TO %I USING (true)', i, current_user); END LOOP; END $$"],
+}
+for name, stmts in CASES.items():
+    env, _ = new()
+    if stmts:
+        sql(env, *stmts)
+    with cluster.admin(env.db) as c:
+        c.execute("CREATE ROLE probe_holder NOLOGIN")
+        with c.transaction(force_rollback=True):
+            c.execute(f"REASSIGN OWNED BY {env.role} TO probe_holder")
+            q = "SELECT locktype, count(*) FROM pg_locks WHERE pid = pg_backend_pid() GROUP BY 1 ORDER BY 1"
+            print(name, "reassign", c.execute(q).fetchall())
+            for pol, in c.execute("SELECT polname FROM pg_policy").fetchall():
+                c.execute(f'ALTER POLICY "{pol}" ON agro.field TO probe_holder')
+            c.execute(f"DROP OWNED BY {env.role}")
+            print(name, "all", c.execute(q).fetchall())
+        c.execute("DROP ROLE probe_holder")
+    pg.drop_env(env)
