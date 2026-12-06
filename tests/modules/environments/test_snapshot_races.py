@@ -1,7 +1,16 @@
 from uuid import uuid4
 
 import pytest
-from cluster_support import clean_cluster, connect_as, db_of, make_ready, make_teacher, run_provision  # noqa: F401
+from cluster_support import (
+    Background,
+    clean_cluster,  # noqa: F401
+    connect_as,
+    db_names,
+    db_of,
+    make_ready,
+    make_teacher,
+    run_provision,
+)
 from concurrency import together
 
 from modules.environments import commands, queries
@@ -61,3 +70,34 @@ def test_snapshots_of_different_environments_and_restores_of_one_snapshot_run_to
     for who, ref, token in envs:
         commands.unfreeze(who, ref.uuid, token)
         assert queries.get(who, ref.uuid).frozen is False
+
+
+# P2-1 ревью
+def test_late_release_does_not_undo_a_newer_freeze(monkeypatch):
+    import threading
+    import time
+
+    from modules.environments import snapshots
+
+    _, who, ref = make_ready()
+    first = freeze(who, ref)
+    real = snapshots.provisioner.unfreeze
+    inside = threading.Event()
+
+    def slow(name):
+        inside.set()
+        time.sleep(1)
+        return real(name)
+
+    monkeypatch.setattr(snapshots.provisioner, "unfreeze", slow)
+    release = Background(lambda: commands.unfreeze(who, ref.uuid, first))
+    inside.wait(5)
+
+    second = Background(lambda: commands.freeze(who, ref.uuid, ref.generation, uuid4()))
+    release.wait(30)
+    second.wait(30)
+
+    assert second.error is None
+    assert queries.get(who, ref.uuid).frozen is True
+    assert db_of(ref) + "_frz" in db_names()
+    assert db_of(ref) not in db_names()

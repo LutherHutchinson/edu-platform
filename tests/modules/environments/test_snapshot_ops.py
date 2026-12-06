@@ -9,8 +9,8 @@ from django.utils import timezone
 from people import actor
 
 from modules.audit.models import AuditEvent
-from modules.environments import commands, maintenance, provisioning, queries
-from modules.environments.exceptions import Conflict, NotFound, ValidationError
+from modules.environments import commands, maintenance, provisioning, queries, snapshots
+from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.operations import worker
 from modules.operations.models import Operation
@@ -146,6 +146,12 @@ def test_unknown_operation_with_a_ready_snapshot_is_reconciled_without_a_second_
 
 
 # F-SNP-09, B21
+def eager(monkeypatch):
+    """Брошенной копия считается сразу: срок не меньше суммы лимитов шагов, поэтому они тоже нулевые."""
+    for key in ("abandon_s", "queue_s", "transfer_s", "copy_s"):
+        monkeypatch.setitem(settings.SNAPSHOTS, key, 0)
+
+
 def abandoned_copy(who, ref, token):
     """Состояние после гибели процесса сразу после копирования: строка preparing и база без публикации."""
     env = Environment.objects.get(uuid=ref.uuid)
@@ -161,7 +167,7 @@ def test_cleanup_abandons_old_unfinished_copies_and_drops_them(monkeypatch):
     _, who, ref = make_ready()
     token = freeze(who, ref)
     row = abandoned_copy(who, ref, token)
-    monkeypatch.setitem(settings.SNAPSHOTS, "abandon_s", 0)
+    eager(monkeypatch)
 
     maintenance.cleanup()
 
@@ -202,7 +208,7 @@ def test_cleanup_is_repeatable(monkeypatch):
     _, who, ref = make_ready()
     token = freeze(who, ref)
     abandoned_copy(who, ref, token)
-    monkeypatch.setitem(settings.SNAPSHOTS, "abandon_s", 0)
+    eager(monkeypatch)
 
     maintenance.cleanup()
     maintenance.cleanup()
@@ -245,14 +251,13 @@ def test_recover_keeps_a_recent_freeze_and_a_freeze_with_an_unfinished_copy():
 
 def test_recover_repeats_an_unfreeze_that_was_lost_after_the_cluster_step():
     _, who, ref = make_ready()
-    token = freeze(who, ref)
+    freeze(who, ref)
     prov.unfreeze(db_of(ref))
     old(ref)
 
     maintenance.recover()
 
     assert queries.get(who, ref.uuid).frozen is False
-    assert token
 
 
 def test_recover_lets_a_stale_snapshot_operation_finish_as_failed():
@@ -292,8 +297,107 @@ def test_partial_drop_on_reset_keeps_the_new_generation_working_and_is_repeated(
     with connect_as(db_of(new, 2)) as conn:
         assert conn.execute("SELECT 1").fetchone() == (1,)
     worker.sweep()
-    assert run(op).status in ("succeeded", "unknown")
+    # сверка видит, что базы уже нет, и закрывает операцию без второго запуска
     worker.sweep()
 
     assert old_name not in db_names()
     assert Operation.objects.get(uuid=op.uuid).status == "succeeded"
+
+
+# P1-1 ревью
+def test_retry_after_a_crash_after_the_copy_still_makes_the_snapshot():
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    leftover = abandoned_copy(who, ref, token)
+    op = commands.begin_snapshot(who, ref.uuid, token)
+
+    done = run(op)
+
+    assert done.status == "succeeded"
+    leftover.refresh_from_db()
+    assert leftover.status == "abandoned" and leftover.db_name not in db_names()
+    assert Snapshot.objects.get(uuid=done.result_ref).status == "ready"
+    assert queries.get(who, ref.uuid).frozen is True
+
+
+def test_failure_while_publishing_marks_the_snapshot_failed_and_a_retry_succeeds(monkeypatch):
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    real = snapshots.audit.record
+    calls = []
+
+    def broken(*args, **kwargs):
+        calls.append(args[1])
+        if args[1] == "environment.snapshot_created" and len(calls) == 1:
+            raise RuntimeError("audit is down")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(snapshots.audit, "record", broken)
+
+    with pytest.raises(Unavailable):
+        commands.snapshot(who, ref.uuid, token)
+
+    assert [s.status for s in Snapshot.objects.all()] == ["failed"]
+    assert snaps() == set() and snapshot_roles() == []
+    assert commands.snapshot(who, ref.uuid, token).size > 0
+
+
+# P2-2 ревью
+def test_abandoned_row_is_never_published_as_ready(monkeypatch):
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    real = commands.provisioner.take
+
+    def take_then_cleanup_wins(source, snap):
+        size = real(source, snap)
+        Snapshot.objects.filter(db_name=snap).update(status="abandoned")
+        return size
+
+    monkeypatch.setattr(commands.provisioner, "take", take_then_cleanup_wins)
+
+    with pytest.raises(Unavailable):
+        commands.snapshot(who, ref.uuid, token)
+
+    assert [s.status for s in Snapshot.objects.all()] == ["abandoned"]
+    assert snaps() == set()
+
+
+# P1-2 ревью
+def test_cleanup_gives_the_source_database_back_after_an_interrupted_transfer(monkeypatch):
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    row = abandoned_copy(who, ref, token)
+    role = db_of(ref)
+    # гибель процесса внутри передачи владения: исходная база осталась у держателя
+    prov._reassign(row.db_name, role, row.db_name)
+    eager(monkeypatch)
+    old(ref)
+
+    maintenance.cleanup()
+    maintenance.recover()
+
+    row.refresh_from_db()
+    assert row.status == "abandoned" and snapshot_roles() == []
+    assert admin_owner(db_of(ref) + "_frz") != row.db_name
+    assert queries.get(who, ref.uuid).frozen is False
+    with connect_as(db_of(ref)) as conn:
+        assert conn.execute("SELECT count(*) FROM field").fetchone() == (1,)
+
+
+def admin_owner(db):
+    with prov.control() as conn:
+        query = "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = %s"
+        return conn.execute(query, [db]).fetchone()[0]
+
+
+# P2-1 ревью
+def test_cleanup_cutoff_is_not_shorter_than_the_steps_of_a_snapshot(monkeypatch):
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    row = abandoned_copy(who, ref, token)
+    monkeypatch.setitem(settings.SNAPSHOTS, "abandon_s", 0)
+
+    maintenance.cleanup()
+
+    row.refresh_from_db()
+    assert row.status == "preparing"

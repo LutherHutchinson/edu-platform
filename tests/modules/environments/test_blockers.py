@@ -78,7 +78,8 @@ def test_stalled_client_does_not_stop_dropping_a_database(stalled):
 
 
 # F-SNP-10
-def test_watcher_error_does_not_stop_dropping(stalled, monkeypatch):
+@pytest.mark.parametrize("error", [psycopg.OperationalError("injected"), KeyError("injected")])
+def test_watcher_error_does_not_stop_dropping(stalled, monkeypatch, error):
     import sys
 
     _, _, victim = make_ready()
@@ -88,7 +89,7 @@ def test_watcher_error_does_not_stop_dropping(stalled, monkeypatch):
     def flaky(self, *args, **kw):
         if not failures and sys._getframe(1).f_code.co_name == "_watch_blockers":
             failures.append(True)
-            raise psycopg.OperationalError("injected")
+            raise error
         return real(self, *args, **kw)
 
     monkeypatch.setattr(type(prov), "control", flaky)

@@ -335,15 +335,25 @@ def test_unknown_snapshot_and_bad_run_are_refused():
             commands.create_check_copy(checker, snap.uuid, run)
 
 
+def unfinished(ref, status="preparing"):
+    """Строка снимка, которая не стала готовой; базу под неё создавать не нужно."""
+    return Snapshot.objects.create(
+        environment=Environment.objects.get(uuid=ref.uuid),
+        generation=1,
+        db_name="snap_" + uuid4().hex[:16],
+        token=uuid4(),
+        status=status,
+    )
+
+
 def test_snapshot_that_is_not_ready_is_not_found():
     _, who, ref = make_ready()
-    snap = take(who, ref)
-    Snapshot.objects.filter(uuid=snap.uuid).update(status="preparing")
+    row = unfinished(ref)
 
     with pytest.raises(NotFound):
-        commands.create_check_copy(make_teacher(), snap.uuid, uuid4())
+        commands.create_check_copy(make_teacher(), row.uuid, uuid4())
     with pytest.raises(NotFound):
-        queries.snapshot_ref(who, snap.uuid)
+        queries.snapshot_ref(who, row.uuid)
 
 
 # F-SNP-03, B18
@@ -376,8 +386,7 @@ def test_reset_refuses_foreign_unknown_and_unfinished_snapshots():
     _, who, ref = make_ready()
     _, other, other_ref = make_ready()
     foreign = take(other, other_ref)
-    mine = take(who, ref)
-    Snapshot.objects.filter(uuid=mine.uuid).update(status="failed")
+    mine = SnapshotRef(unfinished(ref, "failed").uuid, 1, 1)
 
     for snap in (foreign, mine, SnapshotRef(uuid4(), 1, 1)):
         with pytest.raises(NotFound):
@@ -556,3 +565,82 @@ def test_missing_snapshot_is_not_restored():
     assert db_names() == before
     with prov.control() as conn:
         assert not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'env_00000000000000aa'").fetchone()
+
+
+# P3-1 ревью
+def test_reset_refuses_a_snapshot_of_another_environment_of_the_same_owner():
+    user, who, ref = make_ready()
+    other = commands.ensure(
+        who, user.uuid, uuid4(), "sandbox", None, Environment.objects.get(uuid=ref.uuid).template.uuid
+    )
+    run_provision(other, 1)
+    foreign = take(who, queries.get(who, other.uuid))
+
+    with pytest.raises(NotFound):
+        commands.reset(who, ref.uuid, 1, foreign)
+
+
+# P3-2 ревью
+def test_check_copy_for_the_same_run_refuses_another_snapshot():
+    _, who, ref = make_ready()
+    first = take(who, ref)
+    second = take(who, ref)
+    checker, run = make_teacher(), uuid4()
+    commands.create_check_copy(checker, first.uuid, run)
+
+    with pytest.raises(Conflict):
+        commands.create_check_copy(checker, second.uuid, run)
+
+
+# P2-3 ревью
+@pytest.mark.parametrize("target", ["failed", "abandoned", "preparing"])
+def test_database_refuses_to_move_a_ready_snapshot_out_of_ready(target):
+    _, who, ref = make_ready()
+    snap = take(who, ref)
+
+    with pytest.raises(Exception, match="snapshot state is final"), transaction.atomic():
+        Snapshot.objects.filter(uuid=snap.uuid).update(status=target)
+
+    with pytest.raises(ProgrammingError, match="snapshot state is final"), transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute("SET LOCAL ROLE edu_app")
+            cur.execute("UPDATE environments_snapshot SET status = %s, size = 1", [target])
+    assert queries.snapshot_ref(who, snap.uuid) == snap
+
+
+# P3-8 ревью
+def test_restored_copy_keeps_policies_and_default_privileges():
+    _, who, ref = make_ready()
+    db = db_of(ref)
+    student_sql(
+        db,
+        "CREATE SCHEMA agro",
+        "CREATE TABLE agro.reading (id int, val int)",
+        "ALTER TABLE agro.reading ENABLE ROW LEVEL SECURITY",
+        "CREATE POLICY own ON agro.reading TO CURRENT_USER USING (val > 0)",
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA agro GRANT SELECT ON TABLES TO PUBLIC",
+    )
+    query = (
+        "SELECT (SELECT array_agg(replace(polname || ':' || polroles::regrole[]::text, current_database(), 'R'))"
+        " FROM pg_policy), (SELECT array_agg(replace(defaclacl::text, current_database(), 'R')) FROM pg_default_acl)"
+    )
+    before = admin_row(db, query)
+    snap = take(who, ref)
+
+    copy = restored(snap)
+
+    assert admin_row(db_of(copy), query) == before
+    assert before[0] and before[1]
+
+
+def admin_row(db, query):
+    with prov.control(db) as conn:
+        return conn.execute(query).fetchone()
+
+
+# P2-4 ревью
+def test_learning_cluster_lock_table_fits_the_object_limit():
+    with prov.control() as conn:
+        value = int(conn.execute("SHOW max_locks_per_transaction").fetchone()[0])
+
+    assert value >= 256
