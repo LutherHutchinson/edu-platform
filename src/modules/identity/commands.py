@@ -106,6 +106,8 @@ def issue_password_reset(actor, user):
     if not (actor.is_admin if target.is_staff_account else actor.has_role("teacher")):
         raise Forbidden("this account kind is reset by another role")
     with transaction.atomic():
+        # блокировка строки пользователя не даёт двум выдачам оставить два действующих токена
+        User.objects.select_for_update().get(pk=target.pk)
         now = timezone.now()
         PasswordResetToken.objects.filter(user=target, used_at=None, expires_at__gt=now).update(expires_at=now)
         token = secrets.token_urlsafe(32)
@@ -130,12 +132,14 @@ def reset_password(actor, token, password):
         won = PasswordResetToken.objects.filter(pk=row.pk, used_at=None, expires_at__gt=Now()).update(used_at=Now())
         if not won:
             raise Conflict("reset link is not valid")
-        User.objects.filter(pk=row.user_id).update(
+        changed = User.objects.filter(pk=row.user_id, status=User.Status.ACTIVE).update(
             password=make_password(password),
             session_epoch=F("session_epoch") + 1,
             updated_at=Now(),
             version=F("version") + 1,
         )
+        if not changed:
+            raise Conflict("reset link is not valid")
         _audit(actor, "password.reset_used", row.user, "смена пароля по ссылке", {"reset_uuid": str(row.uuid)})
 
 

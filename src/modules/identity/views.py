@@ -96,7 +96,7 @@ def confirm(request):
 
 
 @never_cache
-@sensitive_post_parameters("password", "password2")
+@sensitive_post_parameters("password", "password2", "token")
 @require_http_methods(["GET", "POST"])
 def reset(request):
     """Токен идёт в query и теле, не в пути: django.request пишет путь 4xx-ответов в лог."""
@@ -113,7 +113,7 @@ def reset(request):
         )
         return _quiet(res)
     except ValidationError as err:
-        return _quiet(_page(request, "reset", error=err))
+        return _quiet(_page(request, "reset", error=err, token=token))
     return _quiet(_page(request, "reset_done"))
 
 
@@ -125,9 +125,9 @@ def events(request):
     except Unauthenticated:
         return render(request, "identity/login.html", {"error": "Войдите, чтобы продолжить"}, status=401)
     rows = audit.events_for(actor, ObjectRef(USER, actor.user_uuid))
-    return render(
-        request, "identity/events.html", {"events": [(e.occurred_at, LABELS.get(e.action, e.action)) for e in rows]}
-    )
+    # служебные действия студенту не показываются
+    shown = [(e.occurred_at, LABELS[e.action]) for e in rows if e.action in LABELS]
+    return render(request, "identity/events.html", {"events": shown})
 
 
 def _quiet(response):
