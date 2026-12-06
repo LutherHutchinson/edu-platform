@@ -46,7 +46,7 @@ def test_officer_moves_student_between_groups(officer):
 
     new = move(officer, student, second, membership)
 
-    assert (new.user_uuid, new.group_uuid, new.version) == (student.uuid, second.uuid, 1)
+    assert (new.user_uuid, new.group_uuid, new.version) == (student.uuid, second.uuid, 2)
     assert GroupMembership.objects.get(uuid=membership.uuid).ended_at is not None
     assert GroupMembership.objects.filter(user_id=student.uuid, ended_at=None).count() == 1
     record = StudentTransfer.objects.get()
@@ -144,7 +144,7 @@ def test_student_without_group_or_unknown_is_not_found(known, officer):
 
 
 # F-TRF-08
-@pytest.mark.parametrize("version", [None, 0, 2])
+@pytest.mark.parametrize("version", [None, 0, 2, True])
 def test_stale_version_is_conflict(version, officer):
     student, first, membership = placed()
 
@@ -218,3 +218,16 @@ def test_only_staff_reads_history_and_membership(who, read):
 
     with pytest.raises(Forbidden):
         getattr(queries, read)(who, student.uuid)
+
+
+def test_version_read_before_another_transfer_is_stale(officer):
+    student, first, membership = placed()
+    second, third = make_group(), make_group()
+    other = actor("transfer_officer", user=make_user().uuid)
+    move(other, student, second, membership)
+
+    with pytest.raises(VersionConflict):
+        move(officer, student, third, membership)
+
+    assert queries.current_group(ADMIN, student.uuid).uuid == second.uuid
+    assert StudentTransfer.objects.count() == 1
