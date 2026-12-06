@@ -117,3 +117,23 @@ def test_events_are_only_own_and_need_sign_in():
     text = get(signed_in(actor(user=other.uuid)), "/account/events").content.decode()
     assert "Выдана ссылка сброса пароля" not in text
     assert student.email not in text
+
+
+def test_form_after_validation_error_keeps_the_token():
+    _, token = issued()
+
+    page = send(signed_in(), token, form("short")).content.decode()
+    kept = re.search(r'name="token" value="([^"]+)"', page)
+
+    assert kept and kept.group(1) == token
+    assert send(signed_in(), kept.group(1), form()).status_code == 200
+
+
+def test_events_page_hides_service_actions():
+    student, _ = issued()
+    commands.assign_role(actor("admin"), student.uuid, "content", None)
+
+    text = get(signed_in(actor(user=student.uuid)), "/account/events").content.decode()
+
+    assert "role.assigned" not in text
+    assert "Выдана ссылка сброса пароля" in text

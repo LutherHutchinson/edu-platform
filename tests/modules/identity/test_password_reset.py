@@ -231,3 +231,16 @@ def test_application_role_never_deletes_tokens():
     with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
         with connection.cursor() as cur:
             cur.execute("DELETE FROM identity_passwordresettoken")
+
+
+def test_user_blocked_after_the_token_check_is_not_reset(monkeypatch):
+    student, reset = issue()
+    row = PasswordResetToken.objects.get(user=student)
+    User.objects.filter(pk=student.pk).update(status="blocked")
+    monkeypatch.setattr(commands, "_live_token", lambda token: row)
+
+    with pytest.raises(Conflict):
+        commands.reset_password(guest(), reset.token, NEW_PASSWORD)
+
+    assert PasswordResetToken.objects.get().used_at is None
+    assert User.objects.get(pk=student.pk).session_epoch == 1

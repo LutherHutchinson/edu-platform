@@ -88,3 +88,20 @@ def test_admin_resets_staff_account_only():
         password_reset.issue_for_student(admin, student.email)
     assert PasswordResetToken.objects.count() == 1
     assert identity.authenticate(guest(), student.email, PASSWORD, "")
+
+
+def test_admin_with_teacher_role_stays_inside_the_area():
+    offering, elsewhere = make_offering(), make_offering()
+    teacher = with_role(make_teacher(offering))
+    student = enroll(elsewhere, make_teacher(elsewhere))
+    own = enroll(offering, teacher)
+    staff = make_user()
+    RoleAssignment.objects.create(user=staff, role="teacher", granted_by=staff)
+    User.objects.filter(pk=staff.pk).update(is_staff_account=True)
+    both = actor("admin", "teacher", user=teacher.user_uuid)
+
+    with pytest.raises(NotFound):
+        password_reset.issue_for_student(both, student.email)
+    assert not PasswordResetToken.objects.exists()
+    assert password_reset.issue_for_student(both, own.email).token
+    assert password_reset.issue_for_student(both, staff.email).token
