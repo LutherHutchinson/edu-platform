@@ -3,7 +3,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 
-from modules.academic_structure.contracts import GroupRef, Membership
+from modules.academic_structure.contracts import GroupRef, Membership, TransferRecord
 
 
 class Record(models.Model):
@@ -69,3 +69,14 @@ class StudentTransfer(models.Model):
         constraints = [
             models.CheckConstraint(condition=~models.Q(from_group=models.F("to_group")), name="academic_transfer_moves")
         ]
+
+    def to_record(self):
+        return TransferRecord(
+            self.uuid,
+            self.user_id,
+            self.from_group.uuid,
+            self.to_group.uuid,
+            self.reason,
+            self.performed_by_id,
+            self.created_at,
+        )
