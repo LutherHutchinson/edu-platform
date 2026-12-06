@@ -73,7 +73,7 @@ def test_application_role_sets_availability_but_never_deletes():
 
 
 def test_transfer_records_are_never_changed_or_deleted():
-    admin, student = actor("admin"), make_user()
+    admin, student = actor("admin", user=make_user().uuid), make_user()
     first, second = (
         groups.create_group(admin, "TR-1", "Группа", 2026),
         groups.create_group(admin, "TR-2", "Группа", 2026),

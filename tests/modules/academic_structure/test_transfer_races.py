@@ -15,7 +15,8 @@ pytestmark = pytest.mark.usefixtures("committed")
 # F-TRF-09
 @pytest.mark.parametrize("attempt", range(3))
 def test_concurrent_transfers_apply_one(attempt):
-    admin, officer, student = actor("admin"), actor("transfer_officer"), make_user()
+    admin, student = actor("admin"), make_user()
+    officer = actor("transfer_officer", user=make_user().uuid)
     groups = [commands.create_group(admin, f"T-{attempt}-{i}", "Группа", 2026) for i in range(3)]
     membership = commands.add_membership(admin, student.uuid, groups[0].uuid)
     barrier = Barrier(2, timeout=10)

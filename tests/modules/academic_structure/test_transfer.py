@@ -13,7 +13,12 @@ from modules.audit.contracts import ObjectRef
 pytestmark = pytest.mark.django_db
 
 ADMIN = actor("admin")
-OFFICER = actor("transfer_officer")
+
+
+@pytest.fixture
+def officer():
+    # автор перевода пишется в таблицу с внешним ключом, поэтому пользователь настоящий
+    return actor("transfer_officer", user=make_user().uuid)
 
 
 def make_group():
@@ -35,18 +40,18 @@ def actions(uuid):
 
 
 # F-TRF-01
-def test_officer_moves_student_between_groups():
+def test_officer_moves_student_between_groups(officer):
     student, first, membership = placed()
     second = make_group()
 
-    new = move(OFFICER, student, second, membership)
+    new = move(officer, student, second, membership)
 
     assert (new.user_uuid, new.group_uuid, new.version) == (student.uuid, second.uuid, 1)
     assert GroupMembership.objects.get(uuid=membership.uuid).ended_at is not None
     assert GroupMembership.objects.filter(user_id=student.uuid, ended_at=None).count() == 1
     record = StudentTransfer.objects.get()
     assert (record.from_group.uuid, record.to_group.uuid) == (first.uuid, second.uuid)
-    assert (record.performed_by_id, record.reason) == (OFFICER.user_uuid, "Переход на другую программу")
+    assert (record.performed_by_id, record.reason) == (officer.user_uuid, "Переход на другую программу")
     assert actions(record.uuid) == ["student.transferred"]
 
 
@@ -54,7 +59,9 @@ def test_officer_moves_student_between_groups():
 def test_admin_with_mfa_moves_student():
     student, _, membership = placed()
 
-    new = move(ADMIN, student, make_group(), membership)
+    admin = actor("admin", user=make_user().uuid)
+
+    new = move(admin, student, make_group(), membership)
 
     assert queries.current_group(ADMIN, student.uuid).uuid == new.group_uuid
 
@@ -82,32 +89,32 @@ def test_only_officer_or_admin_with_mfa_moves(who):
 
 
 # F-TRF-04
-def test_unknown_group_is_not_found():
+def test_unknown_group_is_not_found(officer):
     student, _, membership = placed()
 
     with pytest.raises(NotFound):
-        commands.transfer(OFFICER, student.uuid, uuid4(), "причина", membership.version)
+        commands.transfer(officer, student.uuid, uuid4(), "причина", membership.version)
 
     assert not StudentTransfer.objects.exists()
 
 
-def test_closed_group_is_conflict():
+def test_closed_group_is_conflict(officer):
     student, first, membership = placed()
     closed = make_group()
     Group.objects.filter(uuid=closed.uuid).update(closed_at=timezone.now())
 
     with pytest.raises(Conflict):
-        move(OFFICER, student, closed, membership)
+        move(officer, student, closed, membership)
 
     assert queries.current_group(ADMIN, student.uuid).uuid == first.uuid
     assert not StudentTransfer.objects.exists()
 
 
 # F-TRF-05
-def test_move_to_current_group_changes_nothing():
+def test_move_to_current_group_changes_nothing(officer):
     student, group, membership = placed()
 
-    again = commands.transfer(OFFICER, student.uuid, group.uuid, "причина", 99)
+    again = commands.transfer(officer, student.uuid, group.uuid, "причина", 99)
 
     assert again == membership
     assert not StudentTransfer.objects.exists()
@@ -116,46 +123,46 @@ def test_move_to_current_group_changes_nothing():
 
 # F-TRF-06
 @pytest.mark.parametrize("reason", ["", "   ", "x" * 501, None, "a\x00b"])
-def test_reason_is_required_and_bounded(reason):
+def test_reason_is_required_and_bounded(reason, officer):
     student, _, membership = placed()
 
     with pytest.raises(ValidationError):
-        commands.transfer(OFFICER, student.uuid, make_group().uuid, reason, membership.version)
+        commands.transfer(officer, student.uuid, make_group().uuid, reason, membership.version)
 
     assert not StudentTransfer.objects.exists()
 
 
 # F-TRF-07
 @pytest.mark.parametrize("known", [True, False])
-def test_student_without_group_or_unknown_is_not_found(known):
+def test_student_without_group_or_unknown_is_not_found(known, officer):
     user = make_user().uuid if known else uuid4()
 
     with pytest.raises(NotFound):
-        commands.transfer(OFFICER, user, make_group().uuid, "причина", 1)
+        commands.transfer(officer, user, make_group().uuid, "причина", 1)
 
     assert not StudentTransfer.objects.exists()
 
 
 # F-TRF-08
 @pytest.mark.parametrize("version", [None, 0, 2])
-def test_stale_version_is_conflict(version):
+def test_stale_version_is_conflict(version, officer):
     student, first, membership = placed()
 
     with pytest.raises(VersionConflict):
-        commands.transfer(OFFICER, student.uuid, make_group().uuid, "причина", version)
+        commands.transfer(officer, student.uuid, make_group().uuid, "причина", version)
 
     assert queries.current_group(ADMIN, student.uuid).uuid == first.uuid
     assert GroupMembership.objects.get(uuid=membership.uuid).version == 1
     assert not StudentTransfer.objects.exists()
 
 
-def test_version_of_new_membership_is_known_to_officer():
+def test_version_of_new_membership_is_known_to_officer(officer):
     student, _, membership = placed()
     second, third = make_group(), make_group()
 
-    first_move = move(OFFICER, student, second, membership)
-    current = queries.current_membership(OFFICER, student.uuid)
-    second_move = move(OFFICER, student, third, current)
+    first_move = move(officer, student, second, membership)
+    current = queries.current_membership(officer, student.uuid)
+    second_move = move(officer, student, third, current)
 
     assert current == first_move
     assert second_move.group_uuid == third.uuid
@@ -163,7 +170,7 @@ def test_version_of_new_membership_is_known_to_officer():
 
 
 # F-TRF-10
-def test_failed_audit_leaves_old_membership(monkeypatch):
+def test_failed_audit_leaves_old_membership(monkeypatch, officer):
     student, first, membership = placed()
 
     def broken(*args, **kwargs):
@@ -172,7 +179,7 @@ def test_failed_audit_leaves_old_membership(monkeypatch):
     monkeypatch.setattr(commands.audit, "record", broken)
 
     with pytest.raises(RuntimeError):
-        move(OFFICER, student, make_group(), membership)
+        move(officer, student, make_group(), membership)
 
     assert queries.current_group(ADMIN, student.uuid).uuid == first.uuid
     assert GroupMembership.objects.filter(ended_at=None).count() == 1
