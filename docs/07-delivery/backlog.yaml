@@ -134,8 +134,8 @@ items:
   title: Учебные материалы
   depends_on:
   - WORK-M1A-011
-  status: draft
-  acceptance: WORK-FR-004 - приложение knowledge, загрузка и версии материалов, доступ через check_access; паспорт позже, новое Django-приложение требует согласования
+  status: in_progress
+  acceptance: Паспорт WORK-M1A-014 - приложение knowledge, загрузка и версии лекций и статей, чтение через workflow с check_access; вложения после storage
 - id: WORK-M1A-010
   title: Задания и черновики
   depends_on:
