@@ -4,7 +4,11 @@ import pytest
 from django.db import ProgrammingError, connection, transaction
 from people import actor
 
-from modules.operations import commands
+from datetime import timedelta
+
+from django.utils import timezone
+
+from modules.operations import commands, registry, worker
 from modules.operations.contracts import Event
 from modules.operations.exceptions import ValidationError
 from modules.operations.models import InboxMessage, OutboxMessage
@@ -125,6 +129,8 @@ def test_app_role_has_minimal_rights_on_outbox_and_inbox():
     commands.once(WHO, "grader", uuid4())
     relay_outbox(lambda row: None)
 
+    with connection.cursor() as cur:
+        cur.execute("UPDATE operations_outboxmessage SET delivered_at = now()")
     for sql in (
         "DELETE FROM operations_outboxmessage",
         "DELETE FROM operations_inboxmessage",
@@ -137,3 +143,72 @@ def test_app_role_has_minimal_rights_on_outbox_and_inbox():
                 cur.execute(sql)
 
     assert OutboxMessage.objects.get(event_id=event_id).published_at is not None
+
+
+def old(seconds=600):
+    return timezone.now() - timedelta(seconds=seconds)
+
+
+def test_deliver_marks_the_event_delivered_after_all_subscribers():
+    seen = []
+    name = f"evt.{uuid4().hex[:8]}"
+    registry.subscribe(name, "a", lambda event_id, payload: seen.append("a"))
+    registry.subscribe(name, "b", lambda event_id, payload: seen.append("b"))
+    event_id = commands.publish(WHO, Event(name, {}))
+
+    worker.deliver(event_id, name, {})
+
+    assert seen == ["a", "b"]
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is not None
+
+
+def test_event_without_subscribers_counts_as_delivered():
+    name = f"evt.{uuid4().hex[:8]}"
+    event_id = commands.publish(WHO, Event(name, {}))
+
+    worker.deliver(event_id, name, {})
+
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is not None
+
+
+def test_failed_consumer_leaves_the_event_undelivered():
+    name = f"evt.{uuid4().hex[:8]}"
+
+    def broken(event_id, payload):
+        raise RuntimeError("consumer down")
+
+    registry.subscribe(name, "broken", broken)
+    event_id = commands.publish(WHO, Event(name, {}))
+
+    with pytest.raises(RuntimeError):
+        worker.deliver(event_id, name, {})
+
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is None
+
+
+# redis мог потерять сообщение: PostgreSQL помнит, что доставки не было
+def test_sweep_republishes_old_undelivered_events_only():
+    stale = commands.publish(WHO, event())
+    delivered = commands.publish(WHO, event())
+    fresh = commands.publish(WHO, event())
+    OutboxMessage.objects.filter(event_id__in=[stale, delivered]).update(published_at=old())
+    OutboxMessage.objects.filter(event_id=delivered).update(delivered_at=old())
+    OutboxMessage.objects.filter(event_id=fresh).update(published_at=old(5))
+
+    worker.sweep()
+
+    pending = set(OutboxMessage.objects.filter(published_at__isnull=True).values_list("event_id", flat=True))
+    assert pending == {stale}
+
+
+def test_relay_error_text_stays_out_of_the_log(caplog):
+    commands.publish(WHO, event(secret="student-answer"))
+
+    def send(row):
+        raise ConnectionError(f"cannot send {row.payload}")
+
+    with caplog.at_level("DEBUG"):
+        relay_outbox(send)
+
+    assert "student-answer" not in caplog.text
+    assert "Traceback" not in caplog.text

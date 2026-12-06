@@ -115,12 +115,13 @@ def test_delivery_of_a_missing_operation_is_ignored():
     worker.execute(uuid4())
 
 
-def test_unregistered_kind_fails_without_running():
+def test_unregistered_kind_goes_unknown_not_failed():
+    # воркер без нужных модулей: технический сбой, не академический отказ
     op = commands.begin(WHO, "nobody.knows", "k", HASH)
 
     worker.execute(op.uuid)
 
-    assert (row(op).status, row(op).error_code) == ("failed", "unregistered")
+    assert (row(op).status, row(op).error_code) == ("unknown", "")
 
 
 # F-OPS-09
@@ -250,3 +251,72 @@ def test_nothing_is_dispatched_before_the_commit(monkeypatch, django_capture_on_
         commands.begin(WHO, "k.kind", "x", HASH)
 
     assert sent == [] and len(callbacks) == 1
+
+
+def test_expire_does_not_touch_an_operation_that_beat_after_the_snapshot():
+    op = queued(kind())
+    attempt = commands.start(WHO, op.uuid)
+
+    assert worker.expire(op.uuid, attempt, timezone.now() - timedelta(seconds=60)) is False
+    assert row(op).status == "running"
+    assert worker.expire(op.uuid, attempt, timezone.now() + timedelta(seconds=60)) is True
+    assert row(op).status == "unknown"
+
+
+def test_sweep_refreshes_the_mark_of_a_redelivered_operation(monkeypatch):
+    sent = []
+    monkeypatch.setattr(worker, "dispatch", lambda uuid: sent.append(uuid))
+    op = queued(kind())
+    Operation.objects.update(updated_at=timezone.now() - timedelta(seconds=300))
+
+    worker.sweep()
+    worker.sweep()
+
+    assert sent == [op.uuid]
+
+
+def test_reconcile_refuses_an_unknown_outcome_state():
+    op = unknown(kind(reconcile=lambda op: Outcome("maybe")))
+
+    with pytest.raises(ValueError):
+        commands.reconcile(WHO, op.uuid)
+
+    assert row(op).status == "unknown"
+
+
+@pytest.mark.parametrize("result", [None, 7, "r" * 201])
+def test_invalid_result_ref_means_unknown_not_stuck_running(result):
+    op = queued(kind(lambda op, attempt, beat: result))
+
+    worker.execute(op.uuid)
+
+    assert row(op).status == "unknown"
+
+
+def test_base_exception_leaves_the_operation_running_for_the_sweeper():
+    def handler(op, attempt, beat):
+        raise SystemExit
+
+    op = queued(kind(handler))
+
+    with pytest.raises(SystemExit):
+        worker.execute(op.uuid)
+
+    assert row(op).status == "running"
+    Operation.objects.update(heartbeat_at=timezone.now() - timedelta(seconds=120))
+    worker.sweep()
+    assert row(op).status == "unknown"
+
+
+def test_handler_error_text_and_traceback_stay_out_of_the_log(caplog):
+    def handler(op, attempt, beat):
+        raise RuntimeError("SELECT secret FROM student_answers")
+
+    op = queued(kind(handler))
+
+    with caplog.at_level("DEBUG"):
+        worker.execute(op.uuid)
+
+    assert "SELECT secret" not in caplog.text
+    assert "Traceback" not in caplog.text
+    assert str(op.uuid) in caplog.text and "RuntimeError" in caplog.text

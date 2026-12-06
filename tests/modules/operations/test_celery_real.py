@@ -7,9 +7,11 @@ from uuid import uuid4
 
 import pytest
 from celery.contrib.testing.worker import start_worker
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from people import actor
+from redis import Redis
 
 from config.celery import app
 from modules.operations import commands, registry, worker
@@ -30,6 +32,10 @@ def clean_queue():
     app.control.purge()
     yield
     app.control.purge()
+
+
+def queue_length():
+    return Redis.from_url(settings.CELERY_BROKER_URL).llen("celery")
 
 
 @contextmanager
@@ -98,6 +104,7 @@ def test_queue_wiped_after_begin_is_restored_from_postgres():
     name = register_kind()
     op = commands.begin(WHO, name, "k", HASH)
     app.control.purge()
+    assert queue_length() == 0
     Operation.objects.update(updated_at=timezone.now() - timedelta(seconds=300))
 
     with running_worker():
@@ -141,3 +148,27 @@ def test_event_delivered_twice_runs_the_consumer_once():
 
     assert seen == [event_id]
     assert OutboxMessage.objects.get(event_id=event_id).published_at is not None
+
+
+# F-OPS-16 для событий
+def test_event_lost_with_the_queue_is_republished_from_postgres():
+    seen = []
+    name = f"evt.{uuid4().hex[:8]}"
+    registry.subscribe(name, "grader", lambda event_id, payload: seen.append(event_id))
+    with transaction.atomic():
+        event_id = commands.publish(WHO, Event(name, {"n": 1}))
+    relay_events()
+    app.control.purge()
+    assert queue_length() == 0
+    OutboxMessage.objects.update(published_at=timezone.now() - timedelta(seconds=600))
+
+    with running_worker():
+        worker.sweep()
+        relay_events()
+        deadline = monotonic() + 15
+        while not seen and monotonic() < deadline:
+            sleep(0.1)
+        sleep(0.5)
+
+    assert seen == [event_id]
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is not None
