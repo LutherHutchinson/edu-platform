@@ -1,0 +1,26 @@
+{% extends "courses/base.html" %}
+{% block title %}Вступление в курс{% endblock %}
+{% block heading %}Вступление в курс{% endblock %}
+{% block content %}
+{% if sent %}<p role="status">Код принят</p>{% endif %}
+<form method="post" action="{% url 'courses:join' %}">
+  {% csrf_token %}
+  <p><label>Код от преподавателя <input type="text" name="code" autocomplete="off" maxlength="100" required></label></p>
+  <p><button type="submit">Подать заявку</button></p>
+</form>
+<h2>Мои заявки</h2>
+<ul>
+  {% for r, group in rows %}
+    <li>
+      {{ r.offering_title }}, группа {{ group.code }}:
+      {% if r.enrollment_status == "active" %}зачислен
+      {% elif r.status == "pending" %}ждёт решения преподавателя
+      {% elif r.status == "rejected" %}отклонена
+      {% else %}подтверждена
+      {% endif %}
+    </li>
+  {% empty %}
+    <li>Заявок нет</li>
+  {% endfor %}
+</ul>
+{% endblock %}

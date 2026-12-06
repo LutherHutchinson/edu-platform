@@ -1,0 +1,11 @@
+{% extends "courses/base.html" %}
+{% block title %}Ошибка{% endblock %}
+{% block heading %}Ошибка{% endblock %}
+{% block content %}
+<p role="alert">{{ error }}</p>
+{% if code == "unauthenticated" %}
+  <p><a href="{% url 'identity:login' %}">Войти</a></p>
+{% else %}
+  <p><a href="{% url back %}">Назад</a></p>
+{% endif %}
+{% endblock %}

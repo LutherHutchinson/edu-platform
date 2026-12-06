@@ -1,0 +1,67 @@
+{% extends "courses/base.html" %}
+{% load tz %}
+{% block title %}{{ offering.title }}{% endblock %}
+{% block heading %}{{ offering.title }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'courses:teaching' %}">Мои потоки</a></p>
+{% if invite %}
+  <p role="status">Новый код: <strong>{{ invite.code }}</strong>. Сохраните его: повторно он не показывается.</p>
+{% endif %}
+{% if results %}
+  <ul role="status">
+    {% for name, refusal in results %}
+      <li>{{ name }}: {{ refusal|default:"подтверждена" }}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+<h2>Заявки</h2>
+{% if pending %}
+  <form id="approve" method="post" action="{% url 'courses:approve' offering.uuid %}">{% csrf_token %}</form>
+  <ul>
+    {% for r, group in pending %}
+      <li>
+        <label><input type="checkbox" name="request" value="{{ r.uuid }}" form="approve"> {{ r.full_name }}, {{ r.email }}, группа {{ group.code }}</label>
+        <form method="post" action="{% url 'courses:reject' offering.uuid %}">
+          {% csrf_token %}
+          <input type="hidden" name="request" value="{{ r.uuid }}">
+          <button type="submit">Отклонить</button>
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+  <p><button type="submit" form="approve">Подтвердить отмеченные</button></p>
+{% else %}
+  <p>Заявок нет</p>
+{% endif %}
+
+<h2>Коды вступления</h2>
+<form method="post" action="{% url 'courses:create_invite' offering.uuid %}">
+  {% csrf_token %}
+  <p><label>Группа
+    <select name="group">
+      {% for g in offering.groups %}<option value="{{ g.uuid }}">{{ g.code }} {{ g.title }}</option>{% endfor %}
+    </select>
+  </label></p>
+  <p><label>Действует часов <input type="number" name="hours" min="1" max="{{ max_hours }}" value="168" required></label></p>
+  <p><label>Число использований (пусто: без ограничения) <input type="number" name="max_uses" min="1"></label></p>
+  <p><button type="submit">Создать код</button></p>
+</form>
+<ul>
+  {% for i, group in invites %}
+    <li>
+      Группа {{ group.code }}, до {{ i.expires_at|utc|date:"d.m.Y H:i" }} UTC, использований {{ i.used_count }}{% if i.max_uses %} из {{ i.max_uses }}{% endif %}
+      {% if i.disabled_at %}
+        , отключён
+      {% else %}
+        <form method="post" action="{% url 'courses:disable_invite' offering.uuid i.uuid %}">
+          {% csrf_token %}
+          <button type="submit">Отключить</button>
+        </form>
+      {% endif %}
+    </li>
+  {% empty %}
+    <li>Кодов нет</li>
+  {% endfor %}
+</ul>
+{% endblock %}

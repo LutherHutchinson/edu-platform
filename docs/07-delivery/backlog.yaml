@@ -51,7 +51,7 @@ items:
   title: Foundation
   depends_on:
   - WORK-M0-006
-  status: ready
+  status: done
   acceptance: Воспроизводимое окружение и G2 evidence
 - id: WORK-M1A-001
   title: Runner и исполнение SQL
@@ -86,3 +86,33 @@ items:
   - WORK-M1A-004
   status: blocked
   acceptance: G1-09 verified
+- id: WORK-M1A-006
+  title: Группы и вступление в курс
+  depends_on:
+  - WORK-M0-009
+  status: ready
+  acceptance: Паспорт WORK-M1A-006 — код, заявка, подтверждение; часть G3-01
+- id: WORK-M1A-007
+  title: Перевод студента между группами
+  depends_on:
+  - WORK-M1A-006
+  status: blocked
+  acceptance: Сценарии WORK-FR-002
+- id: WORK-M1A-008
+  title: Сброс пароля преподавателем
+  depends_on:
+  - WORK-M1A-006
+  status: blocked
+  acceptance: AC-001-08, 17, 20, 22
+- id: WORK-M1A-009
+  title: Доступность, сроки и материалы
+  depends_on:
+  - WORK-M1A-006
+  status: blocked
+  acceptance: Сценарии WORK-FR-003 и WORK-FR-004, AC-001-05, 09
+- id: WORK-M1A-010
+  title: Задания и черновики
+  depends_on:
+  - WORK-M1A-009
+  status: blocked
+  acceptance: Объём и сценарии из WORK-FR-009 уточняются паспортом

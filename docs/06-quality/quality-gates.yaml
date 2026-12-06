@@ -100,39 +100,39 @@ gates:
     status: not_verified
 - id: G2
   title: Foundation
-  status: not_passed
+  status: passed
   criteria:
   - id: G2-01
     requirement: Воспроизводимое окружение
     evidence: docs/07-delivery/evidence/WORK-M0-009/slice-1.md и slice-3.md, F-ENV-01..03 и чистый клон
-    status: not_verified
+    status: verified
   - id: G2-02
     requirement: CI
-    evidence: docs/07-delivery/evidence/WORK-M0-009/report.md, прогон https://github.com/LutherHutchinson/edu-platform/actions/runs/47515482502
-    status: not_verified
+    evidence: docs/07-delivery/evidence/WORK-M0-009/report.md, прогон https://github.com/LutherHutchinson/edu-platform/actions/runs/47562363500 для 67c4466
+    status: verified
   - id: G2-03
     requirement: Контракты
     evidence: docs/07-delivery/evidence/WORK-M0-009/report.md, tests/foundation/test_contracts.py
-    status: not_verified
+    status: verified
   - id: G2-04
     requirement: Авторизация и аудит
     evidence: docs/07-delivery/evidence/WORK-M0-009/slice-2.md, slice-3.md и review.md, открытых блокирующих находок нет
-    status: not_verified
+    status: verified
   - id: G2-05
     requirement: Резервирование и восстановление
-    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-4.md, F-BKP-01..04 локально, в CI на GitHub не запускались
-    status: not_verified
+    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-4.md, F-BKP-01..04, в CI прогон https://github.com/LutherHutchinson/edu-platform/actions/runs/47562363500 для 67c4466
+    status: verified
   - id: G2-06
     requirement: Архитектурные проверки
-    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-1.md, F-ARC-01..03 локально, в CI на GitHub не запускались
-    status: not_verified
+    evidence: docs/07-delivery/evidence/WORK-M0-009/slice-1.md, F-ARC-01..03, в CI прогон https://github.com/LutherHutchinson/edu-platform/actions/runs/47562363500 для 67c4466
+    status: verified
 - id: G3
   title: First learning
   status: not_passed
   criteria:
   - id: G3-01
     requirement: Регистрация и группа
-    evidence: null
+    evidence: docs/07-delivery/evidence/WORK-M1A-006/report.md, review.md, без AC-001-05 и 09 и CI
     status: not_verified
   - id: G3-02
     release: M1b

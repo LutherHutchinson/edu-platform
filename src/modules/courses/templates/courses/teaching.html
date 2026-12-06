@@ -1,0 +1,15 @@
+{% extends "courses/base.html" %}
+{% block title %}Мои потоки{% endblock %}
+{% block heading %}Мои потоки{% endblock %}
+{% block content %}
+<ul>
+  {% for o in offerings %}
+    <li>
+      <a href="{% url 'courses:offering' o.uuid %}">{{ o.title }}</a>:
+      {% for g in o.groups %}{{ g.code }}{% if not forloop.last %}, {% endif %}{% endfor %}
+    </li>
+  {% empty %}
+    <li>Потоков нет</li>
+  {% endfor %}
+</ul>
+{% endblock %}

@@ -29,6 +29,18 @@ class SessionData:
 
 
 @dataclass(frozen=True)
+class UserCard:
+    uuid: UUID
+    email: str
+    full_name: str
+
+
+@dataclass(frozen=True)
+class ThrottleAttempt:
+    ref: int
+
+
+@dataclass(frozen=True)
 class TotpEnrollment:
     secret: str
     uri: str

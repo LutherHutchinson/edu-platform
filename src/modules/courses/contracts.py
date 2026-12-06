@@ -1,0 +1,102 @@
+from dataclasses import dataclass
+from datetime import date, datetime
+from uuid import UUID
+
+from modules.academic_structure.contracts import GroupRef
+
+
+@dataclass(frozen=True)
+class CourseRef:
+    uuid: UUID
+    code: str
+    title: str
+
+
+@dataclass(frozen=True)
+class ReleaseRef:
+    uuid: UUID
+    course_uuid: UUID
+    number: int
+
+
+@dataclass(frozen=True)
+class OfferingRef:
+    uuid: UUID
+    release_uuid: UUID
+    title: str
+    starts_on: date
+    ends_on: date
+    status: str
+    group_uuids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class TeacherAssignment:
+    uuid: UUID
+    offering_uuid: UUID
+    user_uuid: UUID
+    group_uuid: UUID | None
+
+
+@dataclass(frozen=True)
+class NewInvite:
+    """Значение кода есть только здесь, в БД остаётся хеш."""
+
+    uuid: UUID
+    code: str
+    offering_uuid: UUID
+    group_uuid: UUID
+    expires_at: datetime
+    max_uses: int | None
+
+
+@dataclass(frozen=True)
+class JoinRequestRef:
+    uuid: UUID
+    offering_uuid: UUID
+    group_uuid: UUID
+    status: str
+
+
+@dataclass(frozen=True)
+class RequestDecision:
+    request_uuid: UUID
+    enrollment_uuid: UUID | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class TeachingOffering:
+    uuid: UUID
+    title: str
+    status: str
+    groups: tuple[GroupRef, ...]
+
+
+@dataclass(frozen=True)
+class InviteSummary:
+    uuid: UUID
+    group_uuid: UUID
+    expires_at: datetime
+    max_uses: int | None
+    used_count: int
+    disabled_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PendingRequest:
+    uuid: UUID
+    user_uuid: UUID
+    full_name: str
+    email: str
+    group_uuid: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class MyRequest:
+    uuid: UUID
+    offering_title: str
+    group_uuid: UUID
+    status: str
+    enrollment_status: str | None
