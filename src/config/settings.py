@@ -106,7 +106,9 @@ CELERY_TASK_IGNORE_RESULT = True
 # OQ-W17: временные значения до реестра лимитов, секунды
 OPERATIONS_STALE_AFTER = int(os.environ.get("OPERATIONS_STALE_AFTER", "60"))
 OPERATIONS_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_REDELIVER_AFTER", "30"))
-OPERATIONS_HEARTBEAT_EVERY = int(os.environ.get("OPERATIONS_HEARTBEAT_EVERY", "10"))
+OPERATIONS_HEARTBEAT_EVERY = float(os.environ.get("OPERATIONS_HEARTBEAT_EVERY", "10"))
+# событие, отправленное давно и не доставленное, уходит снова: сообщение могло пропасть вместе с Redis
+OPERATIONS_EVENT_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_EVENT_REDELIVER_AFTER", "120"))
 CELERY_BEAT_SCHEDULE = {
     "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
     "operations-relay": {"task": "operations.relay", "schedule": 5.0},

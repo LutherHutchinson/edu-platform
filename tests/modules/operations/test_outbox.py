@@ -1,12 +1,10 @@
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from django.db import ProgrammingError, connection, transaction
-from people import actor
-
-from datetime import timedelta
-
 from django.utils import timezone
+from people import actor
 
 from modules.operations import commands, registry, worker
 from modules.operations.contracts import Event

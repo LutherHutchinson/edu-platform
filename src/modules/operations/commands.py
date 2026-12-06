@@ -5,7 +5,7 @@ from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.operations import registry
-from modules.operations.contracts import DONE, FAILED, NOT_DONE, QUEUED, RUNNING, SUCCEEDED, UNKNOWN
+from modules.operations.contracts import DONE, FAILED, NOT_DONE, QUEUED, RUNNING, SUCCEEDED, UNDETERMINED, UNKNOWN
 from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
 from modules.operations.models import InboxMessage, Operation, OutboxMessage
@@ -75,6 +75,8 @@ def reconcile(actor, operation):
         dispatch(operation)
     elif outcome.state == NOT_DONE:
         _move(operation, op.attempts, UNKNOWN, status=FAILED, error_code="not_done")
+    elif outcome.state != UNDETERMINED:
+        raise ValueError(f"unknown reconcile state {outcome.state!r}")
 
 
 def publish(actor, event):

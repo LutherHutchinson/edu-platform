@@ -1,20 +1,26 @@
 import logging
+from contextlib import contextmanager
 from datetime import timedelta
 from functools import partial
+from threading import Event, Thread
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from modules.operations import commands, registry
 from modules.operations.contracts import QUEUED, RUNNING, UNKNOWN
 from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, HandlerFailed, NotFound
-from modules.operations.models import Operation
+from modules.operations.models import Operation, OutboxMessage
 from shared.actor import ActorContext
+from shared.errors import AppError
 
 log = logging.getLogger(__name__)
+
+RESULT_REF_MAX = 200
 
 
 def execute(operation):
@@ -27,39 +33,59 @@ def execute(operation):
     ref = Operation.objects.get(uuid=operation).to_ref()
     entry = registry.get(ref.kind)
     if entry is None:
-        commands.fail(who, operation, attempt, "unregistered")
+        # воркер без нужного модуля: сбой окружения, не отказ; сверка подберёт операцию, когда вид появится
+        log.error("operation kind is not registered: operation=%s kind=%s", operation, ref.kind)
+        _finish(commands.mark_unknown, who, operation, attempt)
         return
     try:
-        result = entry.handler(ref, attempt, partial(commands.heartbeat, who, operation, attempt))
+        with _beating(who, operation, attempt):
+            result = entry.handler(ref, attempt, partial(commands.heartbeat, who, operation, attempt))
+        if not isinstance(result, str) or len(result) > RESULT_REF_MAX:
+            raise TypeError("handler result must be a string up to 200 characters")
     except HandlerFailed as err:
         _finish(commands.fail, who, operation, attempt, err.code)
-    except Exception:
+    except Exception as err:
         # исход неизвестен: эффект мог случиться, поэтому не failed и не повтор
-        log.exception("operation handler failed: operation=%s kind=%s attempt=%s", operation, ref.kind, attempt)
+        # текст ошибки не пишем, в нём бывают данные
+        log.error(
+            "operation handler failed: operation=%s kind=%s attempt=%s error=%s",
+            operation,
+            ref.kind,
+            attempt,
+            type(err).__name__,
+        )
         _finish(commands.mark_unknown, who, operation, attempt)
     else:
         _finish(commands.succeed, who, operation, attempt, result)
 
 
 def sweep():
-    """Подбирает зависшее: молчащие running, unknown на сверку, потерянные в очереди queued."""
+    """Подбирает зависшее: молчащие running, unknown на сверку, потерянные queued и события без доставки."""
     now = timezone.now()
     who = _system()
-    silent = Operation.objects.filter(
-        status=RUNNING, heartbeat_at__lt=now - timedelta(seconds=settings.OPERATIONS_STALE_AFTER)
-    )
-    for op in silent:
-        _finish(commands.mark_unknown, who, op.uuid, op.attempts)
+    before = now - timedelta(seconds=settings.OPERATIONS_STALE_AFTER)
+    for op in Operation.objects.filter(status=RUNNING, heartbeat_at__lt=before):
+        expire(op.uuid, op.attempts, before)
     for op in Operation.objects.filter(status=UNKNOWN):
         try:
             commands.reconcile(who, op.uuid)
-        except Exception:
-            log.exception("operation reconcile failed: operation=%s kind=%s", op.uuid, op.kind)
-    lost = Operation.objects.filter(
-        status=QUEUED, updated_at__lt=now - timedelta(seconds=settings.OPERATIONS_REDELIVER_AFTER)
-    )
-    for op in lost:
+        except Exception as err:
+            log.error("operation reconcile failed: operation=%s kind=%s error=%s", op.uuid, op.kind, type(err).__name__)
+    redeliver_before = now - timedelta(seconds=settings.OPERATIONS_REDELIVER_AFTER)
+    for op in Operation.objects.filter(status=QUEUED, updated_at__lt=redeliver_before):
+        # метка обновляется, чтобы следующий sweep не слал ту же доставку снова
+        Operation.objects.filter(uuid=op.uuid, status=QUEUED).update(updated_at=Now())
         dispatch(op.uuid)
+    event_before = now - timedelta(seconds=settings.OPERATIONS_EVENT_REDELIVER_AFTER)
+    OutboxMessage.objects.filter(delivered_at__isnull=True, published_at__lt=event_before).update(published_at=None)
+
+
+def expire(operation, attempt, before):
+    """running -> unknown, только если пульса так и не было после порога: воркер мог ожить после выборки."""
+    done = Operation.objects.filter(uuid=operation, status=RUNNING, attempts=attempt, heartbeat_at__lt=before).update(
+        status=UNKNOWN, updated_at=Now()
+    )
+    return bool(done)
 
 
 def deliver(event_id, event_type, payload):
@@ -68,6 +94,31 @@ def deliver(event_id, event_type, payload):
         with transaction.atomic():
             if commands.once(_system(), consumer, event_id):
                 handler(event_id, payload)
+    OutboxMessage.objects.filter(event_id=event_id).update(delivered_at=Now())
+
+
+@contextmanager
+def _beating(who, operation, attempt):
+    """Пульс идёт, пока работает обработчик: долгая операция не должна выглядеть зависшей."""
+    stop = Event()
+
+    def loop():
+        try:
+            while not stop.wait(settings.OPERATIONS_HEARTBEAT_EVERY):
+                try:
+                    commands.heartbeat(who, operation, attempt)
+                except AppError:
+                    return
+        finally:
+            connection.close()
+
+    thread = Thread(target=loop, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=5)
 
 
 def _finish(command, who, operation, attempt, *args):

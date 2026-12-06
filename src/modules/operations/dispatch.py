@@ -3,7 +3,8 @@ from django.db import transaction
 
 def dispatch(operation):
     """Доставка в очередь только после фиксации: иначе воркер увидит операцию раньше, чем она записана."""
-    transaction.on_commit(lambda: deliver(operation))
+    # робастно: недоступный брокер не должен ронять вызывающего, операция уже записана и её подберёт sweeper
+    transaction.on_commit(lambda: deliver(operation), robust=True)
 
 
 def deliver(operation):

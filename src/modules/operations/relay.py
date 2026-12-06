@@ -18,8 +18,11 @@ def relay_outbox(send, limit=100):
         for row in rows[:limit]:
             try:
                 send(row)
-            except Exception:
-                log.exception("outbox send failed: event_id=%s type=%s", row.event_id, row.type)
+            except Exception as err:
+                # текст ошибки не пишем: в нём бывает содержимое события
+                log.error(
+                    "outbox send failed: event_id=%s type=%s error=%s", row.event_id, row.type, type(err).__name__
+                )
                 break
             row.published_at = timezone.now()
             row.save(update_fields=["published_at"])

@@ -44,6 +44,8 @@ class OutboxMessage(models.Model):
     type = models.CharField(max_length=100)
     payload = models.JSONField()
     published_at = models.DateTimeField(null=True)
+    # ставит потребитель после работы всех подписчиков; без неё sweeper отправит событие снова
+    delivered_at = models.DateTimeField(null=True)
 
 
 class InboxMessage(models.Model):
