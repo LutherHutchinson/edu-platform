@@ -78,6 +78,8 @@ class Environment(models.Model):
 
 
 class EnvironmentGeneration(models.Model):
+    # по нему операции находят поколение, имя базы в ключи операций не попадает
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     environment = models.ForeignKey(Environment, on_delete=models.PROTECT, related_name="generations")
     number = models.PositiveIntegerField()
@@ -90,4 +92,5 @@ class EnvironmentGeneration(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["environment", "number"], name="generation_number_unique"),
             models.CheckConstraint(condition=_in("origin", ORIGINS), name="generation_origin_known"),
+            models.CheckConstraint(condition=models.Q(db_role=models.F("db_name")), name="generation_role_is_database"),
         ]

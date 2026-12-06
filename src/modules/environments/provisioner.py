@@ -13,6 +13,7 @@ NAME = re.compile(r"env_[0-9a-f]{16}")
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 CONNECTION_LIMIT = 3
 READY = "environment ready"
+STATEMENT_TIMEOUT_MS = 120_000
 DROP_TRIES = 5
 DROP_PAUSE = 0.3
 
@@ -33,13 +34,11 @@ class PostgresProvisioner:
         with self.control() as conn:
             self._create_role(conn, name)
             self._create_database(conn, name)
-        with self.control(name) as conn:
-            # скрипт идёт от имени роли среды: объекты сразу её, лишних прав у скрипта нет
-            conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(name)))
+        # скрипт идёт отдельным подключением самой роли среды: прав provisioner у него нет
+        with self.control(name, user=name, password=role_password(name)) as conn:
             conn.execute(init_script)
-            conn.execute("RESET ROLE")
         with self.control() as conn:
-            conn.execute(sql.SQL("COMMENT ON DATABASE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
+            conn.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
 
     def drop(self, name):
         _check(name)
@@ -58,21 +57,24 @@ class PostgresProvisioner:
             return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
 
     def ready(self, name):
-        """Построена до конца: отметка в комментарии базы ставится последним шагом."""
+        """Построена до конца: отметка на роли (её студент менять не может) ставится последним шагом."""
         _check(name)
         with self.control() as conn:
             row = conn.execute(
-                "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = %s", [name]
+                "SELECT shobj_description(r.oid, 'pg_authid') FROM pg_roles r "
+                "JOIN pg_database d ON d.datname = r.rolname WHERE r.rolname = %s",
+                [name],
             ).fetchone()
         return bool(row and row[0] == READY)
 
     @contextmanager
-    def control(self, db="postgres"):
+    def control(self, db="postgres", user=None, password=None):
         cfg = settings.LEARNING_DB
         with psycopg.connect(
             dbname=db,
-            user=cfg["USER"],
-            password=cfg["PASSWORD"],
+            user=user or cfg["USER"],
+            password=password or cfg["PASSWORD"],
+            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
             host=cfg["HOST"],
             port=cfg["PORT"],
             connect_timeout=5,

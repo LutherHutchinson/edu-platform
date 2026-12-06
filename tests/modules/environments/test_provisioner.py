@@ -215,7 +215,7 @@ def test_role_password_is_stable_per_database_and_depends_on_the_key(settings):
     "script",
     [
         "RESET ROLE; CREATE ROLE intruder;",
-        "RESET ROLE; CREATE DATABASE intruder;",
+        "CREATE DATABASE intruder;",
         "SET ROLE provisioner;",
         "SELECT pg_read_file('/etc/passwd');",
     ],

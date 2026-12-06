@@ -1,4 +1,3 @@
-import psycopg
 from django.db.models import F
 from django.db.models.functions import Now
 
@@ -25,9 +24,11 @@ def register_kinds():
 
 def provision(ref, attempt=1, beat=None):
     gen = _generation(ref.key, "provision:")
+    if provisioner.ready(gen.db_name):
+        return _open(gen)
     try:
         provisioner.create(gen.db_name, gen.environment.template.init_script)
-    except psycopg.Error as err:
+    except Exception as err:
         if attempt >= MAX_ATTEMPTS:
             _mark(gen, FAILED, (PROVISIONING, RESETTING))
             raise HandlerFailed("provision_failed") from err
@@ -43,12 +44,12 @@ def reconcile_provision(ref):
 
 
 def drop(ref, attempt=1, beat=None):
-    provisioner.drop(ref.key.removeprefix("drop:"))
+    provisioner.drop(_generation(ref.key, "drop:").db_name)
     return "dropped"
 
 
 def reconcile_drop(ref):
-    if provisioner.exists(ref.key.removeprefix("drop:")):
+    if provisioner.exists(_generation(ref.key, "drop:").db_name):
         return Outcome(NOT_DONE)
     return Outcome(DONE, "dropped")
 
@@ -70,5 +71,5 @@ def _mark(gen, status, current):
 
 
 def _generation(key, prefix):
-    name = key.removeprefix(prefix)
-    return EnvironmentGeneration.objects.select_related("environment__template").get(db_name=name)
+    uuid = key.removeprefix(prefix)
+    return EnvironmentGeneration.objects.select_related("environment__template").get(uuid=uuid)

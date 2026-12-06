@@ -69,16 +69,18 @@ def reset(actor, environment, expected_generation, source):
             {"generation": expected_generation + 1},
         )
         _new_generation(actor, env, expected_generation + 1)
-        operations.begin(actor, DROP, f"drop:{old.db_name}", _digest(f"drop:{old.db_name}"))
+        operations.begin(actor, DROP, f"drop:{old.uuid}", _digest(f"drop:{old.uuid}"))
         env.refresh_from_db()
     return env.to_ref()
 
 
 def _new_generation(actor, env, number):
     name = f"env_{secrets.token_hex(8)}"
-    EnvironmentGeneration.objects.create(environment=env, number=number, db_name=name, db_role=name, origin=TEMPLATE)
+    gen = EnvironmentGeneration.objects.create(
+        environment=env, number=number, db_name=name, db_role=name, origin=TEMPLATE
+    )
     # провижининг идёт операцией: повтор безопасен, сверка находит готовую базу
-    operations.begin(actor, PROVISION, f"provision:{name}", _digest(f"{name}:{env.template.checksum}"))
+    operations.begin(actor, PROVISION, f"provision:{gen.uuid}", _digest(f"{gen.uuid}:{env.template.checksum}"))
 
 
 def _digest(text):
