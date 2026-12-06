@@ -142,3 +142,11 @@ items:
   - WORK-M1A-009
   status: done
   acceptance: Паспорт WORK-M1A-010 - assignments (серии, версии, политика опоздания), start_attempt, черновики; AC-003-11, 14, 15, AC-006-01, 10, 12; отправка в WORK-M1A-002
+- id: WORK-M1A-015
+  title: Снимки учебных баз
+  depends_on:
+  - WORK-M1A-012
+  - WORK-M1A-013
+  - WORK-M1A-004
+  status: draft
+  acceptance: Паспорт WORK-M1A-015 - freeze, snapshot копией базы, восстановление, уборка; доказательства для G1-06 из рабочего кода; статус G1-06 меняет владелец
