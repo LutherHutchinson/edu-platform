@@ -1,0 +1,36 @@
+from uuid import uuid4
+
+from django.db import models
+
+from modules.operations.contracts import STATUSES, OperationRef
+
+
+class Operation(models.Model):
+    """Состояние фоновой операции; в строке нет содержимого, только хеш для сверки повторов."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    kind = models.CharField(max_length=50)
+    actor_uuid = models.UUIDField(null=True)
+    idempotency_key = models.CharField(max_length=100)
+    payload_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, default="queued")
+    attempts = models.PositiveIntegerField(default=0)
+    heartbeat_at = models.DateTimeField(null=True)
+    result_ref = models.CharField(max_length=200, blank=True)
+    error_code = models.CharField(max_length=50, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor_uuid", "kind", "idempotency_key"], nulls_distinct=False, name="operation_key_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=STATUSES),
+                name="operation_status_known",
+            ),
+        ]
+
+    def to_ref(self):
+        return OperationRef(self.uuid, self.kind, self.status, self.attempts, self.result_ref, self.error_code)
