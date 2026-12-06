@@ -56,3 +56,16 @@ def test_two_simultaneous_first_writes_apply_once(round_):
 
     assert sorted(r is None for r in results) == [False, True]
     assert AttemptAnswer.objects.count() == 1
+
+
+@pytest.mark.parametrize("round_", range(3))
+def test_simultaneous_starts_after_a_submitted_attempt_make_one_new_attempt(round_):
+    env = attempt_setup(max_attempts=3)
+    first = commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid)
+    Attempt.objects.filter(uuid=first.uuid).update(status="submitted")
+
+    refs = together(lambda: commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid), 2)
+
+    assert refs[0] == refs[1]
+    assert refs[0].number == 2
+    assert Attempt.objects.count() == 2

@@ -219,6 +219,7 @@ def test_stale_or_misplaced_revision_is_a_version_conflict():
         ("main", None, None),
         ("main", b"x", None),
         ("main", "a\x00b", None),
+        ("main", "a\ud800b", None),
         ("main", "x" * (1024 * 1024 + 1), None),
         ("main", "я" * (512 * 1024 + 1), None),
         ("main", "x", 0),
@@ -280,13 +281,12 @@ def test_closed_assignment_without_attempt_is_plain_not_found():
         start(env)
 
 
-def test_unfinished_attempt_is_not_returned_after_closing():
+def test_unfinished_attempt_is_still_returned_after_closing():
     env = attempt_setup()
-    start(env)
+    attempt = start(env)
     close_rule(env)
 
-    with pytest.raises(Closed):
-        start(env)
+    assert start(env) == attempt
 
 
 # F-ASG-25
@@ -350,3 +350,28 @@ def test_failed_audit_leaves_no_attempt(monkeypatch):
         start(env)
 
     assert not Attempt.objects.exists()
+
+
+def test_series_environment_must_match_the_engine_of_the_version():
+    env = attempt_setup()
+    series = commands.create_series(env.author, env.course.uuid, "Серия")
+    first = new_assignment(env.author, env.course, series.uuid, 1)
+    second = new_assignment(env.author, env.course, series.uuid, 2)
+    publish(env.author, first)
+    publish(env.author, second, make_template(version="17"))
+    for assignment in (first, second):
+        open_assignment(env.teacher, env.offering, assignment)
+    start(env, assignment=first)
+
+    with pytest.raises(Conflict):
+        start(env, assignment=second)
+
+    assert Attempt.objects.count() == 1
+
+
+def test_guest_gets_forbidden_before_input_validation():
+    env = attempt_setup()
+    attempt = start(env)
+
+    with pytest.raises(Forbidden):
+        commands.save_answer(guest(), attempt.uuid, "bad slot", "x", None)

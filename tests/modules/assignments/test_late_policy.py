@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 from assignment_support import content, make_course, new_assignment
 from course_support import ADMIN, make_offering, make_student, make_teacher
+from django.db import IntegrityError, transaction
 from people import actor, guest
 
 from modules.assignments import commands
@@ -185,3 +186,25 @@ def test_failed_audit_leaves_no_policy(monkeypatch):
         policy(teacher, offering, assignment)
 
     assert not LatePolicyVersion.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"mode": "deduction"},
+        {"mode": "deduction", "percent_per_day": 10},
+        {"mode": "deduction", "max_penalty": 10},
+        {"mode": "cap"},
+        {"mode": "cap", "cap_percent": 10, "max_penalty": 5},
+        {"mode": "manual", "cap_percent": 10},
+    ],
+)
+def test_database_refuses_policy_without_required_params(values):
+    offering, teacher, assignment = setup()
+    ref = policy(teacher, offering, assignment, "manual", {})
+    row = LatePolicyVersion.objects.get(uuid=ref.uuid)
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        LatePolicyVersion.objects.create(
+            offering_id=offering.uuid, assignment=row.assignment, number=2, set_by_id=row.set_by_id, **values
+        )

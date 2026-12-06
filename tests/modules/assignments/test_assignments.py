@@ -140,6 +140,7 @@ def test_series_title_is_validated(title):
         {"statement": " "},
         {"statement": None},
         {"statement": "я" * 100_001},
+        {"statement": "a\ud800b"},
         {"engine": "sqlite"},
     ],
 )
@@ -191,3 +192,13 @@ def test_teacher_of_an_offering_still_cannot_publish():
 
     with pytest.raises(Forbidden):
         publish(teacher, assignment)
+
+
+@pytest.mark.parametrize("position", [1001, 10**10])
+def test_series_position_has_an_upper_bound(position):
+    who = content()
+    course = make_course()
+    series = commands.create_series(who, course.uuid, "Серия")
+
+    with pytest.raises(ValidationError):
+        commands.create_assignment(who, course.uuid, series.uuid, position, "a-1", "graded")
