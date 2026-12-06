@@ -66,3 +66,23 @@ def test_other_generation_number_is_a_version_conflict():
 
     with pytest.raises(VersionConflict):
         queries.target(a, ref.uuid, 2)
+
+
+def test_generation_target_of_the_owner_works_for_any_generation():
+    _, a, ref = ready_env()
+    cur = queries.target(a, ref.uuid, 1)
+    gen = EnvironmentGeneration.objects.get()
+
+    found = queries.generation_target(a, gen.uuid)
+
+    assert found == cur
+    assert found.generation_uuid == gen.uuid
+
+
+def test_generation_target_does_not_open_foreign_or_unknown_generation():
+    _, _, ref = ready_env()
+    gen = EnvironmentGeneration.objects.get()
+
+    for who, uuid in [(student()[1], gen.uuid), (guest(), gen.uuid), (student()[1], uuid4())]:
+        with pytest.raises(NotFound):
+            queries.generation_target(who, uuid)
