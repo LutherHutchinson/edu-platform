@@ -38,9 +38,8 @@ def clean_cluster():
     with prov.control() as conn:
         created = _names() - before
         for name in created:
-            conn.execute(
-                psycopg.sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(psycopg.sql.Identifier(name))
-            )
+            # FORCE не может остановить служебный процесс (например autovacuum): повтор внутри
+            prov._drop_database(conn, name)
         # роли удаляются после баз: держатель снимка и роль среды владеют чужими базами, пока те живы
         for name in created:
             role = name.removesuffix("_frz")
