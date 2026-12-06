@@ -1,12 +1,12 @@
 import pytest
 from course_support import make_invite, make_offering, make_student, make_teacher
 from people import PASSWORD, actor, guest, make_user
-from workflows import password_reset
 
 from modules.courses import commands as courses
 from modules.identity import commands as identity
 from modules.identity.exceptions import Forbidden, NotFound
 from modules.identity.models import PasswordResetToken, RoleAssignment, User
+from workflows import password_reset
 
 pytestmark = pytest.mark.django_db
 
@@ -53,7 +53,8 @@ def test_every_refusal_looks_the_same():
     owner = make_teacher(offering)
     other_group = with_role(make_teacher(offering, group=offering.group_uuids[1]))
     student = enroll(offering, owner, group=0)
-    foreign = enroll(make_offering(), make_teacher(make_offering()))
+    elsewhere = make_offering()
+    foreign = enroll(elsewhere, make_teacher(elsewhere))
     staff = User.objects.get(uuid=owner.user_uuid)
     User.objects.filter(pk=staff.pk).update(is_staff_account=True)
     messages = set()
