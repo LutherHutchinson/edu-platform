@@ -70,3 +70,24 @@ def test_application_role_sets_availability_but_never_deletes():
     with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
         with connection.cursor() as cur:
             cur.execute(f"DELETE FROM {AvailabilityRule._meta.db_table}")
+
+
+def test_transfer_records_are_never_changed_or_deleted():
+    admin, student = actor("admin", user=make_user().uuid), make_user()
+    first, second = (
+        groups.create_group(admin, "TR-1", "Группа", 2026),
+        groups.create_group(admin, "TR-2", "Группа", 2026),
+    )
+    membership = groups.add_membership(admin, student.uuid, first.uuid)
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+
+    groups.transfer(admin, student.uuid, second.uuid, "причина", membership.version)
+
+    for sql in (
+        "DELETE FROM academic_structure_studenttransfer",
+        "UPDATE academic_structure_studenttransfer SET reason = ''",
+    ):
+        with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(sql)
