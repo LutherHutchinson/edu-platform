@@ -6,6 +6,7 @@ from django.db import models
 from modules.courses.contracts import (
     Availability,
     CourseRef,
+    DeadlineRef,
     JoinRequestRef,
     OfferingRef,
     ReleaseRef,
@@ -205,3 +206,55 @@ class AvailabilityRule(Record):
         return Availability(
             self.uuid, self.group_id, self.target_type, self.target_uuid, self.opens_at, self.closes_at, self.version
         )
+
+
+class Deadline(models.Model):
+    """Версия срока задания; только добавляется, действует последняя по номеру."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="deadlines")
+    group = models.ForeignKey(
+        "academic_structure.Group",
+        to_field="uuid",
+        db_column="group_uuid",
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    enrollment = models.ForeignKey(Enrollment, null=True, on_delete=models.PROTECT, related_name="deadlines")
+    # задания появятся в WORK-M1A-010, до этого ссылка только по UUID
+    assignment_uuid = models.UUIDField()
+    number = models.PositiveIntegerField()
+    due_at = models.DateTimeField()
+    cutoff_at = models.DateTimeField(null=True)
+    reason = models.CharField(max_length=500)
+    set_by = _user(db_column="set_by_uuid")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["offering", "group", "assignment_uuid", "number"],
+                condition=models.Q(group__isnull=False),
+                name="courses_deadline_group_number",
+            ),
+            models.UniqueConstraint(
+                fields=["enrollment", "assignment_uuid", "number"],
+                condition=models.Q(enrollment__isnull=False),
+                name="courses_deadline_student_number",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(group__isnull=False, enrollment__isnull=True)
+                | models.Q(group__isnull=True, enrollment__isnull=False),
+                name="courses_deadline_one_scope",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cutoff_at__isnull=True) | models.Q(cutoff_at__gte=models.F("due_at")),
+                name="courses_deadline_cutoff_order",
+            ),
+            models.CheckConstraint(condition=models.Q(number__gte=1), name="courses_deadline_number"),
+        ]
+
+    def to_ref(self):
+        scope = "group" if self.group_id else "student"
+        return DeadlineRef(self.uuid, self.number, self.assignment_uuid, scope, self.due_at, self.cutoff_at)
