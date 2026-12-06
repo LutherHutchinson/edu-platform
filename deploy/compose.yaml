@@ -20,5 +20,16 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+  redis:
+    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    # только очередь доставки Celery, истины здесь нет: без сохранения на диск
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-56379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 volumes:
   pgdata:

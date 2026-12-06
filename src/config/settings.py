@@ -95,3 +95,19 @@ DATABASES = {
         "OPTIONS": {"connect_timeout": 3},
     }
 }
+
+# Redis только очередь доставки; состояние операций живёт в PostgreSQL
+REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:56379/0")
+CELERY_BROKER_URL = REDIS_URL
+# задача подтверждается после выполнения: упавший воркер возвращает её в очередь, дубль гасит FSM операции
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_TASK_IGNORE_RESULT = True
+# OQ-W17: временные значения до реестра лимитов, секунды
+OPERATIONS_STALE_AFTER = int(os.environ.get("OPERATIONS_STALE_AFTER", "60"))
+OPERATIONS_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_REDELIVER_AFTER", "30"))
+OPERATIONS_HEARTBEAT_EVERY = int(os.environ.get("OPERATIONS_HEARTBEAT_EVERY", "10"))
+CELERY_BEAT_SCHEDULE = {
+    "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
+    "operations-relay": {"task": "operations.relay", "schedule": 5.0},
+}
