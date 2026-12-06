@@ -15,7 +15,7 @@
 
 В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
 
-Провижининг и удаление баз идут операциями `environments.provision` (ключ `provision:<db_name>`) и `environments.drop` (ключ `drop:<db_name>`), обе `retry_safe`; после трёх неудачных попыток среда получает failed и ждёт сброса. `OperationRef` содержит `key`, по нему обработчик находит поколение. Реестры доступны модулям через `modules.operations.commands.register` и `subscribe`.
+Провижининг и удаление баз идут операциями `environments.provision` (ключ `provision:<uuid поколения>`) и `environments.drop` (ключ `drop:<uuid поколения>`), обе `retry_safe`; после трёх неудачных попыток среда получает failed и ждёт сброса. `OperationRef` содержит `key`, по нему обработчик находит поколение; имя базы в ключи, логи и таблицу операций не попадает. Отметка готовности стоит на роли среды (`COMMENT ON ROLE`), а не на базе: владелец базы её не меняет. Реестры доступны модулям через `modules.operations.commands.register` и `subscribe`.
 
 Базы и роли создаёт порт Provisioner в worker с отдельной учётной записью кластера: create, run_template, set_readonly, dump, restore, drop. Роль студента не получает CREATEDB, CREATEROLE, доступ к чужим базам и файлам сервера (AC-006-04, 05).
 
