@@ -1,0 +1,128 @@
+import json
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import UUID
+
+from edu_runner.capability import Rejected, verify
+
+MAX_BODY = 1_000_000
+MAX_DRAIN = 10_000_000
+DB_NAME = re.compile(r"env_[0-9a-f]{16}")
+FIELDS = {"execution_id", "db_name", "generation", "engine", "engine_version", "mode", "sql", "limits", "wait_ms"}
+LIMITS = {"timeout_ms", "max_rows", "max_bytes"}
+PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})")
+
+
+def make_server(addr, key, registry, executor):
+    """executor(request) исполняет SQL и возвращает статус запуска; допуск и учёт запусков здесь."""
+    server = ThreadingHTTPServer(addr, _Handler)
+    server.daemon_threads = True
+    server.key, server.registry, server.executor = key, registry, executor
+    return server
+
+
+class _Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != "/v1/executions":
+            return self._reply(404, {"error": "not_found"})
+        claims = self._claims()
+        if claims is None:
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        if size > MAX_BODY:
+            self._drain(size)
+            return self._reply(413, {"error": "too_large"})
+        req = _parse(self.rfile.read(size))
+        if req is None:
+            return self._reply(400, {"error": "invalid_request"})
+        if not _matches(claims, req):
+            return self._reply(403, {"error": "capability_mismatch"})
+        self._submit(req)
+
+    def do_GET(self):
+        found = PATH.fullmatch(self.path)
+        if not found and not self.path.startswith("/v1/executions"):
+            return self._reply(404, {"error": "not_found"})
+        claims = self._claims()
+        if claims is None:
+            return
+        eid = found.group(1) if found else None
+        rec = self.server.registry.find(eid) if eid else None
+        if rec is None or claims.get("execution_id") != eid or rec.owner != (claims["db_name"], claims["generation"]):
+            return self._reply(404, {"error": "not_found"})
+        self._reply(200, {"execution_id": eid, "status": rec.status})
+
+    def _submit(self, req):
+        owner = (req["db_name"], req["generation"])
+        if self.server.registry.reserve(req["execution_id"], owner):
+            self.server.executor(req)
+        rec = self.server.registry.find(req["execution_id"])
+        if rec.owner != owner:
+            return self._reply(409, {"error": "binding_conflict"})
+        self._reply(202 if rec.status == "running" else 200, {"execution_id": rec.execution_id, "status": rec.status})
+
+    def _claims(self):
+        auth = self.headers.get("Authorization", "")
+        try:
+            return verify(auth.removeprefix("Bearer "), self.server.key)
+        except Rejected:
+            self._reply(401, {"error": "invalid_capability"})
+
+    def _drain(self, size):
+        # клиент не должен получить сброс соединения вместо ответа
+        left = min(size, MAX_DRAIN)
+        while left > 0:
+            chunk = self.rfile.read(min(left, 65536))
+            if not chunk:
+                break
+            left -= len(chunk)
+        self.close_connection = True
+
+    def _reply(self, status, data):
+        raw = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args):
+        pass
+
+
+def _matches(claims, req):
+    return all(claims.get(k) == req[k] for k in ("execution_id", "db_name", "generation"))
+
+
+def _parse(raw):
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or set(data) - FIELDS - {"session_id"} or FIELDS - set(data):
+            return None
+        UUID(data["execution_id"])
+        ok = (
+            DB_NAME.fullmatch(data["db_name"])
+            and _int(data["generation"], 1)
+            and data["engine"] == "postgresql"
+            and isinstance(data["engine_version"], str)
+            and data["mode"] in ("statement", "session")
+            and isinstance(data["sql"], str)
+            and data["sql"]
+            and _int(data["wait_ms"], 0)
+            and isinstance(data["limits"], dict)
+            and set(data["limits"]) == LIMITS
+            and all(_int(v, 1) for v in data["limits"].values())
+            and (data["mode"] == "statement" or _uuid(data.get("session_id")))
+        )
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    return data if ok else None
+
+
+def _int(value, low):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= low
+
+
+def _uuid(value):
+    UUID(value)
+    return True

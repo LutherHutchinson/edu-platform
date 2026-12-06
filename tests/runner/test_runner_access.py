@@ -42,7 +42,7 @@ def serve(registry_path, calls):
 
     def start():
         server = make_server(("127.0.0.1", 0), KEY, Registry(registry_path), calls)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         servers.append(server)
         return f"http://127.0.0.1:{server.server_port}"
 
@@ -211,7 +211,8 @@ def test_binding_survives_restart(serve, registry_path, calls):
 )
 def test_invalid_body_is_refused(url, calls, over):
     eid = str(uuid4())
-    claims = {k: over[k] for k in ("db_name", "generation") if k in over}
+    claims = {"db": over["db_name"]} if "db_name" in over else {}
+    claims.update({"generation": over["generation"]} if "generation" in over else {})
 
     status, data = post(url, eid, cap(eid, **claims), **over)
 
