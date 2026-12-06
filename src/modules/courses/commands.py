@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from uuid import UUID
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -12,7 +13,7 @@ from modules.audit import commands as audit
 from modules.audit.contracts import ObjectRef
 from modules.courses.access import check_aware, check_target, require_area, require_student, require_teacher
 from modules.courses.codes import code_hash, new_code
-from modules.courses.contracts import NewInvite, RequestDecision
+from modules.courses.contracts import DeadlineScope, NewInvite, RequestDecision
 from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
 from modules.courses.models import (
     AvailabilityRule,
@@ -20,6 +21,7 @@ from modules.courses.models import (
     CourseOffering,
     CourseRelease,
     CourseTeacherAssignment,
+    Deadline,
     Enrollment,
     InviteCode,
     JoinRequest,
@@ -343,3 +345,85 @@ def _check_dates(starts_on, ends_on):
 
 def _audit(actor, action, kind, row, reason, data):
     audit.record(actor, action, ObjectRef(kind, row.uuid), reason, data)
+
+
+def set_deadline(actor, scope, assignment, due_at, cutoff_at, reason, expected_number):
+    """Новая версия срока группы или личного продления; версии не меняются и не удаляются."""
+    require_teacher(actor)
+    _check_deadline(scope, assignment, due_at, cutoff_at, expected_number)
+    reason = _reason(reason)
+    with transaction.atomic():
+        offering = _get(CourseOffering.objects, scope.offering)
+        require_area(actor, offering, scope.group)
+        if not offering.groups.filter(group_id=scope.group).exists():
+            raise ValidationError("группа не входит в поток")
+        key = _deadline_key(actor, offering, scope)
+        versions = Deadline.objects.filter(offering=offering, assignment_uuid=assignment, **key)
+        last = versions.aggregate(last=Max("number"))["last"]
+        if expected_number != last:
+            raise VersionConflict("deadline was changed")
+        row = _new_deadline(actor, offering, key, assignment, (last or 0) + 1, due_at, cutoff_at, reason)
+        data = {
+            "offering_uuid": str(scope.offering),
+            "group_uuid": str(scope.group),
+            "assignment_uuid": str(assignment),
+        }
+        data |= {"number": row.number, "due_at": due_at.isoformat(), "scope": row.to_ref().scope}
+        data |= {"cutoff_at": cutoff_at.isoformat() if cutoff_at else None}
+        if scope.user:
+            data["user_uuid"] = str(scope.user)
+        _audit(actor, "deadline.set", "deadline", row, reason, data)
+    return row.to_ref()
+
+
+def _deadline_key(actor, offering, scope):
+    if scope.user is None:
+        return {"group_id": scope.group}
+    enrollment = Enrollment.objects.filter(offering=offering, user_id=scope.user, status="active").first()
+    if enrollment is None:
+        raise NotFound("enrollment not found")
+    current = academic.current_group(actor, scope.user)
+    if current is None or current.uuid != scope.group:
+        # зачисленный в другую группу неотличим от незнакомого студента
+        raise NotFound("enrollment not found")
+    return {"enrollment": enrollment}
+
+
+def _new_deadline(actor, offering, key, assignment, number, due_at, cutoff_at, reason):
+    try:
+        with transaction.atomic():
+            return Deadline.objects.create(
+                offering=offering,
+                assignment_uuid=assignment,
+                number=number,
+                due_at=due_at,
+                cutoff_at=cutoff_at,
+                reason=reason,
+                set_by_id=actor.user_uuid,
+                **key,
+            )
+    except IntegrityError as err:
+        # параллельный вызов успел записать эту версию раньше
+        raise VersionConflict("deadline was changed concurrently") from err
+
+
+def _check_deadline(scope, assignment, due_at, cutoff_at, expected_number):
+    if not isinstance(scope, DeadlineScope) or not isinstance(assignment, UUID):
+        raise ValidationError("укажите область срока и задание")
+    ids = (scope.offering, scope.group) + (() if scope.user is None else (scope.user,))
+    if not all(isinstance(i, UUID) for i in ids):
+        raise ValidationError("идентификаторы области срока должны быть UUID")
+    check_aware(due_at)
+    if cutoff_at is not None:
+        check_aware(cutoff_at)
+        if cutoff_at < due_at:
+            raise ValidationError("крайняя дата раньше срока")
+    if expected_number is not None and type(expected_number) is not int:
+        raise VersionConflict("deadline number must be an integer")
+
+
+def _reason(value):
+    value = value.strip() if isinstance(value, str) else ""
+    if not value or len(value) > 500 or not value.isprintable():
+        raise ValidationError("причина: от 1 до 500 печатных знаков")
+    return value

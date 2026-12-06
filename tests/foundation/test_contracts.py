@@ -11,8 +11,6 @@ from shared.actor import ActorContext, Role
 CONTRACTS = ROOT / "docs/02-architecture/contracts"
 # сброс пароля вне WORK-M0-009, перевод вне WORK-M1A-006
 DEFERRED = {
-    "set_deadline",
-    "effective_deadline",
     # environments: снимки и архивация в следующих задачах
     "snapshot",
     "create_check_copy",

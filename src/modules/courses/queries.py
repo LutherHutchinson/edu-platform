@@ -1,11 +1,14 @@
+from uuid import UUID
+
 from modules.academic_structure import queries as academic
 from modules.courses.access import area, check_aware, check_target, require_student, require_teacher
 from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, TeachingOffering
-from modules.courses.exceptions import Forbidden, NotFound
+from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     AvailabilityRule,
     CourseOffering,
     CourseTeacherAssignment,
+    Deadline,
     Enrollment,
     InviteCode,
     JoinRequest,
@@ -103,3 +106,20 @@ def _in_area(actor, offering, manager, group_field):
     groups = area(actor, target)
     rows = manager.filter(offering=target)
     return rows if groups is None else rows.filter(**{f"{group_field}__in": groups})
+
+
+def effective_deadline(actor, user, offering, assignment):
+    """Срок студента: последняя личная версия, иначе последняя версия его текущей группы; без зачисления None."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        raise Forbidden("deadlines are read for the signed-in user only")
+    if not isinstance(assignment, UUID) or not isinstance(offering, UUID):
+        raise ValidationError("укажите поток и задание")
+    enrollment = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").first()
+    if enrollment is None:
+        return None
+    rows = Deadline.objects.filter(offering=enrollment.offering, assignment_uuid=assignment).order_by("-number")
+    found = rows.filter(enrollment=enrollment).first()
+    if found is None:
+        group = academic.current_group(actor, user)
+        found = rows.filter(group_id=group.uuid).first() if group else None
+    return found.to_ref() if found else None

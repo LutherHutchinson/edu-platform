@@ -26,6 +26,7 @@ def clear_academic():
     with connection.cursor() as cur:
         if "courses_coursedefinition" in connection.introspection.table_names(cur):
             for table in (
+                "deadline",
                 "availabilityrule",
                 "enrollment",
                 "joinrequest",

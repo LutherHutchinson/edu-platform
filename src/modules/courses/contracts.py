@@ -117,3 +117,22 @@ class Availability:
     opens_at: datetime
     closes_at: datetime
     version: int
+
+
+@dataclass(frozen=True)
+class DeadlineScope:
+    """Группа потока; со студентом это личное продление, без него срок группы."""
+
+    offering: UUID
+    group: UUID
+    user: UUID | None = None
+
+
+@dataclass(frozen=True)
+class DeadlineRef:
+    uuid: UUID
+    number: int
+    assignment_uuid: UUID
+    scope: str
+    due_at: datetime
+    cutoff_at: datetime | None

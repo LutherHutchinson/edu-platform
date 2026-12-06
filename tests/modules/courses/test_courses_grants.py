@@ -8,13 +8,14 @@ from people import actor, make_user
 
 from modules.academic_structure import commands as groups
 from modules.courses import commands
-from modules.courses.contracts import Target
+from modules.courses.contracts import DeadlineScope, Target
 from modules.courses.models import (
     AvailabilityRule,
     CourseDefinition,
     CourseOffering,
     CourseRelease,
     CourseTeacherAssignment,
+    Deadline,
     Enrollment,
     InviteCode,
     JoinRequest,
@@ -91,3 +92,22 @@ def test_transfer_records_are_never_changed_or_deleted():
         with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
             with connection.cursor() as cur:
                 cur.execute(sql)
+
+
+# F-DLN-09
+def test_application_role_adds_deadline_versions_but_never_changes_or_deletes_them():
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    scope = DeadlineScope(offering.uuid, offering.group_uuids[0], None)
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+
+    first = commands.set_deadline(teacher, scope, uuid4(), tomorrow(), None, "срок", None)
+    commands.set_deadline(
+        teacher, scope, Deadline.objects.get().assignment_uuid, tomorrow(), None, "сдвиг", first.number
+    )
+
+    for statement in ("DELETE FROM courses_deadline", "UPDATE courses_deadline SET due_at = now()"):
+        with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(statement)

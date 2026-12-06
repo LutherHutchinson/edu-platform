@@ -32,6 +32,8 @@
 | AvailabilityRule | offering, group, target_type, target_uuid, opens_at, closes_at | unique offering, group, target; closes_at позже opens_at; нет правила значит закрыто | AC-003-01, 04, 07, 11 |
 | Deadline | offering, group или enrollment, assignment_uuid, number, due_at, cutoff_at, reason, set_by | версии только добавляются, unique по области, заданию и number; заполнено ровно одно из group и enrollment; cutoff_at не раньше due_at | AC-003-02, 03, 08, 12, 13, 15 |
 
+В M1a-009 `assignment_uuid` без внешнего ключа до появления заданий (WORK-M1A-010); `cutoff_at` необязательна, если задана, то не раньше `due_at`; `reason` обязательна, до 500 знаков; для личного срока поле `group` пусто, группа берётся из текущего членства студента.
+
 Действующий срок: последняя версия личного Deadline, если её нет, то группового. Группа берётся из активного GroupMembership, поэтому после перевода черновики получают новые сроки (AC-002-08).
 
 Вступление: workflow подтверждения одной транзакцией переводит JoinRequest в approved, создаёт Enrollment и GroupMembership. Если у студента уже есть членство в другой группе, подтверждение отклоняется и требуется перевод.
