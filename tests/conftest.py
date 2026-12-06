@@ -58,6 +58,13 @@ def clear_execution():
                 cur.execute(f"DELETE FROM execution_{table}")
 
 
+def clear_knowledge():
+    with connection.cursor() as cur:
+        if "knowledge_lecture" in connection.introspection.table_names(cur):
+            for table in ("lectureversion", "lecture", "referencearticleversion", "referencearticle"):
+                cur.execute(f"DELETE FROM knowledge_{table}")
+
+
 def clear_assignments():
     with connection.cursor() as cur:
         if "assignments_assignment" in connection.introspection.table_names(cur):
@@ -102,6 +109,7 @@ def committed(django_db_setup, django_db_blocker):
         yield
         clear_audit()
         clear_assignments()
+        clear_knowledge()
         clear_academic()
         clear_execution()
         clear_environments()
