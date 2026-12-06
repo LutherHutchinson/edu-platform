@@ -114,6 +114,8 @@ def test_guest_and_malformed_ids():
         materials.open_lecture(guest(), offering.uuid, lecture.uuid)
     with pytest.raises(ValidationError):
         materials.open_lecture(student, offering.uuid, "x")
+    with pytest.raises(ValidationError):
+        materials.open_lecture(student, "x", lecture.uuid)
     with pytest.raises(NotFound):
         materials.open_lecture(student, uuid4(), lecture.uuid)
 

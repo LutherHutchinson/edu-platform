@@ -72,6 +72,22 @@ def test_current_version_is_shown():
         "<style>body{display:none}</style>",
         "<svg onload=alert(1)>",
         "<!-- c --><p>x</p>",
+        "[x]: javascript:alert(1)\n\n[x]",
+        "<JAVASCRIPT:alert(1)>",
+        "[x](java&Tab;script:alert(1))",
+        "[x](javascript&colon;alert(1))",
+        "[x](%6Aavascript:alert(1))",
+        "[x](\ufeffjavascript:alert(1))",
+        "[x](\u00a0javascript:alert(1))",
+        '[a](http://x "t\\" onmouseover=\\"a")',
+        '```"><script>alert(1)</script>\nx\n```',
+        "[x](//evil.example/a)",
+        "[x](\\\\evil.example)",
+        "| a |\n|---|\n| [x](javascript:alert(1)) |",
+        "- [x](javascript:alert(1))",
+        "> [x](javascript:alert(1))",
+        "# [x](javascript:alert(1))",
+        "![<b>x</b>](u)",
     ],
 )
 def test_hostile_markdown_produces_no_executable_html(text):
@@ -80,7 +96,7 @@ def test_hostile_markdown_produces_no_executable_html(text):
     html = queries.get_lecture(reader(), lecture.uuid).html
 
     assert violations(html) == []
-    assert "<img" not in html and "<script" not in html.lower()
+    assert "<img" not in html and "<script" not in html.lower() and "<b>" not in html
 
 
 # F-KNW-12

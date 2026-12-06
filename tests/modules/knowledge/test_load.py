@@ -94,6 +94,14 @@ def test_other_roles_cannot_load(who):
     assert not ReferenceArticle.objects.exists()
 
 
+def test_unauthorized_caller_gets_forbidden_before_input_checks():
+    for who in (make_student(), content(mfa=False), guest()):
+        with pytest.raises(Forbidden):
+            commands.load_lecture(who, "x", "Bad Slug", "", ["f"], "nope")
+        with pytest.raises(Forbidden):
+            commands.load_article(who, "Bad Slug", "", "nope")
+
+
 # F-KNW-04
 @pytest.mark.parametrize(
     "kw",
@@ -102,9 +110,9 @@ def test_other_roles_cannot_load(who):
         {"markdown": "   \n ", "checksum": digest("   \n ")},
         {"markdown": None, "checksum": "0" * 64},
         {"markdown": b"abc", "checksum": "0" * 64},
-        {"markdown": "a\x00b", "checksum": digest("a b")},
+        {"markdown": "a\x00b", "checksum": digest("a\x00b")},
         {"markdown": "a\ud800b", "checksum": "0" * 64},
-        {"markdown": "я" * 200_001, "checksum": "0" * 64},
+        {"markdown": "я" * 200_001, "checksum": digest("я" * 200_001)},
         {"markdown": "текст", "checksum": digest("другой текст")},
         {"markdown": "текст", "checksum": digest("текст").upper()},
         {"markdown": "текст", "checksum": digest("текст")[:-1]},

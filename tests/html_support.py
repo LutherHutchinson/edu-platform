@@ -6,7 +6,6 @@ ALLOWED_TAGS = {
     "hr", "br", "table", "thead", "tbody", "tr", "th", "td",
 }  # fmt: skip
 ALLOWED_ATTRS = {"href", "title", "start", "class"}
-ALLOWED_SCHEMES = {"http", "https", "mailto", ""}
 
 
 class _Collector(HTMLParser):
@@ -27,7 +26,13 @@ def violations(html):
     parser.feed(html)
     found = [f"tag {t}" for t in parser.tags - ALLOWED_TAGS]
     found += [f"attr {name}" for name, _ in parser.attrs if name not in ALLOWED_ATTRS]
-    found += [
-        f"href {v}" for name, v in parser.attrs if name == "href" and urlsplit(v or "").scheme not in ALLOWED_SCHEMES
-    ]
+    found += [f"class {v}" for name, v in parser.attrs if name == "class" and not (v or "").startswith("language-")]
+    found += [f"href {v}" for name, v in parser.attrs if name == "href" and not _safe_href(v or "")]
     return found
+
+
+def _safe_href(href):
+    scheme = urlsplit(href).scheme
+    if scheme:
+        return scheme in {"http", "https", "mailto"}
+    return not href.startswith("//") and "\\" not in href
