@@ -12,9 +12,10 @@ from modules.audit import commands as audit
 from modules.audit.contracts import ObjectRef
 from modules.courses.access import require_area, require_student, require_teacher
 from modules.courses.codes import code_hash, new_code
-from modules.courses.contracts import NewInvite, RequestDecision
-from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError
+from modules.courses.contracts import NewInvite, RequestDecision, Target
+from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
 from modules.courses.models import (
+    AvailabilityRule,
     CourseDefinition,
     CourseOffering,
     CourseRelease,
@@ -29,6 +30,7 @@ from modules.identity import queries as identity
 from shared.errors import AppError
 
 MAX_USES = 2**31 - 1
+TARGET_TYPES = {"resource"}
 
 
 def create_course(actor, code, title):
@@ -262,6 +264,61 @@ def _decide(actor, row, status, action, reason, data):
 def _require_admin(actor):
     if not (actor.is_admin and actor.mfa_passed):
         raise Forbidden("admin with MFA is required")
+
+
+def set_availability(actor, offering, group, target, opens_at, closes_at, expected_version):
+    """Создаёт правило или меняет по версии; без правила цель закрыта."""
+    require_teacher(actor)
+    with transaction.atomic():
+        found = _get(CourseOffering.objects, offering)
+        require_area(actor, found, group)
+        if not found.groups.filter(group_id=group).exists():
+            raise ValidationError("группа не входит в поток")
+        _check_window(target, opens_at, closes_at)
+        rules = AvailabilityRule.objects.filter(offering=found, group_id=group)
+        rule = rules.select_for_update().filter(target_type=target.type, target_uuid=target.uuid).first()
+        if rule is None:
+            rule = _new_rule(actor, found, group, target, opens_at, closes_at, expected_version)
+        else:
+            if expected_version != rule.version:
+                raise VersionConflict("availability rule was changed")
+            rule.opens_at, rule.closes_at, rule.set_by_id = opens_at, closes_at, actor.user_uuid
+            rule.version += 1
+            rule.save()
+        data = {"offering_uuid": str(offering), "group_uuid": str(group), "target_type": target.type}
+        data |= {"target_uuid": str(target.uuid), "version": rule.version}
+        data |= {"opens_at": opens_at.isoformat(), "closes_at": closes_at.isoformat()}
+        _audit(actor, "availability.set", "availability_rule", rule, "изменение доступности", data)
+    return rule.to_availability()
+
+
+def _new_rule(actor, offering, group, target, opens_at, closes_at, expected_version):
+    if expected_version is not None:
+        raise VersionConflict("availability rule does not exist")
+    try:
+        with transaction.atomic():
+            return AvailabilityRule.objects.create(
+                offering=offering,
+                group_id=group,
+                target_type=target.type,
+                target_uuid=target.uuid,
+                opens_at=opens_at,
+                closes_at=closes_at,
+                set_by_id=actor.user_uuid,
+            )
+    except IntegrityError as err:
+        # параллельный вызов успел создать правило раньше
+        raise VersionConflict("availability rule was created concurrently") from err
+
+
+def _check_window(target, opens_at, closes_at):
+    if not isinstance(target, Target) or target.type not in TARGET_TYPES:
+        raise ValidationError("неизвестный тип цели")
+    for moment in (opens_at, closes_at):
+        if not isinstance(moment, datetime) or not timezone.is_aware(moment):
+            raise ValidationError("время доступа указывается с часовым поясом")
+    if closes_at <= opens_at:
+        raise ValidationError("закрытие должно быть позже открытия")
 
 
 def _get(rows, uuid):

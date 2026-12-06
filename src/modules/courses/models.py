@@ -3,7 +3,14 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 
-from modules.courses.contracts import CourseRef, JoinRequestRef, OfferingRef, ReleaseRef, TeacherAssignment
+from modules.courses.contracts import (
+    Availability,
+    CourseRef,
+    JoinRequestRef,
+    OfferingRef,
+    ReleaseRef,
+    TeacherAssignment,
+)
 
 
 class Record(models.Model):
@@ -173,3 +180,28 @@ class Enrollment(Record):
                 condition=models.Q(status__in=["active", "withdrawn"]), name="courses_enrollment_status"
             ),
         ]
+
+
+class AvailabilityRule(Record):
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="availability")
+    group = models.ForeignKey(
+        "academic_structure.Group", to_field="uuid", db_column="group_uuid", on_delete=models.PROTECT, related_name="+"
+    )
+    target_type = models.CharField(max_length=32)
+    target_uuid = models.UUIDField()
+    opens_at = models.DateTimeField()
+    closes_at = models.DateTimeField()
+    set_by = _user(db_column="set_by_uuid")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["offering", "group", "target_type", "target_uuid"], name="courses_one_availability_rule"
+            ),
+            models.CheckConstraint(condition=models.Q(closes_at__gt=models.F("opens_at")), name="courses_window_order"),
+        ]
+
+    def to_availability(self):
+        return Availability(
+            self.uuid, self.group_id, self.target_type, self.target_uuid, self.opens_at, self.closes_at, self.version
+        )
