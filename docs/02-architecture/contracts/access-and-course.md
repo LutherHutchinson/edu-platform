@@ -45,7 +45,7 @@
 | request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
 | approve_join(requests) | преподаватель области | Enrollment и членство; отдельный результат по каждому запросу, отказ по одному не отменяет остальные | conflict | AC-001-02, 19, 21 |
 | reject_join(request) | преподаватель области | статус rejected | conflict | AC-001-18, 21 |
-| set_availability(offering, group, target, opens_at, closes_at, expected_version) | преподаватель группы | правило доступности | validation, version_conflict | AC-003-01, 05, 06, 07, 12 |
+| set_availability(offering, group, target, opens_at, closes_at, expected_version) | преподаватель группы | правило доступности; target: тип и uuid, в M1a тип только `resource`; expected_version пуст при создании, иначе версия правила; возвращает правило с новой версией | validation, forbidden, not_found, version_conflict | AC-003-01, 05, 06, 07, 12 |
 | set_deadline(scope, assignment, due_at, cutoff_at, reason, expected_number) | преподаватель группы | новая версия Deadline; scope: группа или enrollment | validation, version_conflict | AC-003-02, 03, 05, 06, 12, 15 |
 | check_access(enrollment, target, at) | модули | доступно или нет по серверному времени | not_found | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
 | effective_deadline(enrollment, assignment) | модули | личная версия, иначе групповая; due_at, cutoff_at, uuid | | AC-003-08, 09, 13; AC-002-08, 09; AC-009-19 |

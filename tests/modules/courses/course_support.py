@@ -35,3 +35,8 @@ def make_invite(offering=None, teacher=None, max_uses=None, group=0):
     offering = offering or make_offering()
     teacher = teacher or make_teacher(offering)
     return commands.create_invite(teacher, offering.uuid, offering.group_uuids[group], tomorrow(), max_uses)
+
+
+def interval(start=1, hours=24):
+    opens = timezone.now() + timedelta(hours=start)
+    return opens, opens + timedelta(hours=hours)

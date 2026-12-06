@@ -16,7 +16,6 @@ DEFERRED = {
     "transfer",
     "transfer_history",
     "teaches",
-    "set_availability",
     "set_deadline",
     "check_access",
     "effective_deadline",
