@@ -172,3 +172,43 @@ def test_reexport_through_public_part_is_internal(repo, code, name):
     write(repo, "src/modules/identity/services.py", code + "\n")
 
     assert ca.run(repo) == [f"arch: src/modules/identity/services.py: internal import modules.audit.queries.{name}"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from modules.identity import commands, queries, contracts, exceptions",
+        "from modules.courses.queries import teaches",
+        "import modules.audit.contracts",
+        "from workflows import helpers",
+    ],
+)
+def test_workflow_uses_public_surface_of_any_module(repo, code):
+    write(repo, "src/workflows/password_reset.py", code + "\n")
+
+    assert ca.run(repo) == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from modules.identity import models",
+        "from modules.identity.models import User",
+        "import modules.courses.access",
+        "from modules.audit import services as commands",
+    ],
+)
+def test_workflow_does_not_touch_internals(repo, code):
+    write(repo, "src/workflows/password_reset.py", code + "\n")
+
+    errors = ca.run(repo)
+
+    assert len(errors) == 1
+    assert errors[0].startswith("arch: src/workflows/password_reset.py: internal import modules.")
+
+
+@pytest.mark.parametrize("code", ["from workflows import password_reset", "import workflows.password_reset"])
+def test_modules_do_not_import_workflows(repo, code):
+    write(repo, "src/modules/identity/services.py", code + "\n")
+
+    assert ca.run(repo) == ["arch: src/modules/identity/services.py: modules must not import workflows"]
