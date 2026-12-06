@@ -39,5 +39,6 @@ class EnvTarget:
 
     db_name: str = field(repr=False)
     generation: int
+    generation_uuid: UUID
     engine: str
     engine_version: str

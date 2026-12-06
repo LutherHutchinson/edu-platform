@@ -81,7 +81,7 @@ def test_app_role_cannot_delete_or_rewrite_history():
         "UPDATE execution_executionjob SET sql = 'x'",
         "UPDATE execution_executionjob SET idempotency_key = 'x'",
         "UPDATE execution_executionresult SET preview = '[]'",
-        "UPDATE execution_sqlsession SET generation_id = generation_id",
+        "UPDATE execution_sqlsession SET generation_uuid = generation_uuid",
     ]
     for query in denied:
         with pytest.raises(Exception, match="permission denied"), transaction.atomic(), connection.cursor() as cur:

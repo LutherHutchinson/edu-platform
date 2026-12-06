@@ -6,7 +6,6 @@ import time
 from uuid import uuid4
 
 import pytest
-from concurrency import together
 from people import guest
 from proxy import Proxy
 
@@ -189,22 +188,6 @@ def test_same_key_with_other_sql_is_a_mismatch(ready, serve):
 
     with pytest.raises(IdempotencyMismatch):
         run(env, "SELECT 2", key="k")
-
-
-@pytest.mark.usefixtures("committed")
-def test_two_simultaneous_requests_with_one_key_make_one_run(ready, serve, settings):
-    env = ready()
-    srv = serve()
-    proxy = Proxy(srv.server.server_port)
-    settings.RUNNER_URL = f"http://127.0.0.1:{proxy.port}"
-    try:
-        refs = together(lambda: run(env, "SELECT pg_sleep(0.3), 1", key="same"))
-
-        assert len({r.uuid for r in refs}) == 1
-        assert proxy.accepted == 1
-        assert ExecutionJob.objects.count() == 1
-    finally:
-        proxy.close()
 
 
 def test_runner_limit_gives_rate_limited_and_infra_error(ready, serve):

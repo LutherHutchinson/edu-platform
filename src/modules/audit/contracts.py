@@ -6,6 +6,7 @@ from uuid import UUID
 # события учётной записи, свои пользователь читает без роли
 USER = "user"
 ENVIRONMENT = "environment"
+EXECUTION = "execution"
 
 
 @dataclass(frozen=True)

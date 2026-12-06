@@ -16,11 +16,21 @@ def _actor():
     )
 
 
+def _generation():
+    return models.ForeignKey(
+        "environments.EnvironmentGeneration",
+        to_field="uuid",
+        db_column="generation_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+
 class SQLSession(models.Model):
     uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    generation = models.ForeignKey("environments.EnvironmentGeneration", on_delete=models.PROTECT, related_name="+")
+    generation = _generation()
     actor = _actor()
     status = models.CharField(max_length=16, default="open")
     expires_at = models.DateTimeField(null=True)
@@ -35,7 +45,7 @@ class ExecutionJob(models.Model):
     uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    generation = models.ForeignKey("environments.EnvironmentGeneration", on_delete=models.PROTECT, related_name="+")
+    generation = _generation()
     actor = _actor()
     session = models.ForeignKey(SQLSession, null=True, on_delete=models.PROTECT, related_name="+")
     purpose = models.CharField(max_length=16, default="interactive")

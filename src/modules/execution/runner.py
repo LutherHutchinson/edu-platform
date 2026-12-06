@@ -3,6 +3,8 @@ import json
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from django.conf import settings
+
 from modules.execution.capability import issue
 
 CONNECT_TIMEOUT = 3.0
@@ -72,3 +74,7 @@ class RunnerClient:
             raise RunnerUnavailable(sent=True) from err
         finally:
             conn.close()
+
+
+def client():
+    return RunnerClient(settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY.encode())
