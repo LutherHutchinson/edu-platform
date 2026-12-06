@@ -14,7 +14,7 @@ PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})")
 
 
 def make_server(addr, key, registry, executor):
-    """executor(request) исполняет SQL и возвращает статус запуска; допуск и учёт запусков здесь."""
+    """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL."""
     server = ThreadingHTTPServer(addr, _Handler)
     server.daemon_threads = True
     server.key, server.registry, server.executor = key, registry, executor
@@ -50,16 +50,26 @@ class _Handler(BaseHTTPRequestHandler):
         rec = self.server.registry.find(eid) if eid else None
         if rec is None or claims.get("execution_id") != eid or rec.owner != (claims["db_name"], claims["generation"]):
             return self._reply(404, {"error": "not_found"})
-        self._reply(200, {"execution_id": eid, "status": rec.status})
+        self._reply(200, self._state(rec))
 
     def _submit(self, req):
         owner = (req["db_name"], req["generation"])
-        if self.server.registry.reserve(req["execution_id"], owner):
-            self.server.executor(req)
-        rec = self.server.registry.find(req["execution_id"])
-        if rec.owner != owner:
+        eid = req["execution_id"]
+        if self.server.registry.reserve(eid, owner):
+            self.server.executor.start(req)
+        if self.server.registry.find(eid).owner != owner:
             return self._reply(409, {"error": "binding_conflict"})
-        self._reply(202 if rec.status == "running" else 200, {"execution_id": rec.execution_id, "status": rec.status})
+        self.server.executor.wait(eid, req["wait_ms"])
+        rec = self.server.registry.find(eid)
+        self._reply(202 if rec.status == "running" else 200, self._state(rec))
+
+    def _state(self, rec):
+        state = {"execution_id": rec.execution_id, "status": rec.status}
+        if rec.error:
+            state["error"] = rec.error
+        if rec.status == "succeeded":
+            state.update(self.server.executor.result(rec.execution_id) or {})
+        return state
 
     def _claims(self):
         auth = self.headers.get("Authorization", "")

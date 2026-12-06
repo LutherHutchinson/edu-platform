@@ -10,10 +10,10 @@ from uuid import uuid4
 import pytest
 from concurrency import together
 from django.conf import settings
-from edu_runner.cluster import Cluster, role_password
-from edu_runner.executor import Executor
 from runner_support import KEY, cap, get, post
 
+from edu_runner.cluster import Cluster, role_password
+from edu_runner.executor import Executor
 from edu_runner.registry import Registry
 from edu_runner.server import make_server
 from modules.environments import provisioner as platform
@@ -273,3 +273,27 @@ def test_error_text_of_the_student_query_is_not_logged(serve, env, caplog):
         run(url, env, f"SELECT * FROM {marker}")
 
     assert marker not in caplog.text
+
+
+def test_huge_result_is_cut_without_loading_it(serve, env):
+    url = serve()
+
+    started = time.monotonic()
+    _, (_, data) = run(url, env, "SELECT g FROM generate_series(1, 3000000) g", limits={**LIMITS, "max_rows": 5})
+
+    assert (data["row_count"], data["truncated"]) == (5, True)
+    assert time.monotonic() - started < 10
+
+
+def test_cut_result_does_not_abort_the_statement(serve, env, prov):
+    url = serve()
+
+    _, (_, data) = run(
+        url,
+        env,
+        "INSERT INTO sink SELECT g FROM generate_series(1, 50) g RETURNING id",
+        limits={**LIMITS, "max_rows": 3},
+    )
+
+    assert (data["status"], data["truncated"]) == ("succeeded", True)
+    assert rows_of(prov, env, "SELECT count(*) FROM sink") == [(50,)]
