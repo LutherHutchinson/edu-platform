@@ -38,6 +38,7 @@ def clear_academic():
             ):
                 cur.execute(f"DELETE FROM courses_{table}")
         if "academic_structure_group" in connection.introspection.table_names(cur):
+            cur.execute("DELETE FROM academic_structure_studenttransfer")
             cur.execute("DELETE FROM academic_structure_groupmembership")
             cur.execute("DELETE FROM academic_structure_group")
 

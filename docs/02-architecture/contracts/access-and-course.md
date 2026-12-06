@@ -25,7 +25,8 @@
 | create_group(code, title, admission_year) | admin с MFA | новая группа | validation, conflict | |
 | add_membership(user, group) | через courses.approve_join | активное членство; повтор для той же группы возвращает действующее; другая или закрытая группа даёт conflict | conflict | AC-001-02 |
 | get_groups(groups) | модули | код и название по списку UUID | | |
-| transfer(user, to_group, reason, expected_version) | transfer_officer, admin с этим правом | закрывает старое членство, открывает новое, пишет StudentTransfer; перевод в текущую группу ничего не меняет | validation, conflict, version_conflict | AC-002-01, 04, 06, 07, 10 |
+| transfer(user, to_group, reason, expected_version) | transfer_officer или admin, оба с MFA | закрывает старое членство, открывает новое, пишет StudentTransfer; expected_version это версия действующего членства; перевод в текущую группу возвращает действующее членство без записи; студент без членства или неизвестный даёт not_found | validation, forbidden, not_found, conflict, version_conflict | AC-002-01, 04, 06, 07, 10 |
+| current_membership(user) | transfer_officer, admin или teacher с MFA | действующее членство с версией или пусто | forbidden | AC-002-10 |
 | current_group(user) | модули | группа или пусто | | AC-002-03, 05, 08 |
 | transfer_history(user) | сотрудник области | записи переводов | | AC-002-01 |
 
