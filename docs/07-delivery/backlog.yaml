@@ -75,7 +75,7 @@ items:
   title: Асинхронные академические операции
   depends_on:
   - WORK-M0-009
-  status: blocked
+  status: draft
   acceptance: G1-08 verified на реальных PostgreSQL, Redis и Celery; WORK-FR-019 (operations, Redis, Celery), перенесён из M0 по WORK-M0-009
 - id: WORK-M1A-005
   title: Нагрузка перед пилотом
@@ -90,25 +90,25 @@ items:
   title: Группы и вступление в курс
   depends_on:
   - WORK-M0-009
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-006 — код, заявка, подтверждение; часть G3-01
 - id: WORK-M1A-007
   title: Перевод студента между группами
   depends_on:
   - WORK-M1A-006
-  status: draft
+  status: done
   acceptance: Паспорт WORK-M1A-007 - AC-002-01, 04, 06, 07, 10; AC-002-03, 05, 08, 09, 11 позже
 - id: WORK-M1A-008
   title: Сброс пароля преподавателем
   depends_on:
   - WORK-M1A-006
-  status: draft
+  status: done
   acceptance: Паспорт WORK-M1A-008 - AC-001-08, 17, 20, 22
 - id: WORK-M1A-011
   title: Доступность и проверка доступа
   depends_on:
   - WORK-M1A-006
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-011 - AC-001-05, 09 и AC-003-01, 04-07, 10, 12; часть G3-01
 - id: WORK-M1A-009
   title: Сроки и материалы
