@@ -384,7 +384,8 @@ def _deadline_key(actor, offering, scope):
         raise NotFound("enrollment not found")
     current = academic.current_group(actor, scope.user)
     if current is None or current.uuid != scope.group:
-        raise ValidationError("студент не состоит в этой группе")
+        # зачисленный в другую группу неотличим от незнакомого студента
+        raise NotFound("enrollment not found")
     return {"enrollment": enrollment}
 
 
@@ -409,6 +410,9 @@ def _new_deadline(actor, offering, key, assignment, number, due_at, cutoff_at, r
 def _check_deadline(scope, assignment, due_at, cutoff_at, expected_number):
     if not isinstance(scope, DeadlineScope) or not isinstance(assignment, UUID):
         raise ValidationError("укажите область срока и задание")
+    ids = (scope.offering, scope.group) + (() if scope.user is None else (scope.user,))
+    if not all(isinstance(i, UUID) for i in ids):
+        raise ValidationError("идентификаторы области срока должны быть UUID")
     check_aware(due_at)
     if cutoff_at is not None:
         check_aware(cutoff_at)

@@ -223,8 +223,7 @@ def test_audit_keeps_ids_dates_and_reason_for_group_and_personal_versions():
         scope=scope(offering, user=student.user_uuid),
     )
 
-    events = {r.uuid: r for r in (audit.events_for(ADMIN, ObjectRef("deadline", d.uuid))[0] for d in (group, personal))}
-    g, p = events[group.uuid], events[personal.uuid]
+    g, p = (audit.events_for(ADMIN, ObjectRef("deadline", d.uuid))[0] for d in (group, personal))
     assert (g.reason, g.data["scope"], g.data["cutoff_at"], "user_uuid" in g.data) == (
         "общий срок",
         "group",

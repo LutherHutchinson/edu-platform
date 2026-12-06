@@ -112,8 +112,8 @@ def effective_deadline(actor, user, offering, assignment):
     """Срок студента: последняя личная версия, иначе последняя версия его текущей группы; без зачисления None."""
     if actor.user_uuid is None or actor.user_uuid != user:
         raise Forbidden("deadlines are read for the signed-in user only")
-    if not isinstance(assignment, UUID):
-        raise ValidationError("укажите задание")
+    if not isinstance(assignment, UUID) or not isinstance(offering, UUID):
+        raise ValidationError("укажите поток и задание")
     enrollment = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").first()
     if enrollment is None:
         return None
