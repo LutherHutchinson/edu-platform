@@ -1,8 +1,15 @@
 from modules.academic_structure import queries as academic
-from modules.courses.access import area, require_student, require_teacher
+from modules.courses.access import area, check_aware, check_target, require_student, require_teacher
 from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, TeachingOffering
-from modules.courses.exceptions import NotFound
-from modules.courses.models import CourseOffering, CourseTeacherAssignment, Enrollment, InviteCode, JoinRequest
+from modules.courses.exceptions import Forbidden, NotFound
+from modules.courses.models import (
+    AvailabilityRule,
+    CourseOffering,
+    CourseTeacherAssignment,
+    Enrollment,
+    InviteCode,
+    JoinRequest,
+)
 from modules.identity import queries as identity
 
 
@@ -43,6 +50,29 @@ def my_requests(actor):
         )
         for r in rows.order_by("-pk")
     )
+
+
+def check_access(actor, user, offering, target, at):
+    """Один not_found на любой отказ, чтобы по ответу нельзя было узнать причину."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        raise Forbidden("access is checked for the signed-in user only")
+    check_target(target)
+    check_aware(at)
+    group = academic.current_group(actor, user)
+    enrolled = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").exists()
+    open_now = (
+        group is not None
+        and AvailabilityRule.objects.filter(
+            offering__uuid=offering,
+            group_id=group.uuid,
+            target_type=target.type,
+            target_uuid=target.uuid,
+            opens_at__lte=at,
+            closes_at__gt=at,
+        ).exists()
+    )
+    if not (enrolled and open_now):
+        raise NotFound("not found")
 
 
 def _teaching(actor, offering):

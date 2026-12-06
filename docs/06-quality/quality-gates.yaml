@@ -132,7 +132,7 @@ gates:
   criteria:
   - id: G3-01
     requirement: Регистрация и группа
-    evidence: docs/07-delivery/evidence/WORK-M1A-006/report.md, review.md, без AC-001-05 и 09 и CI
+    evidence: docs/07-delivery/evidence/WORK-M1A-006/report.md, review.md, docs/07-delivery/evidence/WORK-M1A-011/report.md, WORK-M1A-011/review.md, без CI
     status: not_verified
   - id: G3-02
     release: M1b

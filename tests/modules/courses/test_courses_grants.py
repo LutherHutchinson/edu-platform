@@ -1,13 +1,16 @@
 from datetime import date
+from uuid import uuid4
 
 import pytest
-from course_support import make_offering, make_student, make_teacher, tomorrow
+from course_support import interval, make_offering, make_student, make_teacher, tomorrow
 from django.db import ProgrammingError, connection, transaction
 from people import actor, make_user
 
 from modules.academic_structure import commands as groups
 from modules.courses import commands
+from modules.courses.contracts import Target
 from modules.courses.models import (
+    AvailabilityRule,
     CourseDefinition,
     CourseOffering,
     CourseRelease,
@@ -52,3 +55,18 @@ def test_application_role_handles_invites():
         with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
             with connection.cursor() as cur:
                 cur.execute(f"DELETE FROM {model._meta.db_table}")
+
+
+def test_application_role_sets_availability_but_never_deletes():
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+
+    target = Target("resource", uuid4())
+    rule = commands.set_availability(teacher, offering.uuid, offering.group_uuids[0], target, *interval(), None)
+    commands.set_availability(teacher, offering.uuid, offering.group_uuids[0], target, *interval(48), rule.version)
+
+    with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(f"DELETE FROM {AvailabilityRule._meta.db_table}")

@@ -100,3 +100,20 @@ class MyRequest:
     group_uuid: UUID
     status: str
     enrollment_status: str | None
+
+
+@dataclass(frozen=True)
+class Target:
+    type: str
+    uuid: UUID
+
+
+@dataclass(frozen=True)
+class Availability:
+    uuid: UUID
+    group_uuid: UUID
+    target_type: str
+    target_uuid: UUID
+    opens_at: datetime
+    closes_at: datetime
+    version: int

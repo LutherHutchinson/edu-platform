@@ -8,6 +8,7 @@
     {% csrf_token %}
     <button type="submit">Выйти</button>
   </form>
+  <p><a href="{% url 'courses:join' %}">Вступить в курс</a> <a href="{% url 'courses:teaching' %}">Мои потоки</a></p>
 {% else %}
   <form method="post" action="{% url 'identity:login' %}">
     {% csrf_token %}
