@@ -25,12 +25,12 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tools", "tests"]
+pythonpath = ["src", "tools", "tests", "runner"]
 DJANGO_SETTINGS_MODULE = "settings_test"
 
 [tool.ruff]
 line-length = 120
-src = ["src", "tools"]
+src = ["src", "tools", "runner"]
 extend-exclude = ["sources"]
 
 [tool.ruff.lint]

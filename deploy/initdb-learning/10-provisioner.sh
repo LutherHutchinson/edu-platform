@@ -11,4 +11,11 @@ GRANT SET ON PARAMETER temp_file_limit TO provisioner;
 REVOKE ALL ON DATABASE postgres FROM PUBLIC;
 REVOKE ALL ON DATABASE template1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE postgres TO provisioner;
+
+-- учётная запись runner: только отмена и завершение чужих backend, прав на данные нет
+\getenv runner_password LEARNING_RUNNER_PASSWORD
+SELECT 'CREATE ROLE runner_control' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'runner_control') \gexec
+ALTER ROLE runner_control LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'runner_password';
+GRANT pg_signal_backend TO runner_control;
+GRANT CONNECT ON DATABASE postgres TO runner_control;
 SQL
