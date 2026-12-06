@@ -1,18 +1,11 @@
-import json
 import threading
-import time
-import urllib.error
-import urllib.request
 from uuid import uuid4
 
 import pytest
+from runner_support import KEY, call, cap, get, post
 
-from edu_runner.capability import AUDIENCE, sign
 from edu_runner.registry import Registry
 from edu_runner.server import make_server
-
-KEY = b"k" * 32
-DB = "env_0123456789abcdef"
 
 
 class Calls:
@@ -21,9 +14,14 @@ class Calls:
     def __init__(self):
         self.ids = []
 
-    def __call__(self, request):
+    def start(self, request):
         self.ids.append(request["execution_id"])
-        return "running"
+
+    def wait(self, execution_id, wait_ms):
+        pass
+
+    def result(self, execution_id):
+        return None
 
 
 @pytest.fixture
@@ -57,42 +55,6 @@ def url(serve):
     return serve()
 
 
-def cap(execution_id, db=DB, generation=1, ttl=30, key=KEY, aud=AUDIENCE):
-    claims = {"aud": aud, "execution_id": execution_id, "db_name": db, "generation": generation}
-    return sign({**claims, "expires_at": time.time() + ttl}, key)
-
-
-def body(execution_id, **over):
-    data = {
-        "execution_id": execution_id,
-        "db_name": DB,
-        "generation": 1,
-        "engine": "postgresql",
-        "engine_version": "18",
-        "mode": "statement",
-        "sql": "SELECT 1",
-        "limits": {"timeout_ms": 1000, "max_rows": 10, "max_bytes": 1000},
-        "wait_ms": 0,
-    }
-    return {**data, **over}
-
-
-def call(url, method, path, token=None, data=None):
-    req = urllib.request.Request(url + path, method=method, data=json.dumps(data).encode() if data else None)
-    req.add_header("Content-Type", "application/json")
-    if token is not None:
-        req.add_header("Authorization", f"Bearer {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=5) as res:
-            return res.status, json.loads(res.read())
-    except urllib.error.HTTPError as err:
-        return err.code, json.loads(err.read() or b"null")
-
-
-def post(url, eid, token, **over):
-    return call(url, "POST", "/v1/executions", token, body(eid, **over))
-
-
 # F-RUN-06
 @pytest.mark.parametrize(
     "token",
@@ -107,7 +69,7 @@ def post(url, eid, token, **over):
 def test_bad_capability_gets_one_answer(url, calls, token):
     eid = str(uuid4())
     first = post(url, eid, token)
-    second = call(url, "GET", f"/v1/executions/{eid}", token)
+    second = get(url, eid, token)
 
     assert first[0] == second[0] == 401
     assert first[1] == second[1] == {"error": "invalid_capability"}
@@ -151,11 +113,11 @@ def test_foreign_and_unknown_executions_look_the_same(url):
     eid = str(uuid4())
     post(url, eid, cap(eid))
 
-    foreign = call(url, "GET", f"/v1/executions/{eid}", cap(eid, generation=2))
-    other_db = call(url, "GET", f"/v1/executions/{eid}", cap(eid, db="env_fedcba9876543210"))
+    foreign = get(url, eid, cap(eid, generation=2))
+    other_db = get(url, eid, cap(eid, db="env_fedcba9876543210"))
     unknown_id = str(uuid4())
-    unknown = call(url, "GET", f"/v1/executions/{unknown_id}", cap(unknown_id))
-    mixed = call(url, "GET", f"/v1/executions/{eid}", cap(unknown_id))
+    unknown = get(url, unknown_id, cap(unknown_id))
+    mixed = get(url, eid, cap(unknown_id))
 
     assert foreign == other_db == unknown == mixed == (404, {"error": "not_found"})
 
@@ -164,7 +126,7 @@ def test_known_execution_is_read_with_its_own_binding(url):
     eid = str(uuid4())
     post(url, eid, cap(eid))
 
-    status, data = call(url, "GET", f"/v1/executions/{eid}", cap(eid))
+    status, data = get(url, eid, cap(eid))
 
     assert status == 200
     assert data == {"execution_id": eid, "status": "running"}
