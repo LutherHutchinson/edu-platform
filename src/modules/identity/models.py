@@ -86,3 +86,11 @@ class LoginThrottle(Record):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["key", "window_started_at"], name="identity_throttle_window")]
+
+
+class PasswordResetToken(Record):
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="resets")
+    token_hash = models.CharField(max_length=64, unique=True)
+    issued_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True)

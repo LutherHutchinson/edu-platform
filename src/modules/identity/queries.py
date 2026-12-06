@@ -42,6 +42,17 @@ def find_user(actor, email):
     return user.uuid
 
 
+def find_account(actor, email):
+    """UUID по email для workflow сброса пароля; область преподавателя проверяет он."""
+    if not (actor.mfa_passed and (actor.is_admin or actor.has_role("teacher"))):
+        raise Forbidden("teacher or admin with MFA is required")
+    email = email.strip().lower() if isinstance(email, str) and "\x00" not in email else ""
+    user = User.objects.filter(email=email).first()
+    if user is None:
+        raise NotFound("user not found")
+    return user.uuid
+
+
 def get_users(actor, users):
     """Карточки по UUID, неизвестные пропускаются; область преподавателя проверяет вызывающий."""
     if not (actor.mfa_passed and (actor.is_admin or actor.has_role("teacher"))):
