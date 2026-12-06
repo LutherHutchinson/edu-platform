@@ -9,7 +9,7 @@
 Lecture, ReferenceArticle, LectureVersion, ReferenceArticleVersion
 
 ## Синхронные зависимости
-storage, identity
+storage, identity, audit
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.

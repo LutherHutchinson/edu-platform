@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from concurrency import together
 from knowledge_support import content, digest
+
 from modules.knowledge import commands
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 

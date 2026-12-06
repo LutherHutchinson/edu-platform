@@ -2,6 +2,7 @@ import hashlib
 from uuid import uuid4
 
 from assignment_support import content
+
 from modules.knowledge import commands
 
 __all__ = ["content", "digest", "new_article", "new_lecture"]

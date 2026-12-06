@@ -43,6 +43,7 @@ sync:
   knowledge:
   - storage
   - identity
+  - audit
   notebooks:
   - storage
   - operations

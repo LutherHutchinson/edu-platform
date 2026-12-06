@@ -59,7 +59,8 @@
 ## knowledge
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| load_material(slug, markdown, attachments, checksum) | роль content, служебная команда | новая неизменяемая версия, переключение current атомарно | validation, forbidden | AC-004-01, 03, 05, 08, 09 |
+| load_lecture(course, slug, markdown, attachments, checksum) | роль content с MFA | новая неизменяемая версия лекции курса, переключение current атомарно; attachments пока только пустой список | validation, forbidden | AC-004-01, 03, 05, 08, 09 |
+| load_article(slug, markdown, checksum) | роль content с MFA | новая неизменяемая версия статьи справочника | validation, forbidden | AC-004-02, 03, 05, 08, 09 |
 | get_lecture(slug) / get_article(slug) | через workflow доступа | санитизированный HTML текущей версии | not_found | AC-004-01, 02, 04, 07 |
 
 Чтение материала не публикует событий прогресса и не меняет оценки.

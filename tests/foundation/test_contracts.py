@@ -25,6 +25,9 @@ DEFERRED = {
     "fail_submit",
     "can_review",
     "get_submission",
+    # knowledge: чтение во втором срезе WORK-M1A-014
+    "get_lecture",
+    "get_article",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
@@ -58,7 +61,17 @@ def implemented(module):
 
 @pytest.mark.parametrize(
     "module",
-    ["audit", "identity", "academic_structure", "courses", "operations", "environments", "execution", "assignments"],
+    [
+        "audit",
+        "identity",
+        "academic_structure",
+        "courses",
+        "operations",
+        "environments",
+        "execution",
+        "assignments",
+        "knowledge",
+    ],
 )
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде

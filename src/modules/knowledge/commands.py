@@ -1,0 +1,83 @@
+import hashlib
+import re
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+
+from modules.audit import commands as audit
+from modules.audit.contracts import ARTICLE, LECTURE, ObjectRef
+from modules.knowledge.access import require_content
+from modules.knowledge.exceptions import ValidationError
+from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
+
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+CHECKSUM = re.compile(r"[0-9a-f]{64}")
+MARKDOWN_LIMIT = 200_000
+
+
+def load_lecture(actor, course, slug, markdown, attachments, checksum):
+    """Новая неизменяемая версия лекции курса; вложения появятся вместе с storage."""
+    require_content(actor)
+    if not isinstance(course, UUID):
+        raise ValidationError("курс должен быть UUID")
+    _check(slug, markdown, checksum)
+    if attachments != []:
+        raise ValidationError("вложения пока не поддерживаются")
+    with transaction.atomic():
+        lecture = _locked(Lecture, course_uuid=course, slug=slug)
+        number = (lecture.current_version or 0) + 1
+        version = LectureVersion.objects.create(lecture=lecture, number=number, markdown=markdown, checksum=checksum)
+        _switch(lecture, number)
+        data = {"course_uuid": str(course), "slug": slug, "number": number, "checksum": checksum}
+        audit.record(actor, "material.version_loaded", ObjectRef(LECTURE, lecture.uuid), "загрузка лекции", data)
+    return version.to_ref()
+
+
+def load_article(actor, slug, markdown, checksum):
+    """Новая неизменяемая версия статьи справочника."""
+    require_content(actor)
+    _check(slug, markdown, checksum)
+    with transaction.atomic():
+        article = _locked(ReferenceArticle, slug=slug)
+        number = (article.current_version or 0) + 1
+        version = ReferenceArticleVersion.objects.create(
+            article=article, number=number, markdown=markdown, checksum=checksum
+        )
+        _switch(article, number)
+        data = {"slug": slug, "number": number, "checksum": checksum}
+        audit.record(actor, "material.version_loaded", ObjectRef(ARTICLE, article.uuid), "загрузка статьи", data)
+    return version.to_ref()
+
+
+def _locked(model, **key):
+    """Строка материала под блокировкой; параллельная первая загрузка создаёт её один раз."""
+    for _ in range(2):
+        found = model.objects.select_for_update().filter(**key).first()
+        if found:
+            return found
+        try:
+            with transaction.atomic():
+                model.objects.create(**key)
+        except IntegrityError:
+            continue
+    raise RuntimeError("material row is neither found nor created")
+
+
+def _switch(row, number):
+    row.current_version = number
+    row.save(update_fields=["current_version", "updated_at"])
+
+
+def _check(slug, markdown, checksum):
+    if not isinstance(slug, str) or not SLUG.fullmatch(slug):
+        raise ValidationError("slug: строчные латинские буквы, цифры и дефис, до 63 знаков")
+    if not isinstance(markdown, str) or not markdown.strip() or len(markdown) > MARKDOWN_LIMIT or "\x00" in markdown:
+        raise ValidationError(f"текст: от 1 до {MARKDOWN_LIMIT} знаков без нулевых символов")
+    try:
+        raw = markdown.encode()
+    except UnicodeEncodeError:
+        raise ValidationError("текст содержит непарные суррогаты") from None
+    if not isinstance(checksum, str) or not CHECKSUM.fullmatch(checksum):
+        raise ValidationError("checksum: SHA-256 в нижнем регистре")
+    if hashlib.sha256(raw).hexdigest() != checksum:
+        raise ValidationError("checksum не совпал с текстом")

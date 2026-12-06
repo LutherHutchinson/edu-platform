@@ -3,13 +3,13 @@ from uuid import uuid4
 import pytest
 from course_support import ADMIN, make_offering, make_student, make_teacher
 from knowledge_support import content, digest, new_article, new_lecture
-from modules.knowledge import commands
-from modules.knowledge.exceptions import Forbidden, ValidationError
-from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 from people import actor, guest
 
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
+from modules.knowledge import commands
+from modules.knowledge.exceptions import Forbidden, ValidationError
+from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 
 pytestmark = pytest.mark.django_db
 
@@ -101,7 +101,7 @@ def test_other_roles_cannot_load(who):
         {"markdown": "", "checksum": digest("")},
         {"markdown": "   \n ", "checksum": digest("   \n ")},
         {"markdown": None, "checksum": "0" * 64},
-        {"markdown": b"abc", "checksum": digest("abc")},
+        {"markdown": b"abc", "checksum": "0" * 64},
         {"markdown": "a\x00b", "checksum": digest("a b")},
         {"markdown": "a\ud800b", "checksum": "0" * 64},
         {"markdown": "я" * 200_001, "checksum": "0" * 64},
@@ -125,9 +125,9 @@ def test_other_roles_cannot_load(who):
 def test_invalid_lecture_input_is_refused(kw):
     who = content()
     seed = new_lecture(who, uuid4(), "seed", "исходный")
-    args = {"course": uuid4(), "slug": "intro", "attachments": [], "checksum": digest(kw["markdown"] or "")} | kw
-    if "markdown" in kw and kw["markdown"] is None:
-        args["checksum"] = "0" * 64
+    args = {"course": uuid4(), "slug": "intro", "attachments": []} | kw
+    if "checksum" not in args:
+        args["checksum"] = digest(args["markdown"])
 
     with pytest.raises(ValidationError):
         commands.load_lecture(
