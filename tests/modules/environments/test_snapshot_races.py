@@ -1,0 +1,62 @@
+from uuid import uuid4
+
+import pytest
+from cluster_support import clean_cluster, connect_as, db_of, make_ready, run_provision  # noqa: F401
+from concurrency import together
+from people import actor
+
+from modules.environments import commands, queries
+from modules.environments.models import Snapshot
+
+
+def student_sql(db, *statements):
+    with connect_as(db, autocommit=True) as conn:
+        return [
+            row for text in statements for row in (conn.execute(text).fetchall() if text.startswith("SELECT") else [])
+        ]
+
+
+def freeze(who, ref):
+    token = uuid4()
+    commands.freeze(who, ref.uuid, ref.generation, token)
+    return token
+
+
+pytestmark = [pytest.mark.usefixtures("committed", "clean_cluster")]
+
+
+# F-SNP-08, C19
+def test_snapshots_of_different_environments_and_restores_of_one_snapshot_run_together():
+    envs = []
+    for i in range(3):
+        _, who, ref = make_ready()
+        student_sql(db_of(ref), "CREATE TABLE mark (n int)", f"INSERT INTO mark VALUES ({i})")
+        envs.append((who, ref, freeze(who, ref)))
+    first_who, first_ref, first_token = envs[0]
+    snap = commands.snapshot(first_who, first_ref.uuid, first_token)
+    teacher = actor("teacher")
+
+    def restore():
+        return commands.create_check_copy(teacher, snap.uuid, uuid4())
+
+    copies = together(restore, 3)
+    for ref in copies:
+        run_provision(ref, 1)
+    shots = []
+
+    def next_snapshot():
+        who, ref, token = envs[len(shots) + 1]
+        shots.append(0)
+        return commands.snapshot(who, ref.uuid, token)
+
+    results = together(next_snapshot, 2)
+
+    assert len({db_of(c) for c in copies}) == 3
+    student_sql(db_of(copies[0]), "UPDATE mark SET n = 100")
+    for c in copies[1:]:
+        assert student_sql(db_of(c), "SELECT n FROM mark") == [(0,)]
+    assert len({r.uuid for r in results}) == 2
+    assert Snapshot.objects.filter(status="ready").count() == 3
+    for who, ref, token in envs:
+        commands.unfreeze(who, ref.uuid, token)
+        assert queries.get(who, ref.uuid).frozen is False

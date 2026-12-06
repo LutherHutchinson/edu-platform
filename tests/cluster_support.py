@@ -19,7 +19,7 @@ SCRIPT = "CREATE TABLE field (id int PRIMARY KEY, name text); INSERT INTO field 
 
 def _names():
     with prov.control() as conn:
-        return {r[0] for r in conn.execute("SELECT datname FROM pg_database WHERE datname LIKE 'env\\_%'")}
+        return {r[0] for r in conn.execute("SELECT datname FROM pg_database WHERE datname ~ '^(env|snap)_'")}
 
 
 @pytest.fixture
@@ -42,6 +42,12 @@ def make_ready(script=SCRIPT):
     gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=ref.generation)
     worker.execute(Operation.objects.get(kind="environments.provision", idempotency_key=f"provision:{gen.uuid}").uuid)
     return user, who, queries.get(who, ref.uuid)
+
+
+def run_provision(ref, number):
+    """Провижининг поколения операцией, как это делает воркер."""
+    gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=number)
+    worker.execute(Operation.objects.get(kind="environments.provision", idempotency_key=f"provision:{gen.uuid}").uuid)
 
 
 def db_of(ref, number=None):
