@@ -2,14 +2,14 @@ from uuid import uuid4
 
 import pytest
 from django.db import ProgrammingError, connection, transaction
-from support import make_template, offering, student
+from env_support import make_template, offering, student
+from people import actor, guest
 
 from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
 from modules.environments.exceptions import Forbidden, NotFound, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Workspace
 from modules.operations.models import Operation
-from people import actor, guest
 
 pytestmark = pytest.mark.django_db
 

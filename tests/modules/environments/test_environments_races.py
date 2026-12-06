@@ -1,8 +1,8 @@
 from uuid import uuid4
 
 import pytest
-from support import make_template, student
-from test_operations_races import together
+from concurrency import together
+from env_support import make_template, student
 
 from modules.environments import commands
 from modules.environments.models import Environment, EnvironmentGeneration, Workspace

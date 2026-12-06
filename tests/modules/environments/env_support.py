@@ -10,7 +10,10 @@ SCRIPT = "CREATE TABLE field (id int PRIMARY KEY, name text);"
 
 def make_template(script=SCRIPT, version="18"):
     return EnvironmentTemplate.objects.create(
-        engine="postgresql", engine_version=version, init_script=script, checksum=hashlib.sha256(script.encode()).hexdigest()
+        engine="postgresql",
+        engine_version=version,
+        init_script=script,
+        checksum=hashlib.sha256(script.encode()).hexdigest(),
     )
 
 

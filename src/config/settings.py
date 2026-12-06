@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "modules.academic_structure",
     "modules.courses",
     "modules.operations",
+    "modules.environments",
 ]
 AUTH_USER_MODEL = "identity.User"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
