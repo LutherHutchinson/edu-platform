@@ -104,12 +104,18 @@ items:
   - WORK-M1A-006
   status: blocked
   acceptance: AC-001-08, 17, 20, 22
-- id: WORK-M1A-009
-  title: Доступность, сроки и материалы
+- id: WORK-M1A-011
+  title: Доступность и проверка доступа
   depends_on:
   - WORK-M1A-006
+  status: draft
+  acceptance: Паспорт WORK-M1A-011 - AC-001-05, 09 и AC-003-01, 04-07, 10, 12; часть G3-01
+- id: WORK-M1A-009
+  title: Сроки и материалы
+  depends_on:
+  - WORK-M1A-011
   status: blocked
-  acceptance: Сценарии WORK-FR-003 и WORK-FR-004, AC-001-05, 09
+  acceptance: Сценарии WORK-FR-003 про сроки (AC-003-02, 03, 08, 09, 11, 13-16) и WORK-FR-004
 - id: WORK-M1A-010
   title: Задания и черновики
   depends_on:
