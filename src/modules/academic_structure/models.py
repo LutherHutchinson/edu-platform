@@ -43,4 +43,29 @@ class GroupMembership(Record):
         ]
 
     def to_membership(self):
-        return Membership(self.uuid, self.user_id, self.group.uuid)
+        return Membership(self.uuid, self.user_id, self.group.uuid, self.version)
+
+
+class StudentTransfer(models.Model):
+    """Неизменяемая запись: приложению выданы только SELECT и INSERT."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, to_field="uuid", db_column="user_uuid", on_delete=models.PROTECT, related_name="+"
+    )
+    from_group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="+")
+    to_group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=500)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        to_field="uuid",
+        db_column="performed_by_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(from_group=models.F("to_group")), name="academic_transfer_moves")
+        ]

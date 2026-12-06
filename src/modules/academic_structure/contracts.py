@@ -15,3 +15,4 @@ class Membership:
     uuid: UUID
     user_uuid: UUID
     group_uuid: UUID
+    version: int
