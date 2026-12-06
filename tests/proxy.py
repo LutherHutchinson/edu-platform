@@ -10,6 +10,7 @@ class Proxy:
     def __init__(self, port, host="127.0.0.1", delay=0.0):
         self._target = (host, port)
         self.delay = delay
+        self.accepted = 0
         self.blackhole = False
         self._open = []
         self._srv = socket.create_server((host, 0))
@@ -31,6 +32,7 @@ class Proxy:
                 client, _ = self._srv.accept()
             except OSError:
                 return
+            self.accepted += 1
             self._open.append(client)
             if self.blackhole:
                 continue
