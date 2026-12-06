@@ -55,7 +55,8 @@ def transfer(actor, user, to_group, reason, expected_version):
     require_transfer(actor)
     reason = _reason(reason)
     with transaction.atomic():
-        target = Group.objects.select_for_update().filter(uuid=to_group).first()
+        # no_key не мешает FK-вставкам в исходную группу, иначе встречные переводы ждут друг друга
+        target = Group.objects.select_for_update(no_key=True).filter(uuid=to_group).first()
         if target is None:
             raise NotFound("group not found")
         current = _locked_active(user)
@@ -63,10 +64,11 @@ def transfer(actor, user, to_group, reason, expected_version):
             return current.to_membership()
         if target.closed_at:
             raise Conflict("group is closed")
-        if current.version != expected_version:
+        if type(expected_version) is not int or current.version != expected_version:
             raise VersionConflict("membership was changed")
         GroupMembership.objects.filter(pk=current.pk).update(ended_at=Now(), updated_at=Now(), version=F("version") + 1)
-        row = GroupMembership.objects.create(user_id=user, group=target)
+        # версия растёт по студенту: перевод по версии, прочитанной до чужого перевода, не пройдёт
+        row = GroupMembership.objects.create(user_id=user, group=target, version=current.version + 1)
         record = StudentTransfer.objects.create(
             user_id=user, from_group=current.group, to_group=target, reason=reason, performed_by_id=actor.user_uuid
         )
@@ -77,7 +79,8 @@ def transfer(actor, user, to_group, reason, expected_version):
 
 
 def _locked_active(user):
-    rows = GroupMembership.objects.select_for_update().select_related("group")
+    # без of блокировалась бы и строка исходной группы, а встречные переводы ждали бы друг друга
+    rows = GroupMembership.objects.select_for_update(of=("self",)).select_related("group")
     current = rows.filter(user_id=user, ended_at=None).first()
     if current is not None:
         return current
