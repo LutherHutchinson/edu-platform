@@ -2,6 +2,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from uuid import uuid4
 
 from edu_runner.capability import AUDIENCE, sign
 
@@ -47,3 +48,32 @@ def post(url, eid, token, **over):
 
 def get(url, eid, token):
     return call(url, "GET", f"/v1/executions/{eid}", token)
+
+
+LIMITS = {"timeout_ms": 5000, "max_rows": 1000, "max_bytes": 100000}
+
+
+def run(url, env, sql, wait_ms=5000, limits=None, eid=None):
+    eid = eid or str(uuid4())
+    res = post(url, eid, cap(eid, db=env), db_name=env, sql=sql, wait_ms=wait_ms, limits=limits or LIMITS)
+    return eid, res
+
+
+def poll(url, env, eid, until="running", tries=100):
+    for _ in range(tries):
+        status, data = get(url, eid, cap(eid, db=env))
+        if data["status"] != until:
+            return status, data
+        time.sleep(0.1)
+    raise AssertionError("execution did not finish")
+
+
+def rows_of(prov, env, sql):
+    with prov.control(env, user=env, password=_password(env)) as conn:
+        return conn.execute(sql).fetchall()
+
+
+def _password(env):
+    from modules.environments.provisioner import role_password
+
+    return role_password(env)

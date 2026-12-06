@@ -2,86 +2,16 @@
 
 import json
 import secrets
-import threading
 import time
 from pathlib import Path
 from uuid import uuid4
 
-import pytest
 from concurrency import together
 from django.conf import settings
-from runner_support import KEY, cap, get, post
+from runner_support import LIMITS, cap, get, poll, rows_of, run
 
-from edu_runner.cluster import Cluster, role_password
-from edu_runner.executor import Executor
-from edu_runner.registry import Registry
-from edu_runner.server import make_server
+from edu_runner.cluster import role_password
 from modules.environments import provisioner as platform
-from modules.environments.provisioner import PostgresProvisioner
-
-SCRIPT = """
-CREATE TABLE t (id int PRIMARY KEY, n numeric, s text);
-INSERT INTO t VALUES (1, 1.10, 'north'), (2, NULL, NULL);
-CREATE TABLE big AS SELECT g AS id, repeat('x', 50) AS pad FROM generate_series(1, 100) g;
-CREATE TABLE sink (id int);
-"""
-LIMITS = {"timeout_ms": 5000, "max_rows": 1000, "max_bytes": 100000}
-
-
-@pytest.fixture(scope="module")
-def prov():
-    return PostgresProvisioner()
-
-
-@pytest.fixture
-def env(prov):
-    name = f"env_{secrets.token_hex(8)}"
-    prov.create(name, SCRIPT)
-    yield name
-    prov.drop(name)
-
-
-def cluster(**over):
-    cfg = settings.LEARNING_DB
-    return Cluster(cfg["HOST"], over.get("port", cfg["PORT"]), settings.LEARNING_ROLE_KEY.encode())
-
-
-@pytest.fixture
-def serve(tmp_path):
-    started = []
-
-    def start(port=None, path=None):
-        registry = Registry(path or tmp_path / "registry.sqlite")
-        executor = Executor(registry, cluster(**({"port": port} if port else {})))
-        server = make_server(("127.0.0.1", 0), KEY, registry, executor)
-        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
-        started.append(server)
-        return f"http://127.0.0.1:{server.server_port}"
-
-    yield start
-    for server in started:
-        server.shutdown()
-        server.server_close()
-
-
-def run(url, env, sql, wait_ms=5000, limits=None, eid=None):
-    eid = eid or str(uuid4())
-    res = post(url, eid, cap(eid, db=env), db_name=env, sql=sql, wait_ms=wait_ms, limits=limits or LIMITS)
-    return eid, res
-
-
-def poll(url, env, eid, until="running"):
-    for _ in range(100):
-        status, data = get(url, eid, cap(eid, db=env))
-        if data["status"] != until:
-            return status, data
-        time.sleep(0.1)
-    raise AssertionError("execution did not finish")
-
-
-def rows_of(prov, env, sql):
-    with prov.control(env) as conn:
-        return conn.execute(sql).fetchall()
 
 
 def test_role_password_matches_the_platform():
@@ -178,9 +108,8 @@ def test_unreachable_cluster_is_an_infrastructure_error(serve, env):
 
 
 # F-RUN-12
-def test_dropped_database_is_an_infrastructure_error(serve, prov):
-    name = f"env_{secrets.token_hex(8)}"
-    prov.create(name, SCRIPT)
+def test_dropped_database_is_an_infrastructure_error(serve, env, prov):
+    name = env
     prov.drop(name)
     url = serve()
 
