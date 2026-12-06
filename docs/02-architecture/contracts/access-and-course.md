@@ -47,7 +47,7 @@
 | reject_join(request) | преподаватель области | статус rejected | conflict | AC-001-18, 21 |
 | set_availability(offering, group, target, opens_at, closes_at, expected_version) | преподаватель группы | правило доступности; target: тип и uuid, в M1a тип только `resource`; expected_version пуст при создании, иначе версия правила; возвращает правило с новой версией | validation, forbidden, not_found, version_conflict | AC-003-01, 05, 06, 07, 12 |
 | set_deadline(scope, assignment, due_at, cutoff_at, reason, expected_number) | преподаватель группы | новая версия Deadline; scope: группа или enrollment | validation, version_conflict | AC-003-02, 03, 05, 06, 12, 15 |
-| check_access(enrollment, target, at) | модули | доступно или нет по серверному времени | not_found | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
+| check_access(user, offering, target, at) | модули от имени самого студента | доступно (возврат None) или not_found по времени `at` с часовым поясом; user должен совпадать с актором, иначе forbidden; одинаковый not_found для всех причин отказа | forbidden, not_found, validation | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
 | effective_deadline(enrollment, assignment) | модули | личная версия, иначе групповая; due_at, cutoff_at, uuid | | AC-003-08, 09, 13; AC-002-08, 09; AC-009-19 |
 | teaches(actor, enrollment) | модули и workflows | да или нет по текущей группе | | AC-002-03, 05; AC-001-19, 20 |
 

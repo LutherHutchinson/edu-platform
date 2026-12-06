@@ -38,7 +38,7 @@
 | Команда | Уточнение | Причина |
 |---|---|---|
 | set_availability(offering, group, target, opens_at, closes_at, expected_version) | `target` составной: тип и uuid; `expected_version` пуст при первом создании правила; возвращает правило с новой версией | модель хранит target_type и target_uuid, версия нужна для AC-003-12 |
-| check_access(enrollment, target, at) | `enrollment` заменяется на `user, offering`; группа берётся из активного GroupMembership; результат: разрешено или not_found | Enrollment внутренний для courses, снаружи его uuid не раскрывается |
+| check_access(user, offering, target, at) | `enrollment` заменяется на `user, offering`; группа берётся из активного GroupMembership; успех возвращает None, отказ not_found; `user` должен совпадать с актором (forbidden), `at` с часовым поясом (validation) | Enrollment внутренний для courses, снаружи его uuid не раскрывается; проверка чужого доступа персоналом вне среза |
 
 ## Правила среза
 - Менять доступность может преподаватель с MFA, назначенный на поток и группу правила (или на весь поток). Чужой поток отвечает not_found, чужая группа своего потока forbidden (как `require_area` в WORK-M1A-006), студент и роль без права teacher получают forbidden
@@ -70,7 +70,7 @@
 | Срез | Содержимое | Сценарии |
 |---|---|---|
 | 1 | контракты, модель, миграция и grants, set_availability | F-AVL-01..08 |
-| 2 | check_access | F-AVL-09..14, AC-001-05, 09 |
+| 2 | check_access | F-AVL-09..14, 16, AC-001-05, 09 |
 | 3 | ссылки на странице входа, `.env.example` | F-AVL-15 |
 
 ## Сценарии
@@ -92,6 +92,7 @@ ID `F-AVL-*` действуют только внутри этой задачи.
 | F-AVL-12 | N | Правила нет; интервал не начался или закончился | check_access | not_found (AC-003-04) |
 | F-AVL-13 | B | `at` равно opens_at; `at` равно closes_at | check_access | Включительно доступно; на closes_at уже нет |
 | F-AVL-14 | B | Открыто группе А, закрыто группе Б | check_access студента Б | not_found (AC-003-10) |
+| F-AVL-16 | N | Актор не совпадает с user; гость; `at` без часового пояса | check_access | forbidden; validation |
 | F-AVL-15 | P | Страница входа | Открытие | Есть ссылки на `/courses/join` и `/teaching` |
 
 ## Тесты и RED/GREEN
