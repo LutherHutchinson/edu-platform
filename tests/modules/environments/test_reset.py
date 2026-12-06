@@ -2,13 +2,13 @@ from uuid import uuid4
 
 import pytest
 from env_support import make_template, offering, student
+from people import guest
 
 from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
 from modules.environments.exceptions import Conflict, NotFound, ValidationError, VersionConflict
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.operations.models import Operation
-from people import guest
 
 pytestmark = pytest.mark.django_db
 

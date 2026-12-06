@@ -30,6 +30,7 @@ def test_begin_creates_queued_operation():
     op = begin()
 
     assert op.status == "queued"
+    assert (op.kind, op.key) == ("test.kind", "k1")
     assert op.attempts == 0
     assert Operation.objects.get(uuid=op.uuid).payload_hash == HASH
 

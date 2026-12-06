@@ -14,6 +14,7 @@ from config.celery import app
 from modules.environments import commands, queries
 from modules.environments.models import EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner, role_password
+from modules.operations import worker
 
 pytestmark = pytest.mark.usefixtures("committed")
 
@@ -42,6 +43,8 @@ def running_worker():
 def wait_ready(who, env_uuid, generation, timeout=30):
     end = monotonic() + timeout
     while monotonic() < end:
+        # в рабочей системе это делает celery beat
+        worker.sweep()
         ref = queries.get(who, env_uuid)
         if (ref.status, ref.generation) == ("ready", generation):
             return ref
@@ -52,6 +55,7 @@ def wait_ready(who, env_uuid, generation, timeout=30):
 def wait_gone(name, timeout=30):
     end = monotonic() + timeout
     while monotonic() < end:
+        worker.sweep()
         with prov.control() as conn:
             if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone():
                 return

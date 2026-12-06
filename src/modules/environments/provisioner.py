@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import re
+import time
 from contextlib import contextmanager
 
 import psycopg
@@ -12,6 +13,8 @@ NAME = re.compile(r"env_[0-9a-f]{16}")
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 CONNECTION_LIMIT = 3
 READY = "environment ready"
+DROP_TRIES = 5
+DROP_PAUSE = 0.3
 
 
 def role_password(name):
@@ -46,8 +49,13 @@ class PostgresProvisioner:
                 # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
                 conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
                 conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [name])
-            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+            self._drop_database(conn, name)
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+    def exists(self, name):
+        _check(name)
+        with self.control() as conn:
+            return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
 
     def ready(self, name):
         """Построена до конца: отметка в комментарии базы ставится последним шагом."""
@@ -71,6 +79,18 @@ class PostgresProvisioner:
             autocommit=True,
         ) as conn:
             yield conn
+
+    def _drop_database(self, conn, name):
+        query = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        for attempt in range(DROP_TRIES):
+            try:
+                conn.execute(query)
+                return
+            except (psycopg.errors.InsufficientPrivilege, psycopg.errors.ObjectInUse):
+                # FORCE не может остановить служебный процесс (например autovacuum), на следующей попытке его уже нет
+                if attempt == DROP_TRIES - 1:
+                    raise
+                time.sleep(DROP_PAUSE)
 
     def _create_role(self, conn, name):
         role = sql.Identifier(name)

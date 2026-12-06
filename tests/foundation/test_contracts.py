@@ -13,8 +13,7 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 DEFERRED = {
     "set_deadline",
     "effective_deadline",
-    # environments: reset в срезе 3 WORK-M1A-012, остальное в задачах снимков и архивации
-    "reset",
+    # environments: снимки и архивация в следующих задачах
     "snapshot",
     "create_check_copy",
     "archive_idle",
@@ -23,6 +22,8 @@ DEFERRED = {
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
+# реестры operations заполняются при старте процесса, пользовательского контекста там нет
+NO_ACTOR = {"operations": {"register", "subscribe"}}
 
 
 def documented(module):
@@ -53,7 +54,7 @@ def implemented(module):
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде
     expected = {
-        name: args if args[:1] == ["actor"] or name in BUILDS_ACTOR else ["actor", *args]
+        name: args if args[:1] == ["actor"] or name in BUILDS_ACTOR | NO_ACTOR.get(module, set()) else ["actor", *args]
         for name, args in documented(module).items()
     }
 

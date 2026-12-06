@@ -1,20 +1,17 @@
 """Провижининг и сверка на настоящем учебном кластере; воркер вызывается напрямую, без брокера."""
 
-from uuid import UUID
+from uuid import uuid4
 
 import psycopg
 import pytest
 from django.conf import settings
 from env_support import make_template, offering, student
-from uuid import uuid4
 
 from modules.environments import commands, provisioning, queries
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner, role_password
-from modules.operations import commands as operations
 from modules.operations import worker
 from modules.operations.models import Operation
-from people import actor
 
 pytestmark = pytest.mark.django_db
 

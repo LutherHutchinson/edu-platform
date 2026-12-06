@@ -17,6 +17,7 @@ STATUSES = (QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED)
 class OperationRef:
     uuid: UUID
     kind: str
+    key: str
     status: str
     attempts: int
     result_ref: str

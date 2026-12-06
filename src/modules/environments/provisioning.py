@@ -1,0 +1,74 @@
+import psycopg
+from django.db.models import F
+from django.db.models.functions import Now
+
+from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
+from modules.environments.models import Environment, EnvironmentGeneration
+from modules.environments.provisioner import PostgresProvisioner
+from modules.operations import commands as operations
+from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from modules.operations.exceptions import HandlerFailed
+
+PROVISION = "environments.provision"
+DROP = "environments.drop"
+# после этого числа неудачных попыток среда объявляется failed и ждёт сброса
+MAX_ATTEMPTS = 3
+
+provisioner = PostgresProvisioner()
+
+
+def register_kinds():
+    """Виды операций регистрируются при старте процесса; оба идемпотентны, повтор безопасен."""
+    operations.register(PROVISION, provision, reconcile_provision, True)
+    operations.register(DROP, drop, reconcile_drop, True)
+
+
+def provision(ref, attempt=1, beat=None):
+    gen = _generation(ref.key, "provision:")
+    try:
+        provisioner.create(gen.db_name, gen.environment.template.init_script)
+    except psycopg.Error as err:
+        if attempt >= MAX_ATTEMPTS:
+            _mark(gen, FAILED, (PROVISIONING, RESETTING))
+            raise HandlerFailed("provision_failed") from err
+        raise
+    return _open(gen)
+
+
+def reconcile_provision(ref):
+    gen = _generation(ref.key, "provision:")
+    if provisioner.ready(gen.db_name):
+        return Outcome(DONE, _open(gen))
+    return Outcome(NOT_DONE)
+
+
+def drop(ref, attempt=1, beat=None):
+    provisioner.drop(ref.key.removeprefix("drop:"))
+    return "dropped"
+
+
+def reconcile_drop(ref):
+    if provisioner.exists(ref.key.removeprefix("drop:")):
+        return Outcome(NOT_DONE)
+    return Outcome(DONE, "dropped")
+
+
+def _open(gen):
+    """Среда открывается, только если это её текущее поколение; устаревшая база сносится."""
+    if _mark(gen, READY, (PROVISIONING, RESETTING)):
+        return "ready"
+    if Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status=READY).exists():
+        return "ready"
+    provisioner.drop(gen.db_name)
+    return "stale"
+
+
+def _mark(gen, status, current):
+    return Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status__in=current).update(
+        status=status, version=F("version") + 1, updated_at=Now()
+    )
+
+
+def _generation(key, prefix):
+    name = key.removeprefix(prefix)
+    return EnvironmentGeneration.objects.select_related("environment__template").get(db_name=name)
