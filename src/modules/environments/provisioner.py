@@ -55,7 +55,16 @@ class PostgresProvisioner(SnapshotCopier):
                 conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
                 conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [name])
             self._drop_database(conn, name)
+            self._return_databases(conn, name)
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+    def _return_databases(self, conn, name):
+        """База среды, оставшаяся за держателем снимка после прерванной передачи, возвращается её роли."""
+        query = "SELECT datname FROM pg_database WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = %s)"
+        for (db,) in conn.execute(query, [name]).fetchall():
+            owner = db.removesuffix(FROZEN_SUFFIX)
+            if db != name and conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [owner]).fetchone():
+                conn.execute(sql.SQL("ALTER DATABASE {} OWNER TO {}").format(sql.Identifier(db), sql.Identifier(owner)))
 
     def exists(self, name):
         _check(name)
@@ -104,6 +113,7 @@ class PostgresProvisioner(SnapshotCopier):
             try:
                 self._rename(conn, name, name + FROZEN_SUFFIX)
             except psycopg.errors.ObjectInUse:
+                time.sleep(POLL_PAUSE)
                 continue
         raise FreezeFailed("backends are not confirmed gone")
 

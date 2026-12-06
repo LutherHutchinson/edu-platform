@@ -18,7 +18,10 @@ log = logging.getLogger(__name__)
 
 def cleanup():
     """Убирает брошенные копии: старые недостроенные и остатки неудачных снимков; готовые не трогает."""
-    cutoff = timezone.now() - timedelta(seconds=settings.SNAPSHOTS["abandon_s"])
+    limits = settings.SNAPSHOTS
+    # брошенной копия считается не раньше, чем успеют отработать все шаги живого снимка
+    age = max(limits["abandon_s"], limits["queue_s"] + limits["transfer_s"] + limits["copy_s"])
+    cutoff = timezone.now() - timedelta(seconds=age)
     for snap in Snapshot.objects.select_related("environment").filter(status=PREPARING, updated_at__lt=cutoff):
         _safely(snapshots.abandon, snap)
     for snap in Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED)):
@@ -30,12 +33,12 @@ def recover():
     cutoff = timezone.now() - timedelta(seconds=settings.SNAPSHOTS["hold_s"])
     for env in Environment.objects.filter(frozen_by__isnull=False, frozen_at__lt=cutoff):
         token = env.frozen_by
-        if not _building(env, token):
-            _safely(_thaw, env, token)
+        _safely(_thaw, env, token)
 
 
 def _thaw(env, token):
-    snapshots.release(env, token)
+    if not snapshots.release(env, token, unless=lambda: _building(env, token)):
+        return
     with transaction.atomic():
         audit.record(
             ActorContext(user_uuid=None, correlation_id=uuid4()),

@@ -74,7 +74,7 @@ def reset(actor, environment, expected_generation, source):
     if source != TEMPLATE and not isinstance(source, SnapshotRef):
         raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
-    snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid)
+    snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")
     with transaction.atomic():
@@ -102,9 +102,10 @@ def reset(actor, environment, expected_generation, source):
     return env.to_ref()
 
 
-def _own_snapshot(actor, snapshot):
+def _own_snapshot(actor, snapshot, env):
+    """Готовый снимок этой же среды: чужая среда того же владельца не подменяет начальное состояние."""
     row = Snapshot.objects.filter(
-        uuid=snapshot, status=SNAPSHOT_READY, environment__workspace__owner_id=actor.user_uuid
+        uuid=snapshot, status=SNAPSHOT_READY, environment=env, environment__workspace__owner_id=actor.user_uuid
     ).first()
     if row is None or actor.user_uuid is None:
         raise NotFound("snapshot is not available")
@@ -231,6 +232,8 @@ def create_check_copy(actor, snapshot, run):
             _new_generation(actor, env, 1, snap)
         else:
             env = ws.environment
+            if EnvironmentGeneration.objects.get(environment=env, number=1).restored_from_id != snap.pk:
+                raise Conflict("run is already used with another snapshot")
     return env.to_ref()
 
 

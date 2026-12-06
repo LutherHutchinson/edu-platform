@@ -138,7 +138,7 @@ class Snapshot(models.Model):
             models.CheckConstraint(condition=_in("status", SNAPSHOT_STATUSES), name="snapshot_status_known"),
             models.UniqueConstraint(
                 fields=["environment", "token"],
-                condition=~models.Q(status="failed"),
+                condition=~models.Q(status__in=("failed", "abandoned")),
                 name="snapshot_token_unique",
             ),
             models.CheckConstraint(

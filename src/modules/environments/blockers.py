@@ -3,7 +3,6 @@ import threading
 import time
 from contextlib import contextmanager
 
-import psycopg
 from psycopg import sql
 
 # меньше клиентских дедлайнов: сервер сам снимает ожидание и не копит брошенные backend
@@ -51,7 +50,7 @@ def _watch_blockers(prov, waiter, done):
                 while not done.wait(WATCH_INTERVAL):
                     _end_holders(conn, waiter, held)
                     _end_stalled(conn, waiter, stalled)
-        except psycopg.Error as err:
+        except Exception as err:
             # на ожидание барьера lock_timeout не действует, поэтому наблюдатель не сдаётся
             log.warning("lock watcher failed: waiter=%s err=%r", waiter, err)
             done.wait(WATCH_RETRY)

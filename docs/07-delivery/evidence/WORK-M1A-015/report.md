@@ -86,3 +86,28 @@
 Решение 6 паспорта (когда допустимо «G1-06 verified»): сценарии зелёные в трёх прогонах (выполнено), измерения записаны (выполнено), ревью без блокирующих замечаний (не выполнено), открытые риски перечислены (ниже). Рекомендация: статус G1-06 не менять, пока P1-1 и P1-2 не закрыты тестами с реальным убийством процесса и серия из трёх прогонов не повторена. Статус меняете вы.
 
 Открытые риски по решению 5: резервное копирование и контроль целостности снимков, квота места и срок хранения, перенос между мажорными версиями PostgreSQL, общая таблица блокировок кластера (`max_locks_per_transaction` не менее 256 не внесён в конфигурацию кластера), права студента на роль чужой среды в копии. Не закрыты также P2 ревью (P2-1..P2-5) и восемь P3.
+
+## Исправления по ревью
+RED: коммит `623b96d` (13 новых или изменённых сценариев падали по ожидаемой причине), затем GREEN.
+
+| Замечание | Что сделано | Сценарий |
+|---|---|---|
+| P1-1 | Строка `abandoned` не держит токен (миграция 0009), в `take_snapshot` отдельное `NotFrozen`: повтор после гибели доводит снимок; любой сбой после копирования (включая публикацию) помечает строку failed и сносит копию | `test_retry_after_a_crash_after_the_copy_still_makes_the_snapshot`, `test_failure_while_publishing_marks_...` |
+| P1-2 | `drop` перед удалением роли возвращает её роли базы среды, оставшиеся за держателем после прерванной передачи | `test_cleanup_gives_the_source_database_back_after_an_interrupted_transfer` |
+| P2-1 | `release` и `recover` проверяют токен и действуют под блокировкой строки среды; `recover` повторно проверяет недостроенную копию под блокировкой | `test_late_release_does_not_undo_a_newer_freeze` |
+| P2-2 | Публикация только из preparing, иначе `Unavailable` и копия сносится | `test_abandoned_row_is_never_published_as_ready` |
+| P2-3 | Триггер (миграция 0010): готовый, неудавшийся и брошенный снимок не меняет состояние и размер | `test_database_refuses_to_move_a_ready_snapshot_out_of_ready` |
+| P2-4 | `max_locks_per_transaction=256` в `deploy/compose.yaml` и в локальном кластере прогонов (перезапущен), тест проверяет значение; срок брошенной копии не меньше суммы `queue_s`, `transfer_s`, `copy_s` | `test_learning_cluster_lock_table_fits_the_object_limit`, `test_cleanup_cutoff_is_not_shorter_than_the_steps_of_a_snapshot` |
+| P2-5 | Раздел среза 4, команда и состав в `run-N.txt`, причина сбоя teardown, риски (см. срез 4) | отчёт |
+| P3-1 | Сброс только из снимка своей среды | `test_reset_refuses_a_snapshot_of_another_environment_of_the_same_owner` |
+| P3-2 | Тот же `run` с другим снимком даёт conflict | `test_check_copy_for_the_same_run_refuses_another_snapshot` |
+| P3-5 | Пауза при повторе после `ObjectInUse` в freeze | без отдельного теста |
+| P3-6 | Наблюдатель переживает любую ошибку, не только psycopg | `test_watcher_error_does_not_stop_dropping[KeyError]` |
+| P3-7 | Убраны пустая проверка и допуск `in (...)` | правки тестов |
+| P3-8 | Тест на политики роли среды и `pg_default_acl` | `test_restored_copy_keeps_policies_and_default_privileges` |
+
+Причина сбоя teardown в `first-attempt/run-2.txt`: `DROP DATABASE ... WITH (FORCE)` в фикстуре не смог завершить служебный процесс кластера (`permission denied to terminate process`, вероятно autovacuum), продуктовый `drop` такие отказы повторяет, фикстура теперь тоже.
+
+Не исправлено: P3-3 (токен можно использовать для повторной заморозки после `unfreeze`, заморозку заберёт `recover`), P3-4 (лимит времени передачи: `statement_timeout` каждой команды равен всему сроку, худший случай около двух лимитов; реального сценария с широкими политиками нет), P3-6 в части «платформенная сессия вместе со студентом» (не перенесено из эксперимента), зомби-воркер с живой копией: `abandon_unfinished` в `run` не смотрит на возраст.
+
+Проверки: полный набор `pytest` 1566 passed, ruff, `check_arch`, `check_docs` зелёные. Три прогона после исправлений: `pytest tests/modules/environments tests/foundation`, по 264 теста, все три без падений, кластер PostgreSQL 18 с `max_locks_per_transaction=256`: [run-1.txt](run-1.txt), [run-2.txt](run-2.txt), [run-3.txt](run-3.txt). Прогоны до исправлений лежат в `before-review-fixes/` и `first-attempt/`. Повторное независимое ревью исправлений не проводилось. Реальная гибель процесса воркера (SIGKILL) по-прежнему имитируется остатком, а не убийством.

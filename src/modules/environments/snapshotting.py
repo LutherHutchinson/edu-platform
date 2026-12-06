@@ -2,7 +2,7 @@ import logging
 from uuid import UUID, uuid4
 
 from modules.environments import snapshots
-from modules.environments.exceptions import Conflict, ValidationError
+from modules.environments.exceptions import ValidationError
 from modules.environments.models import Environment, Snapshot
 from modules.environments.provisioning import MAX_ATTEMPTS
 from modules.operations.contracts import DONE, NOT_DONE, Outcome
@@ -18,7 +18,7 @@ def run(ref, attempt=1, beat=None):
     snapshots.abandon_unfinished(env, token)
     try:
         snap = snapshots.take_snapshot(ActorContext(user_uuid=None, correlation_id=uuid4()), env, token)
-    except Conflict as err:
+    except snapshots.NotFrozen as err:
         raise HandlerFailed("not_frozen") from err
     except ValidationError as err:
         # слишком большая база не поместится и со второй попытки

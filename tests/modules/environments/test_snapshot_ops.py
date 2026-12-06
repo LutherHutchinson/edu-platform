@@ -378,7 +378,7 @@ def test_cleanup_gives_the_source_database_back_after_an_interrupted_transfer(mo
 
     row.refresh_from_db()
     assert row.status == "abandoned" and snapshot_roles() == []
-    assert admin_owner(db_of(ref) + "_frz") != row.db_name
+    assert admin_owner(db_of(ref)) == db_of(ref)
     assert queries.get(who, ref.uuid).frozen is False
     with connect_as(db_of(ref)) as conn:
         assert conn.execute("SELECT count(*) FROM field").fetchone() == (1,)
