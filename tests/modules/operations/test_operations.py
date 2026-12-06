@@ -5,7 +5,7 @@ from django.db import ProgrammingError, connection, transaction
 from people import actor
 
 from modules.operations import commands
-from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound
+from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
 from modules.operations.models import Operation
 
 pytestmark = pytest.mark.django_db
@@ -196,3 +196,15 @@ def test_row_holds_no_payload_columns():
     names = {f.name for f in Operation._meta.get_fields()}
 
     assert not {"payload", "sql", "data", "text"} & names
+
+
+@pytest.mark.parametrize(
+    "kind, key, payload",
+    [("", "k", HASH), ("test.kind", "", HASH), ("k" * 51, "k", HASH), ("test.kind", "k" * 101, HASH)]
+    + [("test.kind", "k", bad) for bad in ("", "a" * 63, "A" * 64, "z" * 64)],
+)
+def test_begin_validates_input(kind, key, payload):
+    with pytest.raises(ValidationError):
+        commands.begin(WHO, kind, key, payload)
+
+    assert not Operation.objects.exists()
