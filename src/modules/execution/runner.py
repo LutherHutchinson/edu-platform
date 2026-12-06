@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 
-from modules.execution.capability import issue
+from modules.execution.capability import TTL, issue
 
 CONNECT_TIMEOUT = 3.0
 
@@ -25,14 +25,23 @@ class Reply:
 
 
 class RunnerClient:
-    def __init__(self, url, key, margin=3.0):
+    def __init__(self, url, key, margin=3.0, ttl=TTL):
         parts = urlsplit(url)
+        if parts.scheme != "http":
+            raise ValueError("runner url must use plain http inside the private network")
         self._host, self._port = parts.hostname, parts.port or 80
         self._key = key
         self._margin = margin
+        self._ttl = ttl
 
     def execute(self, req):
-        token = issue(self._key, db_name=req["db_name"], generation=req["generation"], execution_id=req["execution_id"])
+        token = issue(
+            self._key,
+            ttl=self._ttl,
+            db_name=req["db_name"],
+            generation=req["generation"],
+            execution_id=req["execution_id"],
+        )
         return self._call("POST", "/v1/executions", token, req, req["wait_ms"] / 1000)
 
     def state(self, execution_id, db_name, generation):
@@ -51,10 +60,10 @@ class RunnerClient:
         return self._call("DELETE", f"/v1/sessions/{session_id}", token)
 
     def _exec_token(self, execution_id, db_name, generation):
-        return issue(self._key, db_name=db_name, generation=generation, execution_id=execution_id)
+        return issue(self._key, ttl=self._ttl, db_name=db_name, generation=generation, execution_id=execution_id)
 
     def _session_token(self, session_id, db_name, generation):
-        return issue(self._key, db_name=db_name, generation=generation, session_id=session_id)
+        return issue(self._key, ttl=self._ttl, db_name=db_name, generation=generation, session_id=session_id)
 
     def _call(self, method, path, token, body=None, wait=5.0):
         conn = http.client.HTTPConnection(self._host, self._port, timeout=CONNECT_TIMEOUT)
@@ -68,7 +77,10 @@ class RunnerClient:
         try:
             conn.request(method, path, json.dumps(body) if body is not None else None, headers)
             resp = conn.getresponse()
-            return Reply(resp.status, json.loads(resp.read() or b"{}"))
+            body = json.loads(resp.read() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("reply is not an object")
+            return Reply(resp.status, body)
         except (OSError, http.client.HTTPException, ValueError) as err:
             # после начала отправки исход неизвестен, в том числе при разборе ответа
             raise RunnerUnavailable(sent=True) from err
@@ -77,4 +89,6 @@ class RunnerClient:
 
 
 def client():
-    return RunnerClient(settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY.encode())
+    return RunnerClient(
+        settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY.encode(), ttl=settings.EXECUTION["capability_ttl"]
+    )

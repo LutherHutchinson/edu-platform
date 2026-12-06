@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 
@@ -62,6 +63,16 @@ def fake(settings):
 
 def run(env, sql="SELECT 1", key="k", session=None):
     return commands.run(env.actor, env.ref.uuid, 1, sql, session, key)
+
+
+def settle(env, ref, timeout=10):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        ref = queries.get(env.actor, ref.uuid)
+        if ref.status not in ("accepted", "running", "unknown"):
+            return ref
+        time.sleep(0.1)
+    raise AssertionError(ref)
 
 
 def gen_uuid(env):
@@ -212,10 +223,7 @@ def test_get_with_an_unreachable_runner_marks_open_run_unknown_and_later_finishe
 
     assert queries.get(env.actor, ref.uuid).status == "unknown"
     settings.RUNNER_URL = srv.url
-    end = __import__("time").monotonic() + 10
-    while queries.get(env.actor, ref.uuid).status == "unknown" and __import__("time").monotonic() < end:
-        __import__("time").sleep(0.1)
-    assert queries.get(env.actor, ref.uuid).status == "succeeded"
+    assert settle(env, ref).status == "succeeded"
 
 
 def test_get_when_the_runner_does_not_know_the_run_is_unknown(ready, serve):
@@ -277,10 +285,12 @@ def test_whole_flow_works_under_the_application_role(ready, serve, settings):
     sess = commands.open_session(env.actor, env.ref.uuid, 1)
     inner = run(env, "SELECT 2", key="d", session=sess.uuid)
     closed = commands.close_session(env.actor, sess.uuid)
-    end = __import__("time").monotonic() + 10
-    while queries.get(env.actor, slow.uuid).status in ("accepted", "running", "unknown"):
-        assert __import__("time").monotonic() < end
-        __import__("time").sleep(0.1)
+    settled = settle(env, slow)
 
-    assert (done.status, cancelled.status, inner.status, closed.status) == ("succeeded", "cancelled", "succeeded", "closed")
-    assert queries.get(env.actor, slow.uuid).status == "succeeded"
+    assert (done.status, cancelled.status, inner.status, closed.status) == (
+        "succeeded",
+        "cancelled",
+        "succeeded",
+        "closed",
+    )
+    assert settled.status == "succeeded"

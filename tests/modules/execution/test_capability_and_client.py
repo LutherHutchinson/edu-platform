@@ -151,7 +151,9 @@ def test_client_does_not_wait_longer_than_the_request_allows(runner, database):
 
 def test_settings_have_the_runner_address_and_the_execution_parameters():
     assert settings.RUNNER_URL.startswith("http://")
-    assert {"wait_ms", "timeout_ms", "max_rows", "max_bytes", "capability_ttl", "session_ttl"} <= set(settings.EXECUTION)
+    assert {"wait_ms", "timeout_ms", "max_rows", "max_bytes", "capability_ttl", "session_ttl"} <= set(
+        settings.EXECUTION
+    )
     assert settings.EXECUTION["capability_ttl"] == 30
 
 

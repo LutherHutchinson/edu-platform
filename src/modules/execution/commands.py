@@ -14,19 +14,26 @@ from modules.execution.exceptions import (
     ValidationError,
     VersionConflict,
 )
-from modules.execution.models import SQLSession
+from modules.execution.models import ExecutionJob, SQLSession
 from modules.execution.runner import RunnerUnavailable, client
 
 KEY_LIMIT = 128
+# меньше предела тела запроса runner (1 МБ): JSON раздувает управляющие символы
+SQL_LIMIT = 100_000
+# коды, после которых runner точно не начинал исполнение
+REFUSALS = (400, 401, 403, 404, 409, 413, 429)
 SESSION_LOSS = {"session_expired": EXPIRED, "session_unavailable": LOST, "not_found": LOST}
 
 
 def run(actor, environment, expected_generation, sql, session, idempotency_key):
     """Запись запуска и аудит одной транзакцией до вызова runner; повторной отправки нет ни при каком исходе."""
-    _check(sql, idempotency_key)
+    session = _check(sql, session, idempotency_key)
+    digest = jobs.payload_hash(environment, expected_generation, session, sql)
+    known = ExecutionJob.objects.filter(actor_id=actor.user_uuid, idempotency_key=idempotency_key).first()
+    if known:
+        return _replay(known, digest)
     target = environments.target(actor, environment, expected_generation)
     sess = _open_session_of(actor, session, target) if session else None
-    digest = jobs.payload_hash(environment, target.generation, session, sql)
     with transaction.atomic():
         job, created = jobs.create(actor, target.generation_uuid, sql, idempotency_key, digest, sess)
         if created:
@@ -38,10 +45,15 @@ def run(actor, environment, expected_generation, sql, session, idempotency_key):
                 {"environment": str(environment), "generation": target.generation},
             )
     if not created:
-        if job.payload_hash != digest:
-            raise IdempotencyMismatch("idempotency key is bound to another request")
-        return jobs.to_ref(job)
+        return _replay(job, digest)
     _send(job, target, sql, sess)
+    return jobs.to_ref(job)
+
+
+def _replay(job, digest):
+    """Тот же ключ возвращает прежний запуск без проверки текущего состояния среды и сессии."""
+    if job.payload_hash != digest:
+        raise IdempotencyMismatch("idempotency key is bound to another request")
     return jobs.to_ref(job)
 
 
@@ -89,7 +101,10 @@ def _send(job, target, sql, sess):
 
 
 def _refused(job, reply, sess):
-    code = reply.body.get("error", f"runner_{reply.status}")
+    if reply.status not in REFUSALS:
+        # прокси или сбой runner после доставки: SQL мог исполниться
+        return jobs.finish(job, "unknown")
+    code = str(reply.body.get("error", f"runner_{reply.status}"))[: jobs.CODE_LIMIT]
     jobs.finish(job, "infra_error", code=code, message="runner did not accept the request")
     if reply.status == 429:
         raise RateLimited("runner is busy")
@@ -102,11 +117,14 @@ def _refused(job, reply, sess):
         raise Conflict("session is not available")
 
 
-def _check(sql, key):
-    if not isinstance(sql, str) or not sql.strip():
+def _check(sql, session, key):
+    if not isinstance(sql, str) or not sql.strip() or "\x00" in sql:
         raise ValidationError("sql is required")
+    if len(sql.encode()) > SQL_LIMIT:
+        raise ValidationError("sql is too long")
     if not isinstance(key, str) or not key.strip() or len(key) > KEY_LIMIT:
         raise ValidationError("idempotency key is required")
+    return None if session is None else jobs.as_uuid(session)
 
 
 def open_session(actor, environment, expected_generation):

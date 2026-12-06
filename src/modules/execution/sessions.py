@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from modules.execution.contracts import CLOSED, EXPIRED, LOST, OPEN, SessionRef
 from modules.execution.exceptions import NotFound
+from modules.execution.jobs import as_uuid
 from modules.execution.models import SQLSession
 
 
@@ -15,7 +16,7 @@ def expiry():
 
 def own(actor, session):
     """Сессия автора; чужая и неизвестная дают один отказ."""
-    found = SQLSession.objects.filter(uuid=session, actor_id=actor.user_uuid).first()
+    found = SQLSession.objects.filter(uuid=as_uuid(session), actor_id=actor.user_uuid).first()
     if found is None:
         raise NotFound("session is not available")
     return found

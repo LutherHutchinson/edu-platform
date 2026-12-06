@@ -1,5 +1,6 @@
 import hashlib
 import json
+from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Now
@@ -8,6 +9,7 @@ from modules.execution.contracts import FINAL, OPEN_STATUSES, SUCCEEDED, Executi
 from modules.execution.exceptions import NotFound
 from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult
 
+CODE_LIMIT = 32
 RUNNER_STATUSES = {"running", "succeeded", "sql_error", "infra_error", "cancelled", "unknown"}
 
 
@@ -48,10 +50,21 @@ def finish(job, status, body=None, code="", message=""):
 def apply(job, body):
     """Переносит ответ runner в запись; неожиданный статус считается неизвестным исходом."""
     status = body.get("status")
-    if status not in RUNNER_STATUSES:
-        return finish(job, "unknown")
     error = body.get("error") or {}
-    finish(job, status, body, error.get("code", ""), error.get("message", ""))
+    if status not in RUNNER_STATUSES or not isinstance(error, dict) or (status == SUCCEEDED and not _table(body)):
+        return finish(job, "unknown")
+    finish(job, status, body, str(error.get("code", ""))[:CODE_LIMIT], str(error.get("message", "")))
+
+
+def _table(body):
+    rows, count = body.get("rows"), body.get("row_count")
+    return (
+        isinstance(body.get("columns"), list)
+        and isinstance(rows, list)
+        and type(count) is int
+        and count >= 0
+        and type(body.get("truncated")) is bool
+    )
 
 
 def _result(status, body, code, message):
@@ -80,7 +93,17 @@ def to_ref(job):
 
 def own(actor, execution):
     """Запуск автора; чужой и неизвестный дают один отказ."""
-    job = ExecutionJob.objects.filter(uuid=execution, actor_id=actor.user_uuid).first()
+    job = ExecutionJob.objects.filter(uuid=as_uuid(execution), actor_id=actor.user_uuid).first()
     if job is None:
         raise NotFound("execution is not available")
     return job
+
+
+def as_uuid(value):
+    """Идентификатор не в форме UUID получает тот же отказ, что и неизвестный."""
+    if isinstance(value, UUID):
+        return value
+    try:
+        return UUID(value)
+    except (ValueError, TypeError, AttributeError) as err:
+        raise NotFound("not available") from err
