@@ -1,5 +1,6 @@
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 ROLES = ("teacher", "admin", "content", "transfer_officer")
@@ -44,3 +45,10 @@ class ThrottleAttempt:
 class TotpEnrollment:
     secret: str
     uri: str
+
+
+@dataclass(frozen=True)
+class NewReset:
+    uuid: UUID
+    token: str
+    expires_at: datetime

@@ -6,8 +6,9 @@
 | register(email, password, full_name) | гость | всегда одинаковый ответ, в том числе для занятого email | validation, rate_limited | AC-001-01, 06, 07 |
 | authenticate(email, password, totp) | гость | сессия; сотруднику нужен TOTP | unauthenticated, rate_limited | AC-001-10, 11 |
 | assign_role / revoke_role(user, role, scope) | admin | отзыв действует со следующего запроса | conflict | AC-001-06, 14 |
-| issue_password_reset(user) | преподаватель студенту своей области, admin сотруднику | одноразовая ссылка, показывается один раз | forbidden | AC-001-17, 20 |
-| reset_password(token, password) | гость | меняет пароль, отзывает сессии | validation, conflict | AC-001-08, 17, 22 |
+| issue_password_reset(user) | teacher с MFA обычной учётной записи, admin с MFA сотруднику; область преподавателя проверяет workflow | токен показывается один раз; прежние неиспользованные токены пользователя закрываются | forbidden, not_found | AC-001-17, 20 |
+| reset_password(token, password) | гость | меняет пароль, увеличивает session_epoch; неизвестный, просроченный, использованный токен и токен заблокированного пользователя дают один conflict | validation, conflict | AC-001-08, 17, 22 |
+| find_account(email) | teacher или admin с MFA | UUID учётной записи; прямого веб-доступа нет, используется workflow | forbidden, not_found | AC-001-20 |
 | get_actor(session) | система | ActorContext | unauthenticated | AC-001-14 |
 | find_user(email) | admin с MFA | UUID пользователя | forbidden, not_found | |
 | get_users(users) | teacher или admin с MFA | email и ФИО по списку UUID; прямого веб-доступа нет, область проверяет вызывающий | forbidden | |
@@ -50,7 +51,7 @@
 | set_deadline(scope, assignment, due_at, cutoff_at, reason, expected_number) | преподаватель группы | новая версия Deadline; scope: группа или enrollment | validation, version_conflict | AC-003-02, 03, 05, 06, 12, 15 |
 | check_access(user, offering, target, at) | модули от имени самого студента | доступно (возврат None) или not_found по времени `at` с часовым поясом; user должен совпадать с актором, иначе forbidden; одинаковый not_found для всех причин отказа | forbidden, not_found, validation | AC-003-04, 10, 11; AC-001-05, 09; AC-004-06 |
 | effective_deadline(enrollment, assignment) | модули | личная версия, иначе групповая; due_at, cutoff_at, uuid | | AC-003-08, 09, 13; AC-002-08, 09; AC-009-19 |
-| teaches(actor, enrollment) | модули и workflows | да или нет по текущей группе | | AC-002-03, 05; AC-001-19, 20 |
+| teaches(user) | workflows; teacher с MFA | да, если у студента есть активное зачисление на поток преподавателя и текущая группа студента в области преподавателя (назначение на весь поток покрывает любую группу) | forbidden | AC-002-03, 05; AC-001-19, 20 |
 
 ## knowledge
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |

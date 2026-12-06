@@ -87,13 +87,19 @@ def reexport(src, owner, parts):
     return f"internal import {'.'.join(parts[:4])}"
 
 
+# workflow вызывает публичный слой любых модулей, поэтому DAG зависимостей к нему не применяется
+GLUE = {"config", "workflows"}
+
+
 def violation(owner, parts, deps):
+    if parts[0] == "workflows" and owner not in GLUE:
+        return "modules must not import workflows"
     if parts[0] != "modules":
         return None
     target = parts[1] if len(parts) > 1 else None
     if target == owner:
         return None
-    if target in deps and owner != "config" and target not in deps.get(owner, []):
+    if target in deps and owner not in GLUE and target not in deps.get(owner, []):
         return f"{owner} must not depend on {target}"
     public = PUBLIC | {"urls"} if owner == "config" else PUBLIC
     if len(parts) < 3 or parts[2] not in public:

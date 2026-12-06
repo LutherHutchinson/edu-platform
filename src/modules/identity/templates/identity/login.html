@@ -9,6 +9,7 @@
     <button type="submit">Выйти</button>
   </form>
   <p><a href="{% url 'courses:join' %}">Вступить в курс</a> <a href="{% url 'courses:teaching' %}">Мои потоки</a></p>
+  <p><a href="{% url 'identity:events' %}">События учётной записи</a> <a href="{% url 'workflows:issue' %}">Выдать ссылку сброса пароля</a></p>
 {% else %}
   <form method="post" action="{% url 'identity:login' %}">
     {% csrf_token %}

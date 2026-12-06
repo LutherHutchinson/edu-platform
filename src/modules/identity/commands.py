@@ -1,5 +1,7 @@
 import re
+import secrets
 import unicodedata
+from datetime import timedelta
 from uuid import UUID
 
 from django.conf import settings
@@ -10,12 +12,14 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 from django.db.models.functions import Now
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from modules.audit import commands as audit
 from modules.audit.contracts import USER, ObjectRef
 from modules.identity import throttle
 from modules.identity import totp as otp
-from modules.identity.contracts import ROLES, SessionData, ThrottleAttempt, TotpEnrollment
+from modules.identity.contracts import ROLES, NewReset, SessionData, ThrottleAttempt, TotpEnrollment
 from modules.identity.exceptions import (
     Conflict,
     Forbidden,
@@ -23,7 +27,7 @@ from modules.identity.exceptions import (
     Unauthenticated,
     ValidationError,
 )
-from modules.identity.models import RoleAssignment, TotpDevice, User
+from modules.identity.models import PasswordResetToken, RoleAssignment, TotpDevice, User
 
 # длинный пароль превращает Argon2 в способ нагрузить сервер
 MAX_PASSWORD = 128
@@ -35,6 +39,7 @@ FILLERS = {"\u115f", "\u1160", "\u3164", "\uffa0"}
 SOFT_HYPHEN = "\u00ad"
 # точка не даёт чужому счётчику совпасть со счётчиками входа и регистрации
 MODULE_KIND = re.compile(r"[a-z_]+\.[a-z_]+")
+RESET_TTL = timedelta(hours=24)
 
 
 def register(actor, email, password, full_name):
@@ -88,6 +93,54 @@ def revoke_role(actor, user, role, scope):
             raise Conflict("role is not assigned")
         data = _role_data(role, scope_type, scope_uuid)
         _audit(actor, "role.revoked", target, "отзыв роли администратором", data)
+
+
+def issue_password_reset(actor, user):
+    """Токен виден только в ответе; область преподавателя проверяет вызывающий workflow."""
+    if not (actor.mfa_passed and (actor.is_admin or actor.has_role("teacher"))):
+        raise Forbidden("teacher or admin with MFA is required")
+    target = User.objects.filter(uuid=user, status=User.Status.ACTIVE).first()
+    if target is None:
+        raise NotFound("user not found")
+    # сотруднику ссылку выдаёт только админ, обычной учётной записи только преподаватель
+    if not (actor.is_admin if target.is_staff_account else actor.has_role("teacher")):
+        raise Forbidden("this account kind is reset by another role")
+    with transaction.atomic():
+        # блокировка строки пользователя не даёт двум выдачам оставить два действующих токена
+        User.objects.select_for_update().get(pk=target.pk)
+        now = timezone.now()
+        PasswordResetToken.objects.filter(user=target, used_at=None, expires_at__gt=now).update(expires_at=now)
+        token = secrets.token_urlsafe(32)
+        row = PasswordResetToken.objects.create(
+            user=target,
+            token_hash=_token_hash(token),
+            issued_by=User.objects.get(uuid=actor.user_uuid),
+            expires_at=now + RESET_TTL,
+        )
+        data = {"reset_uuid": str(row.uuid), "expires_at": row.expires_at.isoformat()}
+        _audit(actor, "password.reset_issued", target, "выдача ссылки сброса пароля", data)
+    return NewReset(row.uuid, token, row.expires_at)
+
+
+def reset_password(actor, token, password):
+    """Одно условное обновление used_at решает гонку: проигравший получает conflict."""
+    row = _live_token(token)
+    if row is None:
+        raise Conflict("reset link is not valid")
+    _check_new_password(row.user, password)
+    with transaction.atomic():
+        won = PasswordResetToken.objects.filter(pk=row.pk, used_at=None, expires_at__gt=Now()).update(used_at=Now())
+        if not won:
+            raise Conflict("reset link is not valid")
+        changed = User.objects.filter(pk=row.user_id, status=User.Status.ACTIVE).update(
+            password=make_password(password),
+            session_epoch=F("session_epoch") + 1,
+            updated_at=Now(),
+            version=F("version") + 1,
+        )
+        if not changed:
+            raise Conflict("reset link is not valid")
+        _audit(actor, "password.reset_used", row.user, "смена пароля по ссылке", {"reset_uuid": str(row.uuid)})
 
 
 def bootstrap_admin(actor, email):
@@ -155,6 +208,28 @@ def refund_attempts(actor, attempts):
 
 def _is_counter(kind, value, limit):
     return bool(MODULE_KIND.fullmatch(kind) and isinstance(value, str) and value and limit > 0)
+
+
+def _token_hash(token):
+    return salted_hmac("identity.password_reset", token, algorithm="sha256").hexdigest()
+
+
+def _live_token(token):
+    if not isinstance(token, str) or not 20 <= len(token) <= 100:
+        return None
+    rows = PasswordResetToken.objects.select_related("user")
+    now = timezone.now()
+    row = rows.filter(token_hash=_token_hash(token), used_at=None, expires_at__gt=now).first()
+    return row if row and row.user.status == User.Status.ACTIVE else None
+
+
+def _check_new_password(user, password):
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD:
+        raise ValidationError(f"пароль не длиннее {MAX_PASSWORD} символов")
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as err:
+        raise ValidationError(" ".join(err.messages)) from err
 
 
 def _normalize(email):

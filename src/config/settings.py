@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -54,7 +55,14 @@ STAFF_IDLE_TIMEOUT = int(os.environ.get("STAFF_IDLE_TIMEOUT", "1800"))
 STAFF_SESSION_LIMIT = int(os.environ.get("STAFF_SESSION_LIMIT", "43200"))
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
-TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
+# workflows не Django-приложение, поэтому его шаблоны подключены каталогом
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [Path(__file__).resolve().parents[1] / "workflows" / "templates"],
+        "APP_DIRS": True,
+    }
+]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
