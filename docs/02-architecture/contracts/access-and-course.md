@@ -35,6 +35,7 @@
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | offering_course(offering) | преподаватель всего потока | uuid курса потока; преподаватель одной группы получает forbidden | forbidden, not_found | AC-003-14 |
+| course_of(offering) | зачисленный студент, преподаватель потока | uuid курса потока; остальным один not_found | forbidden, not_found | AC-006-01 |
 | get_course(course) | роль content с MFA, admin с MFA | CourseRef для публикации заданий | forbidden, not_found | AC-010-11 |
 | create_course(code, title) | admin с MFA | новый курс | validation, conflict | |
 | create_release(course) | admin с MFA | релиз со следующим номером, rules и published_at пусты | not_found | |

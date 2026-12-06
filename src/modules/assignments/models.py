@@ -3,7 +3,20 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 
-from modules.assignments.contracts import KINDS, LATE_MODES, AssignmentRef, LatePolicyRef, SeriesRef, VersionRef
+from modules.assignments.contracts import (
+    IN_PROGRESS,
+    KINDS,
+    LATE_MODES,
+    SUBMITTED,
+    SUBMITTING,
+    UNFINISHED,
+    AnswerRef,
+    AssignmentRef,
+    AttemptRef,
+    LatePolicyRef,
+    SeriesRef,
+    VersionRef,
+)
 
 
 def _course():
@@ -172,3 +185,78 @@ class LatePolicyVersion(models.Model):
             self.max_penalty,
             self.cap_percent,
         )
+
+
+class Attempt(models.Model):
+    """Попытка студента в потоке; привязана к пользователю и потоку, а не к Enrollment."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, to_field="uuid", db_column="user_uuid", on_delete=models.PROTECT, related_name="+"
+    )
+    offering = models.ForeignKey(
+        "courses.CourseOffering",
+        to_field="uuid",
+        db_column="offering_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    assignment = models.ForeignKey(Assignment, on_delete=models.PROTECT, related_name="attempts")
+    assignment_version = models.ForeignKey(AssignmentVersion, on_delete=models.PROTECT, related_name="attempts")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, default=IN_PROGRESS)
+    environment = models.ForeignKey(
+        "environments.Environment",
+        to_field="uuid",
+        db_column="environment_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "offering", "assignment", "number"], name="assignments_attempt_number"
+            ),
+            models.UniqueConstraint(
+                fields=["user", "offering", "assignment"],
+                condition=models.Q(status__in=UNFINISHED),
+                name="assignments_attempt_one_unfinished",
+            ),
+            models.CheckConstraint(condition=models.Q(number__gte=1), name="assignments_attempt_number_positive"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=(IN_PROGRESS, SUBMITTING, SUBMITTED)), name="assignments_attempt_status"
+            ),
+        ]
+
+    def to_ref(self):
+        return AttemptRef(
+            self.uuid,
+            self.assignment.uuid,
+            self.assignment_version.number,
+            self.number,
+            self.status,
+            self.environment_id,
+        )
+
+
+class AttemptAnswer(models.Model):
+    """Последний черновик слота; история не хранится."""
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    attempt = models.ForeignKey(Attempt, on_delete=models.PROTECT, related_name="answers")
+    slot = models.CharField(max_length=64)
+    content = models.TextField()
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["attempt", "slot"], name="assignments_answer_slot"),
+            models.CheckConstraint(condition=models.Q(revision__gte=1), name="assignments_answer_revision"),
+        ]
+
+    def to_ref(self):
+        return AnswerRef(self.attempt.uuid, self.slot, self.revision)

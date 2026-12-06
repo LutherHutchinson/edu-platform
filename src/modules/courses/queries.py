@@ -145,3 +145,18 @@ def offering_course(actor, offering):
     if area(actor, target) is not None:
         raise Forbidden("the action needs a teacher of the whole offering")
     return target.release.course.uuid
+
+
+def course_of(actor, offering):
+    """Курс потока для зачисленного студента и преподавателя потока; остальным один not_found."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    found = CourseOffering.objects.select_related("release__course").filter(uuid=offering).first()
+    enrolled = found and Enrollment.objects.filter(offering=found, user_id=actor.user_uuid, status="active").exists()
+    teaching = (
+        found
+        and CourseTeacherAssignment.objects.filter(offering=found, user_id=actor.user_uuid, ended_at=None).exists()
+    )
+    if not (enrolled or teaching):
+        raise NotFound("not found")
+    return found.release.course.uuid

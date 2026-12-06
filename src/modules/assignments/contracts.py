@@ -52,3 +52,26 @@ class LatePolicyRef:
     percent_per_day: Decimal | None
     max_penalty: Decimal | None
     cap_percent: Decimal | None
+
+
+IN_PROGRESS = "in_progress"
+SUBMITTING = "submitting"
+SUBMITTED = "submitted"
+UNFINISHED = (IN_PROGRESS, SUBMITTING)
+
+
+@dataclass(frozen=True)
+class AttemptRef:
+    uuid: UUID
+    assignment_uuid: UUID
+    version: int
+    number: int
+    status: str
+    environment_uuid: UUID
+
+
+@dataclass(frozen=True)
+class AnswerRef:
+    attempt_uuid: UUID
+    slot: str
+    revision: int

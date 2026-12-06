@@ -66,7 +66,7 @@ def test_application_role_writes_attempts_and_answers_within_limits():
 
     for statement in (
         "UPDATE assignments_attempt SET number = 9",
-        "UPDATE assignments_attempt SET user_uuid = uuid_generate_v4()",
+        "UPDATE assignments_attempt SET user_uuid = gen_random_uuid()",
         "UPDATE assignments_attemptanswer SET slot = 'x'",
         "UPDATE assignments_attemptanswer SET attempt_id = 0",
         "DELETE FROM assignments_attempt",

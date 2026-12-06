@@ -40,8 +40,12 @@ foreign_keys:
   to: environments.EnvironmentTemplate
 - from: assignments.LatePolicyVersion.set_by
   to: identity.User
-- from: assignments.Attempt.enrollment
-  to: courses.Enrollment
+- from: assignments.Attempt.user
+  to: identity.User
+- from: assignments.Attempt.offering
+  to: courses.CourseOffering
+- from: assignments.LatePolicyVersion.offering
+  to: courses.CourseOffering
 - from: assignments.Attempt.environment
   to: environments.Environment
 - from: assignments.Attempt.submit_operation

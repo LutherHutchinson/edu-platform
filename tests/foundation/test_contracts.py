@@ -20,8 +20,6 @@ DEFERRED = {
     # execution: команды появляются срезами WORK-M1A-013
     "has_open_transaction",
     # assignments: срезы 2 и 3 WORK-M1A-010, остальное в WORK-M1A-009 и далее
-    "start_attempt",
-    "save_answer",
     "accept_submit",
     "complete_submit",
     "fail_submit",

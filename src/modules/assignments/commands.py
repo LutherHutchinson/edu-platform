@@ -3,16 +3,35 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import F, Max
+from django.utils import timezone
 
 from modules.assignments.access import require_content
-from modules.assignments.contracts import CAP, DEDUCTION, KINDS, LATE_MODES, MANUAL
-from modules.assignments.exceptions import Conflict, NotFound, ValidationError, VersionConflict
-from modules.assignments.models import Assignment, AssignmentSeries, AssignmentVersion, LatePolicyVersion
+from modules.assignments.contracts import CAP, DEDUCTION, IN_PROGRESS, KINDS, LATE_MODES, MANUAL, UNFINISHED
+from modules.assignments.exceptions import (
+    AttemptsExhausted,
+    Closed,
+    Conflict,
+    Forbidden,
+    NotFound,
+    ValidationError,
+    VersionConflict,
+)
+from modules.assignments.models import (
+    Assignment,
+    AssignmentSeries,
+    AssignmentVersion,
+    Attempt,
+    AttemptAnswer,
+    LatePolicyVersion,
+)
 from modules.audit import commands as audit
-from modules.audit.contracts import ASSIGNMENT, LATE_POLICY, ObjectRef
+from modules.audit.contracts import ASSIGNMENT, ATTEMPT, LATE_POLICY, ObjectRef
 from modules.courses import queries as courses
+from modules.courses.contracts import Target
+from modules.environments import commands as env_commands
 from modules.environments import queries as environments
+from modules.environments.contracts import PRACTICE
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 TITLE_LIMIT = 200
@@ -188,3 +207,95 @@ def _percent(name, value):
 def _check_number(value):
     if value is not None and (type(value) is not int or value < 0):
         raise ValidationError("expected_number: целое число или пусто")
+
+
+SLOT = re.compile(r"[A-Za-z0-9-]{1,64}")
+ANSWER_BYTES = 1024 * 1024
+MAX_SLOTS = 50
+
+
+def start_attempt(actor, offering, assignment):
+    """Новая попытка студента или его незавершённая; отказ без доступа один и тот же."""
+    _uuid(offering)
+    _uuid(assignment)
+    course = courses.course_of(actor, offering)
+    with transaction.atomic():
+        row = Assignment.objects.filter(uuid=assignment, course_id=course).select_related("series").first()
+        version = row and row.current_version and row.versions.get(number=row.current_version)
+        if not version:
+            raise NotFound("not found")
+        mine = Attempt.objects.filter(user_id=actor.user_uuid, offering_id=offering, assignment=row)
+        _require_open(actor, offering, assignment, closed=mine.exists())
+        unfinished = mine.filter(status__in=UNFINISHED).first()
+        if unfinished:
+            return unfinished.to_ref()
+        count = mine.count()
+        if count >= version.max_attempts:
+            raise AttemptsExhausted("all attempts are used")
+        scope = row.series.uuid if row.series_id else row.uuid
+        env = env_commands.ensure(actor, actor.user_uuid, offering, PRACTICE, scope, version.environment_template_id)
+        try:
+            with transaction.atomic():
+                attempt = Attempt.objects.create(
+                    user_id=actor.user_uuid,
+                    offering_id=offering,
+                    assignment=row,
+                    assignment_version=version,
+                    number=count + 1,
+                    environment_id=env.uuid,
+                )
+        except IntegrityError:
+            # параллельный вызов успел создать попытку раньше
+            return mine.get(status__in=UNFINISHED).to_ref()
+        data = {"offering_uuid": str(offering), "assignment_uuid": str(assignment), "number": attempt.number}
+        data |= {"version": version.number, "environment_uuid": str(env.uuid)}
+        audit.record(actor, "attempt.started", ObjectRef(ATTEMPT, attempt.uuid), "начало попытки", data)
+    return attempt.to_ref()
+
+
+def save_answer(actor, attempt, slot, content, expected_revision):
+    """Черновик слота меняется только по ожидаемой ревизии; в аудит ответы не пишутся."""
+    _uuid(attempt)
+    _check_answer(slot, content, expected_revision)
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    with transaction.atomic():
+        row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
+        if row is None:
+            raise NotFound("attempt not found")
+        if row.status != IN_PROGRESS:
+            raise Conflict("attempt does not accept answers")
+        _require_open(actor, row.offering_id, row.assignment.uuid, closed=True)
+        answer = AttemptAnswer.objects.filter(attempt=row, slot=slot)
+        if expected_revision is None:
+            return _first_answer(row, slot, content)
+        if not answer.filter(revision=expected_revision).update(
+            content=content, revision=F("revision") + 1, updated_at=timezone.now()
+        ):
+            raise VersionConflict("answer was changed")
+        return answer.get().to_ref()
+
+
+def _first_answer(attempt, slot, content):
+    if AttemptAnswer.objects.filter(attempt=attempt, slot=slot).exists():
+        raise VersionConflict("answer was changed")
+    if AttemptAnswer.objects.filter(attempt=attempt).count() >= MAX_SLOTS:
+        raise ValidationError(f"в попытке не больше {MAX_SLOTS} слотов")
+    return AttemptAnswer.objects.create(attempt=attempt, slot=slot, content=content).to_ref()
+
+
+def _require_open(actor, offering, assignment, closed):
+    """Закрытое задание с попыткой даёт closed, без попытки - тот же not_found, что и везде."""
+    try:
+        courses.check_access(actor, actor.user_uuid, offering, Target("assignment", assignment), timezone.now())
+    except NotFound:
+        raise Closed("assignment is closed") if closed else NotFound("not found") from None
+
+
+def _check_answer(slot, content, expected_revision):
+    if not isinstance(slot, str) or not SLOT.fullmatch(slot):
+        raise ValidationError("слот: латинские буквы, цифры и дефис, до 64 знаков")
+    if not isinstance(content, str) or "\x00" in content or len(content.encode()) > ANSWER_BYTES:
+        raise ValidationError("ответ: строка без нулевых символов до 1 МБ")
+    if expected_revision is not None and (type(expected_revision) is not int or expected_revision < 1):
+        raise ValidationError("revision: целое число от 1 или пусто")
