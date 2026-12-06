@@ -51,3 +51,27 @@ def test_application_role_appends_late_policy_but_never_changes_it():
         with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
             with connection.cursor() as cur:
                 cur.execute(statement)
+
+
+def test_application_role_writes_attempts_and_answers_within_limits():
+    from assignment_support import attempt_setup
+
+    env = attempt_setup()
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+
+    attempt = commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid)
+    commands.save_answer(env.student, attempt.uuid, "main", "a", None)
+    commands.save_answer(env.student, attempt.uuid, "main", "b", 1)
+
+    for statement in (
+        "UPDATE assignments_attempt SET number = 9",
+        "UPDATE assignments_attempt SET user_uuid = uuid_generate_v4()",
+        "UPDATE assignments_attemptanswer SET slot = 'x'",
+        "UPDATE assignments_attemptanswer SET attempt_id = 0",
+        "DELETE FROM assignments_attempt",
+        "DELETE FROM assignments_attemptanswer",
+    ):
+        with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(statement)

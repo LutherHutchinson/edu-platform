@@ -61,7 +61,14 @@ def clear_execution():
 def clear_assignments():
     with connection.cursor() as cur:
         if "assignments_assignment" in connection.introspection.table_names(cur):
-            for table in ("latepolicyversion", "assignmentversion", "assignment", "assignmentseries"):
+            for table in (
+                "attemptanswer",
+                "attempt",
+                "latepolicyversion",
+                "assignmentversion",
+                "assignment",
+                "assignmentseries",
+            ):
                 cur.execute(f"DELETE FROM assignments_{table}")
 
 

@@ -1,12 +1,14 @@
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
-from course_support import ADMIN
+from course_support import ADMIN, enroll, interval, make_offering, make_teacher
 from env_support import make_template
 from people import actor, make_user
 
 from modules.assignments import commands
 from modules.courses import commands as courses
+from modules.courses.contracts import Target
 
 
 def content(mfa=True):
@@ -29,3 +31,28 @@ def publish(who, assignment, template=None, **kw):
         who, assignment.uuid, args["statement"], kw.get("engine", template.engine), template.uuid,
         args["max_score"], args["max_attempts"],
     )  # fmt: skip
+
+
+def open_assignment(teacher, offering, assignment, group=0, window=None):
+    """Правило доступности цели assignment для группы потока."""
+    opens, closes = window or interval(start=-1, hours=2)
+    target = Target("assignment", assignment.uuid)
+    courses.set_availability(teacher, offering.uuid, offering.group_uuids[group], target, opens, closes, None)
+
+
+def attempt_setup(count=1, **publish_kw):
+    """Поток, преподаватель, студент в группе 0 и опубликованное открытое задание."""
+    course = make_course()
+    offering = make_offering(count, course=course)
+    teacher, author = make_teacher(offering), content()
+    assignment = new_assignment(author, course)
+    publish(author, assignment, **publish_kw)
+    open_assignment(teacher, offering, assignment)
+    return SimpleNamespace(
+        course=course,
+        offering=offering,
+        teacher=teacher,
+        author=author,
+        assignment=assignment,
+        student=enroll(offering, teacher),
+    )
