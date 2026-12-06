@@ -10,7 +10,8 @@ from modules.identity.models import PasswordResetToken, User
 
 pytestmark = pytest.mark.django_db
 
-LINK = re.compile(r"/password/reset/([\w-]+)")
+LINK = re.compile(r"/password/reset\?token=([\w-]+)")
+CSRF = re.compile(r'name="csrfmiddlewaretoken" value="[^"]+"')
 
 
 def teacher_with_student():
@@ -47,16 +48,15 @@ def test_refusals_look_the_same():
         res = post(signed_in(who), "/password/issue", {"email": email})
         assert res.status_code == 404
         assert "Учётная запись недоступна" in res.content.decode()
-        pages.add(re.sub(r"csrfmiddlewaretoken\S+", "", res.content.decode()))
+        pages.add(CSRF.sub("", res.content.decode()))
 
     assert len(pages) == 1
     assert not PasswordResetToken.objects.exists()
 
 
-@pytest.mark.parametrize("who", [lambda: make_student(), lambda: actor("teacher", mfa=False)])
-def test_only_teacher_with_mfa_issues_link(who):
-    user = make_user()
-    candidate = actor(*who().roles, mfa=who().mfa_passed, user=user.uuid)
+@pytest.mark.parametrize(("roles", "mfa"), [((), True), (("teacher",), False)])
+def test_only_teacher_with_mfa_issues_link(roles, mfa):
+    candidate = actor(*roles, mfa=mfa, user=make_user().uuid)
 
     res = post(signed_in(candidate), "/password/issue", {"email": make_user().email})
 

@@ -20,6 +20,13 @@ def issued():
     return student, reset.token
 
 
+def send(client, token, data):
+    return post(client, "/password/reset", {"token": token, **data})
+
+
+CSRF = re.compile(r'name="csrfmiddlewaretoken" value="[^"]+"')
+
+
 def form(password=NEW_PASSWORD, again=None):
     return {"password": password, "password2": again if again is not None else password}
 
@@ -29,8 +36,8 @@ def test_student_sets_new_password_by_link():
     student, token = issued()
     session = commands.authenticate(guest(), student.email, PASSWORD, "").to_session()
 
-    page = get(signed_in(), f"/password/reset/{token}")
-    res = post(signed_in(), f"/password/reset/{token}", form())
+    page = get(signed_in(), f"/password/reset?token={token}")
+    res = send(signed_in(), token, form())
 
     assert page.status_code == 200
     assert page["Referrer-Policy"] == "no-referrer"
@@ -44,24 +51,24 @@ def test_student_sets_new_password_by_link():
 def test_mismatch_and_weak_password_keep_the_link_alive():
     student, token = issued()
 
-    mismatch = post(signed_in(), f"/password/reset/{token}", form(again="drugoj-parol-9876"))
-    weak = post(signed_in(), f"/password/reset/{token}", form("short"))
+    mismatch = send(signed_in(), token, form(again="drugoj-parol-9876"))
+    weak = send(signed_in(), token, form("short"))
 
     assert (mismatch.status_code, weak.status_code) == (422, 422)
     assert PasswordResetToken.objects.get().used_at is None
-    assert post(signed_in(), f"/password/reset/{token}", form()).status_code == 200
+    assert send(signed_in(), token, form()).status_code == 200
 
 
 # F-RST-07
 def test_bad_links_give_one_page():
     _, used = issued()
-    post(signed_in(), f"/password/reset/{used}", form())
+    send(signed_in(), used, form())
     pages = set()
 
     for token in [used, "x" * 43, "short"]:
-        res = post(signed_in(), f"/password/reset/{token}", form())
+        res = send(signed_in(), token, form())
         assert res.status_code == 409
-        pages.add(re.sub(r"csrfmiddlewaretoken\S+", "", res.content.decode()))
+        pages.add(CSRF.sub("", res.content.decode()))
 
     assert len(pages) == 1
 
@@ -70,8 +77,8 @@ def test_password_and_token_are_not_logged(caplog):
     _, token = issued()
 
     with caplog.at_level("DEBUG"):
-        post(signed_in(), f"/password/reset/{token}", form())
-        post(signed_in(), f"/password/reset/{token}", form())
+        send(signed_in(), token, form())
+        send(signed_in(), token, form())
 
     assert NEW_PASSWORD not in caplog.text
     assert token not in caplog.text
@@ -81,7 +88,7 @@ def test_password_and_token_are_not_logged(caplog):
 def test_post_without_csrf_token_is_refused():
     student, token = issued()
 
-    res = post(signed_in(enforce_csrf_checks=True), f"/password/reset/{token}", form())
+    res = send(signed_in(enforce_csrf_checks=True), token, form())
 
     assert res.status_code == 403
     assert PasswordResetToken.objects.get().used_at is None
@@ -90,7 +97,7 @@ def test_post_without_csrf_token_is_refused():
 # F-RST-15
 def test_student_sees_issue_and_use_in_own_events():
     student, token = issued()
-    post(signed_in(), f"/password/reset/{token}", form())
+    send(signed_in(), token, form())
     client = signed_in(actor(user=student.uuid))
 
     res = get(client, "/account/events")
