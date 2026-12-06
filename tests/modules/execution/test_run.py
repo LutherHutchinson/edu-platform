@@ -267,13 +267,6 @@ def test_bad_idempotency_key_is_refused(ready, key):
         commands.run(env.actor, env.ref.uuid, 1, "SELECT 1", None, key)
 
 
-def test_session_runs_are_not_available_yet(ready):
-    env = ready()
-
-    with pytest.raises(ValidationError):
-        commands.run(env.actor, env.ref.uuid, 1, "SELECT 1", uuid4(), "k")
-
-
 def test_audit_has_ids_but_no_sql_database_names_or_capability(ready, serve, caplog):
     env = ready()
     serve()

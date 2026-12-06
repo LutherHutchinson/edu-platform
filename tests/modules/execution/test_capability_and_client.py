@@ -157,4 +157,5 @@ def test_settings_have_the_runner_address_and_conservative_defaults():
         "max_rows": 1000,
         "max_bytes": 1_000_000,
         "capability_ttl": 30,
+        "session_ttl": 50,
     }
