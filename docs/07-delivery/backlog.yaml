@@ -64,8 +64,15 @@ items:
   depends_on:
   - WORK-M0-009
   - WORK-M1A-012
+  status: in_progress
+  acceptance: Паспорт WORK-M1A-001 - сервис runner; модуль execution в WORK-M1A-013; контракт runner с AC-007-08, отказ прямому подключению к кластеру, выбор схемы по WORK-ADR-001
+- id: WORK-M1A-013
+  title: Модуль execution
+  depends_on:
+  - WORK-M1A-001
+  - WORK-M1A-012
   status: blocked
-  acceptance: Контракт runner с AC-007-08, отказ прямому подключению к кластеру, выбор схемы по WORK-ADR-001
+  acceptance: ExecutionJob, run, get, cancel, open_session, клиент runner; AC-007 в части платформы; выделено из WORK-M1A-001
 - id: WORK-M1A-002
   title: Отправка с состоянием БД
   depends_on:
