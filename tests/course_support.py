@@ -40,3 +40,11 @@ def make_invite(offering=None, teacher=None, max_uses=None, group=0):
 def interval(start=1, hours=24):
     opens = timezone.now() + timedelta(hours=start)
     return opens, opens + timedelta(hours=hours)
+
+
+def enroll(offering, teacher, group=0):
+    """Студент с подтверждённой заявкой: Enrollment и членство в группе."""
+    student = make_student()
+    request = commands.request_join(student, make_invite(offering, teacher, group=group).code)
+    commands.approve_join(teacher, [request.uuid])
+    return student
