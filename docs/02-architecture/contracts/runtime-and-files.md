@@ -38,12 +38,19 @@
 storage не зависит от audit: событие о несовпадении суммы записывает вызывающий модуль.
 
 ## operations
+`actor` первым аргументом получает каждая команда и запрос. Дополнения приняты в WORK-M1A-004.
+
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| begin(kind, key, payload_hash) | модули | новая или существующая Operation | idempotency_mismatch | AC-009-11, 13, 16 |
-| heartbeat / succeed / fail / mark_unknown | worker | переход по FSM условным обновлением | conflict | AC-009-16 |
+| begin(kind, key, payload_hash) | модули | новая или существующая Operation; тот же ключ и хеш возвращает прежнюю | idempotency_mismatch | AC-009-11, 13, 16 |
+| start(operation) | worker | queued -> running, attempts +1, номер попытки | conflict | AC-009-16 |
+| heartbeat(operation, attempt) / succeed(operation, attempt, result_ref) / fail(operation, attempt, code) / mark_unknown(operation, attempt) | worker | переход по FSM условным обновлением с проверкой попытки | conflict | AC-009-16 |
+| reconcile(operation) | планировщик | сверка вида: done -> succeeded; not_done -> queued для retry_safe, иначе failed; undetermined -> unknown | conflict | AC-009-16 |
+| register(kind, handler, reconcile, retry_safe) | модули при старте | реестр видов в памяти процесса; повтор вида запрещён | conflict | AC-009-16 |
 | publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
 | once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
+
+FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
 ## audit
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
