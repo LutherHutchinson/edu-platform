@@ -106,12 +106,17 @@ def test_invalid_dates_reason_and_scope_are_refused():
         {"reason": "я" * 501},
         {"reason": None},
         {"scope": DeadlineScope(offering.uuid, uuid4(), None)},
-        {"scope": scope(offering, group=0, user=in_other_group.user_uuid)},
+        {"scope": DeadlineScope("abc", offering.group_uuids[0], None)},
+        {"scope": DeadlineScope(offering.uuid, "abc", None)},
+        {"scope": DeadlineScope(offering.uuid, offering.group_uuids[0], "abc")},
+        {"scope": "group"},
     ):
         with pytest.raises(ValidationError):
             set_dl(teacher, offering, **kw)
     with pytest.raises(NotFound):
         set_dl(teacher, offering, scope=scope(offering, user=stranger.user_uuid))
+    with pytest.raises(NotFound):
+        set_dl(teacher, offering, scope=scope(offering, group=0, user=in_other_group.user_uuid))
     with pytest.raises(ValidationError):
         commands.set_deadline(teacher, scope(offering), "not-a-uuid", due, None, "причина", None)
 
@@ -151,7 +156,7 @@ def test_versions_are_counted_per_assignment_and_per_scope():
 
 
 # F-DLN-07
-@pytest.mark.parametrize("number", [None, 0, 2, "1"])
+@pytest.mark.parametrize("number", [None, 0, 2, "1", True, 1.0])
 def test_wrong_expected_number_is_a_conflict(number):
     offering = make_offering()
     teacher = make_teacher(offering)
@@ -187,3 +192,45 @@ def test_failed_audit_leaves_no_version(monkeypatch):
         set_dl(teacher, offering)
 
     assert not Deadline.objects.exists()
+
+
+def test_personal_extension_in_a_foreign_group_is_forbidden():
+    offering = make_offering(count=2)
+    owner = make_teacher(offering, group=None)
+    student = enroll(offering, owner, group=1)
+    teacher = make_teacher(offering, group=offering.group_uuids[0])
+
+    with pytest.raises(Forbidden):
+        set_dl(teacher, offering, scope=scope(offering, group=1, user=student.user_uuid))
+
+    assert not Deadline.objects.exists()
+
+
+def test_audit_keeps_ids_dates_and_reason_for_group_and_personal_versions():
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    student, assignment = enroll(offering, teacher), uuid4()
+    due = timezone.now() + timedelta(days=4)
+
+    group = set_dl(teacher, offering, assignment, due, reason="общий срок")
+    personal = set_dl(
+        teacher,
+        offering,
+        assignment,
+        due,
+        due + timedelta(days=1),
+        "больничный",
+        scope=scope(offering, user=student.user_uuid),
+    )
+
+    events = {r.uuid: r for r in (audit.events_for(ADMIN, ObjectRef("deadline", d.uuid))[0] for d in (group, personal))}
+    g, p = events[group.uuid], events[personal.uuid]
+    assert (g.reason, g.data["scope"], g.data["cutoff_at"], "user_uuid" in g.data) == (
+        "общий срок",
+        "group",
+        None,
+        False,
+    )
+    assert (p.reason, p.data["scope"], p.data["user_uuid"]) == ("больничный", "student", str(student.user_uuid))
+    assert p.data["cutoff_at"] == (due + timedelta(days=1)).isoformat()
+    assert p.data["assignment_uuid"] == str(assignment) and p.data["number"] == 1

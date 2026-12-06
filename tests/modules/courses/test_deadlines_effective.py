@@ -141,3 +141,38 @@ def test_assignment_must_be_a_uuid():
 
     with pytest.raises(ValidationError):
         effective(student, offering, "not-a-uuid")
+
+
+def test_student_without_group_membership_gets_only_a_personal_deadline():
+    from modules.academic_structure.models import GroupMembership
+
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    student, assignment = enroll(offering, teacher), uuid4()
+    personal = put(teacher, offering, assignment, 8, user=student.user_uuid)
+    put(teacher, offering, uuid4(), 3)
+    GroupMembership.objects.update(ended_at=timezone.now())
+
+    assert effective(student, offering, assignment).uuid == personal.uuid
+    assert effective(student, offering, uuid4()) is None
+
+
+def test_new_group_without_its_own_deadline_gives_none_after_transfer():
+    offering = make_offering(count=2)
+    teacher = make_teacher(offering, group=None)
+    student, assignment = enroll(offering, teacher, group=0), uuid4()
+    put(teacher, offering, assignment, 5, group=0)
+    officer = actor("transfer_officer", user=make_user().uuid)
+    current = academic.current_membership(officer, student.user_uuid)
+
+    groups.transfer(officer, student.user_uuid, offering.group_uuids[1], "перевод", current.version)
+
+    assert effective(student, offering, assignment) is None
+
+
+def test_offering_must_be_a_uuid():
+    offering = make_offering()
+    student = enroll(offering, make_teacher(offering))
+
+    with pytest.raises(ValidationError):
+        queries.effective_deadline(student, student.user_uuid, "abc", uuid4())
