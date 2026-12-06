@@ -6,6 +6,7 @@ from course_support import interval, make_invite, make_offering, make_student, m
 from django.utils import timezone
 from people import guest
 
+from modules.academic_structure.models import GroupMembership
 from modules.courses import commands, queries
 from modules.courses.contracts import Target
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
@@ -139,3 +140,40 @@ def test_only_the_student_himself_is_checked():
         queries.check_access(guest(), student.user_uuid, offering.uuid, target, now)
     with pytest.raises(ValidationError):
         queries.check_access(student, student.user_uuid, offering.uuid, target, now.replace(tzinfo=None))
+
+
+@pytest.mark.parametrize("target", [None, "resource", Target("resource", "not-a-uuid")])
+@pytest.mark.parametrize("at", [None, "2026-12-06"])
+def test_malformed_arguments_are_validation_errors(target, at):
+    offering = make_offering()
+    student = enrolled(offering, make_teacher(offering))
+
+    with pytest.raises(ValidationError):
+        queries.check_access(student, student.user_uuid, offering.uuid, target, at)
+
+
+def test_student_who_left_the_group_gets_not_found():
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    student, target = enrolled(offering, teacher), open_for(teacher, offering)
+    GroupMembership.objects.filter(user_id=student.user_uuid).update(ended_at=timezone.now())
+
+    with pytest.raises(NotFound):
+        check(student, offering, target)
+
+
+def test_rule_of_another_offering_does_not_open_this_one():
+    first, second = make_offering(), make_offering()
+    teacher = make_teacher(first)
+    student = enrolled(first, teacher)
+    target = open_for(make_teacher(second), second)
+
+    with pytest.raises(NotFound):
+        check(student, first, target)
+
+
+def test_guest_with_empty_user_is_forbidden():
+    offering = make_offering()
+
+    with pytest.raises(Forbidden):
+        queries.check_access(guest(), None, offering.uuid, Target("resource", uuid4()), timezone.now())

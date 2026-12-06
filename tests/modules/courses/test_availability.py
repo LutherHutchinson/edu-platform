@@ -173,3 +173,37 @@ def test_failed_audit_leaves_no_rule(monkeypatch):
         set_rule(teacher, offering)
 
     assert not AvailabilityRule.objects.exists()
+
+
+def test_failed_audit_keeps_existing_rule(monkeypatch):
+    offering = make_offering()
+    teacher = make_teacher(offering)
+    first = set_rule(teacher, offering)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("audit is down")
+
+    monkeypatch.setattr(commands.audit, "record", broken)
+
+    with pytest.raises(RuntimeError):
+        commands.set_availability(
+            teacher,
+            offering.uuid,
+            first.group_uuid,
+            Target(first.target_type, first.target_uuid),
+            *interval(start=72),
+            first.version,
+        )
+
+    row = AvailabilityRule.objects.get()
+    assert (row.version, row.opens_at, row.closes_at) == (1, first.opens_at, first.closes_at)
+
+
+@pytest.mark.parametrize("target", [None, "resource", Target("resource", "not-a-uuid"), Target("resource", None)])
+def test_malformed_target_is_validation_error(target):
+    offering = make_offering()
+
+    with pytest.raises(ValidationError):
+        set_rule(make_teacher(offering), offering, target=target)
+
+    assert not AvailabilityRule.objects.exists()
