@@ -7,6 +7,7 @@ from uuid import UUID
 USER = "user"
 ENVIRONMENT = "environment"
 EXECUTION = "execution"
+SQL_SESSION = "sql_session"
 
 
 @dataclass(frozen=True)

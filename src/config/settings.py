@@ -135,4 +135,6 @@ EXECUTION = {
     "max_rows": int(os.environ.get("EXECUTION_MAX_ROWS", "1000")),
     "max_bytes": int(os.environ.get("EXECUTION_MAX_BYTES", "1000000")),
     "capability_ttl": 30,
+    # зеркало RUNNER_SESSION_TTL: истечение решает runner, здесь только показываемый срок
+    "session_ttl": int(os.environ.get("EXECUTION_SESSION_TTL", "50")),
 }

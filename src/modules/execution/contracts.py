@@ -40,3 +40,9 @@ class ExecutionRef:
     uuid: UUID
     status: str
     result: ResultRef | None
+
+
+@dataclass(frozen=True)
+class SessionRef:
+    uuid: UUID
+    status: str

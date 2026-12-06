@@ -16,13 +16,14 @@ def payload_hash(environment, generation, session, sql):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def create(actor, generation_uuid, sql, key, digest):
+def create(actor, generation_uuid, sql, key, digest, session=None):
     """Запись запуска и его единственная попытка; возвращает (запись, создана ли она этим вызовом)."""
     try:
         with transaction.atomic():
             job = ExecutionJob.objects.create(
                 actor_id=actor.user_uuid,
                 generation_id=generation_uuid,
+                session=session,
                 sql=sql,
                 idempotency_key=key,
                 payload_hash=digest,

@@ -27,7 +27,8 @@
 | run(environment, expected_generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
 | get(execution) | автор запуска | статус и результат; при unknown сверка с runner | | AC-007-02, 06, 11 |
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
-| open_session(environment, expected_generation) / close_session(session) | владелец | SQLSession с TTL | conflict, rate_limited | AC-007-03, 12, 16 |
+| open_session(environment, expected_generation) | владелец | SessionRef: SQLSession с TTL | version_conflict, rate_limited, unavailable | AC-007-03, 12, 16 |
+| close_session(session) | владелец | откат транзакции, итоговый статус сессии | conflict, unavailable | AC-007-03, 12 |
 | has_open_transaction(environment, expected_generation) | workflow отправки | да или нет | | AC-009-15 |
 
 Статусы sql_error и infra_error различаются всегда. Повторная отправка в runner не выполняется ни для какого статуса.

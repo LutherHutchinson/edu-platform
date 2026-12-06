@@ -42,3 +42,23 @@
 ## Не сделано и риски
 - Сессии: срез 3. Повторный `run` с тем же ключом после reset даёт `version_conflict`, а не прежний запуск (target проверяется раньше ключа)
 - Лимиты не продуктовые (OQ-W17)
+
+## Срез 3: сессии
+Изменено: `src/modules/execution/{commands,sessions,jobs,contracts}.py` (`open_session`, `close_session`, `run` с сессией), настройка `EXECUTION.session_ttl`, константа аудита `SQL_SESSION`, контракты (строки `open_session` и `close_session` разделены для контрактного теста), `tests/modules/execution/test_sessions.py`.
+
+| Этап | Команда | Результат |
+|---|---|---|
+| RED | `pytest tests/modules/execution/test_sessions.py` | падение: нет `open_session` |
+| GREEN | `pytest tests/modules/execution tests/foundation` | 207 passed, затем исправлена запись сессии в запуск |
+| Полный набор | `pytest` | 1122 passed; ruff, `check_arch`, `check_docs` зелёные |
+
+Сценарии: F-EXE-12 (BEGIN, изменение, ROLLBACK отдельными run на одном соединении), F-EXE-13 (вторая команда получает `conflict`, запуск записан как `infra_error/session_busy`), F-EXE-14 (простой дольше TTL: `conflict`, статус `expired`, транзакция откатилась); закрытие с откатом, повторное закрытие, чужая и гостевая сессии, чужое поколение, недоступный runner и лимит сессий (сессия получает `lost`).
+
+## Решения и отклонения
+- Истечение решает runner; `expires_at` на платформе зеркалит `RUNNER_SESSION_TTL` (по умолчанию 50 с) и продлевается каждой успешной командой
+- Отказ runner `session_expired`, `session_unavailable` или `not_found` переводит сессию в `expired` или `lost` и даёт `Conflict`; статус меняется только из `open`
+- Контрактный тест теперь покрывает все команды execution, кроме `has_open_transaction` (WORK-M1A-002)
+
+## Не сделано и риски
+- Независимое ревью и итоговый прогон гейта: по вашему запросу
+- Ограничения числа открытых сессий на пользователя нет (только лимит runner, OQ-W17)
