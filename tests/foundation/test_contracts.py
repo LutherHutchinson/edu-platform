@@ -13,8 +13,6 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 DEFERRED = {
     "set_deadline",
     "effective_deadline",
-    # operations: срез 3 WORK-M1A-004
-    "reconcile",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}

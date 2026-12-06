@@ -4,7 +4,9 @@ from django.db import connection, transaction
 from django.db.models import F
 from django.db.models.functions import Now
 
-from modules.operations.contracts import FAILED, QUEUED, RUNNING, SUCCEEDED, UNKNOWN
+from modules.operations import registry
+from modules.operations.contracts import DONE, FAILED, NOT_DONE, QUEUED, RUNNING, SUCCEEDED, UNKNOWN
+from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
 from modules.operations.models import InboxMessage, Operation, OutboxMessage
 
@@ -14,7 +16,7 @@ HASH = re.compile(r"[0-9a-f]{64}")
 def begin(actor, kind, key, payload_hash):
     """Новая операция или уже существующая с тем же ключом и тем же хешем."""
     _check_input(kind, key, payload_hash)
-    op, _ = Operation.objects.get_or_create(
+    op, created = Operation.objects.get_or_create(
         actor_uuid=actor.user_uuid,
         kind=kind,
         idempotency_key=key,
@@ -22,6 +24,8 @@ def begin(actor, kind, key, payload_hash):
     )
     if op.payload_hash != payload_hash:
         raise IdempotencyMismatch("key is already used with another payload")
+    if created:
+        dispatch(op.uuid)
     return op.to_ref()
 
 
@@ -51,6 +55,26 @@ def fail(actor, operation, attempt, code):
 
 def mark_unknown(actor, operation, attempt):
     _move(operation, attempt, RUNNING, status=UNKNOWN)
+
+
+def reconcile(actor, operation):
+    """Сверка unknown-операции с внешним миром; эффект повторяется только для retry_safe видов."""
+    op = Operation.objects.filter(uuid=operation).first()
+    if op is None:
+        raise NotFound("operation is not available")
+    if op.status != UNKNOWN:
+        raise Conflict("operation is not in the expected state")
+    entry = registry.get(op.kind)
+    if entry is None:
+        raise NotFound("operation kind is not registered")
+    outcome = entry.reconcile(op.to_ref())
+    if outcome.state == DONE:
+        _move(operation, op.attempts, UNKNOWN, status=SUCCEEDED, result_ref=outcome.result_ref)
+    elif outcome.state == NOT_DONE and entry.retry_safe:
+        _move(operation, op.attempts, UNKNOWN, status=QUEUED, heartbeat_at=None)
+        dispatch(operation)
+    elif outcome.state == NOT_DONE:
+        _move(operation, op.attempts, UNKNOWN, status=FAILED, error_code="not_done")
 
 
 def publish(actor, event):

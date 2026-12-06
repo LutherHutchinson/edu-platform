@@ -7,6 +7,9 @@ SUCCEEDED = "succeeded"
 FAILED = "failed"
 UNKNOWN = "unknown"
 CANCELLED = "cancelled"
+DONE = "done"
+NOT_DONE = "not_done"
+UNDETERMINED = "undetermined"
 STATUSES = (QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED)
 
 
@@ -24,3 +27,11 @@ class OperationRef:
 class Event:
     type: str
     payload: dict
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Итог сверки вида операции с внешним миром: сделано, не сделано или неясно."""
+
+    state: str
+    result_ref: str = ""
