@@ -7,6 +7,7 @@ import psycopg
 from django.conf import settings
 from psycopg import sql
 
+from modules.environments.blockers import unblocking
 from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
 
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
@@ -126,7 +127,7 @@ class PostgresProvisioner(SnapshotCopier):
         return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
 
     @contextmanager
-    def control(self, db="postgres", user=None, password=None, limit=None):
+    def control(self, db="postgres", user=None, password=None, limit=None, unblock=None):
         cfg = settings.LEARNING_DB
         timeout_ms = int((limit or 0) * 1000) or STATEMENT_TIMEOUT_MS
         with psycopg.connect(
@@ -139,7 +140,12 @@ class PostgresProvisioner(SnapshotCopier):
             connect_timeout=5,
             autocommit=True,
         ) as conn:
-            yield conn
+            # подключение самой роли среды (скрипт шаблона) команд кластера не выполняет
+            if (user is None) if unblock is None else unblock:
+                with unblocking(self, conn):
+                    yield conn
+            else:
+                yield conn
 
     def _drop_database(self, conn, name):
         query = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
@@ -168,3 +174,5 @@ class PostgresProvisioner(SnapshotCopier):
 
 
 _check = check_name
+
+provisioner = PostgresProvisioner()

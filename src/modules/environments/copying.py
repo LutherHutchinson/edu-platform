@@ -1,8 +1,11 @@
 import logging
 import re
+import time
+from contextlib import contextmanager
 
 import psycopg
 from django.conf import settings
+from django.db import connections
 from psycopg import sql
 
 NAME = re.compile(r"(env|snap)_[0-9a-f]{16}")
@@ -62,6 +65,18 @@ class CopyRefused(Exception):
 
 
 class SnapshotMissing(Exception):
+    pass
+
+
+class CopyTimeout(Exception):
+    """Очередь передачи владения не освободилась или сама передача не уложилась в срок."""
+
+
+class QueueBusy(CopyTimeout):
+    pass
+
+
+class TransferTimeout(CopyTimeout):
     pass
 
 
@@ -157,21 +172,54 @@ class SnapshotCopier:
         conn.execute("RESET statement_timeout")
         conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(target)))
 
+    @contextmanager
+    def _slot(self):
+        """Ограничивает число одновременных передач владения во всех процессах; слот держит сессия платформы."""
+        limits = settings.SNAPSHOTS
+        deadline = time.monotonic() + limits["queue_s"]
+        query = "SELECT pg_try_advisory_lock(hashtext(%s))"
+        conn = connections["default"].copy()
+        try:
+            with conn.cursor() as cur:
+                while not self._try_slots(cur, query, limits["slots"]):
+                    if time.monotonic() > deadline:
+                        raise QueueBusy("ownership transfer queue timeout")
+                    time.sleep(0.05)
+                yield
+        finally:
+            conn.close()
+
+    def _try_slots(self, cur, query, slots):
+        for i in range(slots):
+            cur.execute(query, [f"reassign:{i}"])
+            if cur.fetchone()[0]:
+                return True
+        return False
+
     def _reassign(self, db, old, new):
         """Передаёт объекты и права копии новому владельцу, код из базы при этом не выполняется."""
         ident, was, to = sql.Identifier(db), sql.Identifier(old), sql.Identifier(new)
         with self.control() as conn:
             self._allow(conn, db, True)
-        with self.control(db) as conn:
+        # время передачи ограничено: число политик и их ширина не должны занимать очередь надолго
+        limit = settings.SNAPSHOTS["transfer_s"]
+        started = time.monotonic()
+
+        def step():
+            if time.monotonic() - started > limit:
+                raise TransferTimeout("ownership transfer is too slow")
+
+        with self._slot(), self.control(db, limit=limit) as conn:
             schemas = conn.execute(OWN_SCHEMAS, [old]).fetchall()
             # без CREATE на базе и USAGE, CREATE на схемах новый владелец не может принять объекты и политики
             conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(ident, to))
             for schema, _, _ in schemas:
                 conn.execute(sql.SQL("GRANT USAGE, CREATE ON SCHEMA {} TO {}").format(sql.Identifier(schema), to))
             conn.execute(sql.SQL("REASSIGN OWNED BY {} TO {}").format(was, to))
+            step()
             # REASSIGN не переносит политики и права по умолчанию, а DROP OWNED их удаляет
-            self._move_policies(conn, old, new)
-            self._copy_default_acl(conn, old, new)
+            self._move_policies(conn, old, new, step)
+            self._copy_default_acl(conn, old, new, step)
             # отзывает и права на общих объектах, в том числе CONNECT на исходную базу
             conn.execute(sql.SQL("DROP OWNED BY {}").format(was))
             for schema, usage, create in schemas:
@@ -180,6 +228,7 @@ class SnapshotCopier:
                         query = sql.SQL("REVOKE {} ON SCHEMA {} FROM {}")
                         conn.execute(query.format(sql.SQL(privilege), sql.Identifier(schema), to))
             conn.execute(sql.SQL("REVOKE CREATE ON DATABASE {} FROM {}").format(ident, to))
+            step()
 
     def _refuse_oversized(self, db):
         with self.control() as conn:
@@ -194,13 +243,14 @@ class SnapshotCopier:
             if found := conn.execute(UNLOGGED).fetchall():
                 raise CopyRefused("unlogged relations: " + ", ".join(row[0] for row in found))
 
-    def _move_policies(self, conn, old, new):
+    def _move_policies(self, conn, old, new, step):
         for name, schema, table, roles in conn.execute(OWN_POLICIES, [old]).fetchall():
             targets = sql.SQL(", ").join(sql.Identifier(new if role == old else role) for role in roles)
             query = sql.SQL("ALTER POLICY {} ON {} TO {}")
             conn.execute(query.format(sql.Identifier(name), sql.Identifier(schema, table), targets))
+            step()
 
-    def _copy_default_acl(self, conn, old, new):
+    def _copy_default_acl(self, conn, old, new, step):
         for verb, schema, kind, grantee, privilege, grantable in conn.execute(OWN_DEFAULTS, [old]).fetchall():
             target = sql.SQL("PUBLIC") if grantee is None else sql.Identifier(new if grantee == old else grantee)
             scope = sql.SQL("IN SCHEMA {}").format(sql.Identifier(schema)) if schema else sql.SQL("")
@@ -217,6 +267,7 @@ class SnapshotCopier:
                     sql.SQL(" WITH GRANT OPTION" if grantable and verb == "GRANT" else ""),
                 )
             )
+            step()
 
     def _grant(self, conn, db, role):
         query = sql.SQL("GRANT CONNECT, TEMPORARY ON DATABASE {} TO {}")

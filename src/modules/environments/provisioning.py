@@ -3,23 +3,26 @@ from django.db.models.functions import Now
 
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
 from modules.environments.models import Environment, EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner
+from modules.environments.provisioner import provisioner
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
+SNAPSHOT = "environments.snapshot"
 # после этого числа неудачных попыток среда объявляется failed и ждёт сброса
 MAX_ATTEMPTS = 3
 
-provisioner = PostgresProvisioner()
-
 
 def register_kinds():
-    """Виды операций регистрируются при старте процесса; оба идемпотентны, повтор безопасен."""
+    """Виды операций регистрируются при старте процесса; все идемпотентны, повтор безопасен."""
+    # снимки сами берут MAX_ATTEMPTS отсюда, поэтому модуль подключается позже
+    from modules.environments import snapshotting
+
     operations.register(PROVISION, provision, reconcile_provision, True)
     operations.register(DROP, drop, reconcile_drop, True)
+    operations.register(SNAPSHOT, snapshotting.run, snapshotting.reconcile, True)
 
 
 def provision(ref, attempt=1, beat=None):

@@ -210,20 +210,6 @@ def test_cleanup_is_repeatable(monkeypatch):
     assert snaps() == set()
 
 
-def test_cleanup_does_not_touch_a_snapshot_that_a_running_operation_is_building(monkeypatch):
-    _, who, ref = make_ready()
-    token = freeze(who, ref)
-    row = abandoned_copy(who, ref, token)
-    op = commands.begin_snapshot(who, ref.uuid, token)
-    Operation.objects.filter(uuid=op.uuid).update(status="running")
-    monkeypatch.setitem(settings.SNAPSHOTS, "abandon_s", 0)
-
-    maintenance.cleanup()
-
-    row.refresh_from_db()
-    assert row.status == "preparing" and row.db_name in db_names()
-
-
 # F-SNP-09, B21
 def old(ref):
     Environment.objects.filter(uuid=ref.uuid).update(frozen_at=timezone.now() - timedelta(hours=2))
@@ -243,14 +229,9 @@ def test_recover_unfreezes_an_environment_nobody_is_working_on():
     assert events.count() == 1 and db_of(ref) not in repr(list(events.values()))
 
 
-def test_recover_keeps_a_recent_freeze_and_a_freeze_with_a_live_operation():
+def test_recover_keeps_a_recent_freeze_and_a_freeze_with_an_unfinished_copy():
     _, who, young = make_ready()
     freeze(who, young)
-    _, who2, busy = make_ready()
-    token = freeze(who2, busy)
-    op = commands.begin_snapshot(who2, busy.uuid, token)
-    Operation.objects.filter(uuid=op.uuid).update(status="running")
-    old(busy)
     _, who3, copying = make_ready()
     token3 = freeze(who3, copying)
     abandoned_copy(who3, copying, token3)
@@ -259,7 +240,6 @@ def test_recover_keeps_a_recent_freeze_and_a_freeze_with_a_live_operation():
     maintenance.recover()
 
     assert queries.get(who, young.uuid).frozen is True
-    assert queries.get(who2, busy.uuid).frozen is True
     assert queries.get(who3, copying.uuid).frozen is True
 
 

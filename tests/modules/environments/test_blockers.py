@@ -21,7 +21,7 @@ from modules.environments import commands
 from modules.environments.exceptions import Unavailable
 from modules.environments.models import Snapshot
 
-pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
+pytestmark = [pytest.mark.usefixtures("committed", "clean_cluster")]
 
 LIMIT = 40
 
@@ -111,8 +111,9 @@ def test_other_sessions_survive_while_a_stalled_client_is_cut(stalled):
 
 def test_stalled_platform_client_is_not_terminated():
     _, _, victim = make_ready()
+    db = db_of(victim)
     with prov.control() as platform, not_reading(platform) as conn:
-        run = Background(lambda: prov.drop(db_of(victim)))
+        run = Background(lambda: prov.drop(db))
         run.join(10)
         seen = backend_event(conn.info.backend_pid)
         disconnect(conn)

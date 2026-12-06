@@ -10,23 +10,21 @@ from django.db.models.functions import Now
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
+from modules.environments import snapshots
 from modules.environments.access import owned
 from modules.environments.contracts import (
     CHECK,
     FAILED,
     KINDS,
-    PREPARING,
     READY,
     RESETTING,
     SANDBOX,
     SNAPSHOT,
-    SNAPSHOT_FAILED,
     SNAPSHOT_READY,
     TEMPLATE,
     FreezeRef,
     SnapshotRef,
 )
-from modules.environments.copying import CopyRefused
 from modules.environments.exceptions import (
     Conflict,
     Forbidden,
@@ -36,13 +34,13 @@ from modules.environments.exceptions import (
     VersionConflict,
 )
 from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Snapshot, Workspace
-from modules.environments.provisioner import FreezeFailed, PostgresProvisioner
+from modules.environments.provisioner import FreezeFailed, provisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
+SNAPSHOT_OP = "environments.snapshot"
 
-provisioner = PostgresProvisioner()
 log = logging.getLogger(__name__)
 
 
@@ -178,14 +176,7 @@ def unfreeze(actor, environment, token):
     """Снимает только свою заморозку; чужой токен и повтор ничего не меняют."""
     env = owned(actor, environment)
     _check_token(token)
-    if Environment.objects.get(pk=env.pk).frozen_by != token:
-        return
-    name = EnvironmentGeneration.objects.get(environment=env, number=env.current_generation).db_name
-    try:
-        provisioner.unfreeze(name)
-    except psycopg.Error as err:
-        raise Unavailable("unfreeze is not confirmed") from err
-    Environment.objects.filter(pk=env.pk, frozen_by=token).update(frozen_by=None, frozen_at=None, updated_at=Now())
+    snapshots.release(env, token)
 
 
 def _check_freeze(expected_generation, token):
@@ -203,54 +194,17 @@ def snapshot(actor, environment, token):
     """Снимок замороженной среды под токеном вызывающего; готов целиком или не создан."""
     env = owned(actor, environment)
     _check_token(token)
-    with transaction.atomic():
-        row = Environment.objects.select_for_update().get(pk=env.pk)
-        if row.frozen_by != token:
-            raise Conflict("environment is not frozen by this token")
-        done = Snapshot.objects.filter(environment=env, token=token).exclude(status=SNAPSHOT_FAILED).first()
-        if done:
-            if done.status == SNAPSHOT_READY:
-                return done.to_ref()
-            raise Conflict("snapshot is being prepared")
-        gen = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation)
-        snap = Snapshot.objects.create(
-            environment=env, generation=gen.number, db_name=f"snap_{secrets.token_hex(8)}", token=token
-        )
-    return _take(actor, env, gen, snap)
+    return snapshots.take_snapshot(actor, env, token)
 
 
-def _take(actor, env, gen, snap):
-    try:
-        size = provisioner.take(gen.db_name, snap.db_name)
-    except (CopyRefused, psycopg.Error) as err:
-        _fail(actor, env, snap, err)
-        if isinstance(err, CopyRefused):
-            raise ValidationError("database does not fit a snapshot") from err
-        raise Unavailable("snapshot is not created") from err
-    with transaction.atomic():
-        Snapshot.objects.filter(pk=snap.pk).update(status=SNAPSHOT_READY, size=size, updated_at=Now())
-        audit.record(
-            actor,
-            "environment.snapshot_created",
-            ObjectRef(ENVIRONMENT, env.uuid),
-            "snapshot",
-            {"generation": gen.number, "size": size},
-        )
-    snap.refresh_from_db()
-    return snap.to_ref()
-
-
-def _fail(actor, env, snap, err):
-    log.warning("snapshot failed: snapshot=%s reason=%s", snap.uuid, type(err).__name__)
-    with transaction.atomic():
-        Snapshot.objects.filter(pk=snap.pk, status=PREPARING).update(status=SNAPSHOT_FAILED, updated_at=Now())
-        audit.record(
-            actor,
-            "environment.snapshot_failed",
-            ObjectRef(ENVIRONMENT, env.uuid),
-            "snapshot",
-            {"generation": snap.generation, "reason": type(err).__name__},
-        )
+def begin_snapshot(actor, environment, token):
+    """Ставит снимок операцией с тремя доставками; результат операции: uuid снимка."""
+    env = owned(actor, environment)
+    _check_token(token)
+    if Environment.objects.get(pk=env.pk).frozen_by != token:
+        raise Conflict("environment is not frozen by this token")
+    key = f"snapshot:{env.uuid}:{token}"
+    return operations.begin(actor, SNAPSHOT_OP, key, _digest(key))
 
 
 def create_check_copy(actor, snapshot, run):

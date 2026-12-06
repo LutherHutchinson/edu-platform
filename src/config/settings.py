@@ -135,6 +135,11 @@ SNAPSHOTS = {
     "copy_s": float(os.environ.get("SNAPSHOT_COPY_S", "60")),
     "max_size": int(os.environ.get("SNAPSHOT_MAX_SIZE", str(100 * 1024 * 1024))),
     "max_objects": int(os.environ.get("SNAPSHOT_MAX_OBJECTS", "2000")),
+    "transfer_s": float(os.environ.get("SNAPSHOT_TRANSFER_S", "60")),
+    "queue_s": float(os.environ.get("SNAPSHOT_QUEUE_S", "60")),
+    "slots": int(os.environ.get("SNAPSHOT_SLOTS", "2")),
+    "abandon_s": float(os.environ.get("SNAPSHOT_ABANDON_S", "600")),
+    "hold_s": float(os.environ.get("SNAPSHOT_HOLD_S", "900")),
 }
 
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:55430")

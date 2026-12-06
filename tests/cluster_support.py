@@ -11,6 +11,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from django.conf import settings
+from django.db import connection
 from env_support import make_template, offering, student
 from people import actor, make_user
 
@@ -101,6 +102,8 @@ class Background:
             self.result = call()
         except BaseException as err:
             self.error = err
+        finally:
+            connection.close()
 
     def join(self, timeout):
         self._thread.join(timeout)
@@ -133,7 +136,8 @@ def _probe_drop():
         conn.execute(psycopg.sql.SQL("CREATE DATABASE {}").format(name))
 
     def drop():
-        with prov.control() as conn:
+        # без наблюдателя: иначе он сам оборвёт застрявшего клиента, и проба не зависнет
+        with prov.control(unblock=False) as conn:
             conn.execute(psycopg.sql.SQL("DROP DATABASE {}").format(name))
 
     return Background(drop)
