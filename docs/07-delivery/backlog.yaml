@@ -102,8 +102,8 @@ items:
   title: Сброс пароля преподавателем
   depends_on:
   - WORK-M1A-006
-  status: blocked
-  acceptance: AC-001-08, 17, 20, 22
+  status: draft
+  acceptance: Паспорт WORK-M1A-008 - AC-001-08, 17, 20, 22
 - id: WORK-M1A-011
   title: Доступность и проверка доступа
   depends_on:
