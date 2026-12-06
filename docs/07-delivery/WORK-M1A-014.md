@@ -51,7 +51,7 @@
 |---|---|---|---|
 | knowledge | load_lecture(course, slug, markdown, attachments, checksum) | роль content с MFA | заменяет `load_material`; новая версия лекции курса, `LectureRef`; validation, forbidden |
 | knowledge | load_article(slug, markdown, checksum) | роль content с MFA | новая версия статьи, `ArticleRef`; validation, forbidden |
-| knowledge | get_lecture(lecture) / get_article(article) | вошедший пользователь, только через workflow | заменяют `get_lecture(slug)`; `MaterialView(uuid, slug, number, html)`; not_found |
+| knowledge | get_lecture(lecture) / get_article(article) | вошедший пользователь, только через workflow | заменяют `get_lecture(slug)`; `MaterialView(uuid, course_uuid, slug, number, html)`; not_found |
 | courses | типы цели `lecture`, `article` в `Target` | | рядом с `resource` и `assignment` |
 | workflows | open_lecture(offering, lecture), open_article(offering, article) | студент | `check_access`, затем `get_*`; любой отказ доступа один not_found |
 

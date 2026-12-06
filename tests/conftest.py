@@ -61,6 +61,9 @@ def clear_execution():
 def clear_knowledge():
     with connection.cursor() as cur:
         if "knowledge_lecture" in connection.introspection.table_names(cur):
+            # составной FK на текущую версию мешает удалять версии раньше материала
+            cur.execute("UPDATE knowledge_lecture SET current_version = NULL")
+            cur.execute("UPDATE knowledge_referencearticle SET current_version = NULL")
             for table in ("lectureversion", "lecture", "referencearticleversion", "referencearticle"):
                 cur.execute(f"DELETE FROM knowledge_{table}")
 

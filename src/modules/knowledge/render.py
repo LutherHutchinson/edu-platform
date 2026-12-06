@@ -9,8 +9,12 @@ SAFE_SCHEMES = {"http", "https", "mailto"}
 
 def _safe_link(url):
     """Относительные ссылки и http, https, mailto; остальные схемы не становятся ссылками."""
-    found = SCHEME.match(url.strip().lower())
-    return found is None or found.group(1) in SAFE_SCHEMES
+    url = url.strip().lower()
+    found = SCHEME.match(url)
+    if found:
+        return found.group(1) in SAFE_SCHEMES
+    # //host это ссылка на чужой сайт, а не относительная
+    return not url.startswith("//")
 
 
 def _image_as_text(self, tokens, idx, options, env):

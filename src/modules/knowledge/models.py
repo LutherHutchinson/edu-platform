@@ -4,6 +4,9 @@ from django.db import models
 
 from modules.knowledge.contracts import ArticleRef, LectureRef
 
+SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
+CHECKSUM = r"^[0-9a-f]{64}$"
+
 
 class Lecture(models.Model):
     """Курс указан просто UUID: knowledge не зависит от courses."""
@@ -16,7 +19,10 @@ class Lecture(models.Model):
     current_version = models.PositiveIntegerField(null=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["course_uuid", "slug"], name="knowledge_lecture_slug")]
+        constraints = [
+            models.UniqueConstraint(fields=["course_uuid", "slug"], name="knowledge_lecture_slug"),
+            models.CheckConstraint(condition=models.Q(slug__regex=SLUG), name="knowledge_lecture_slug_format"),
+        ]
 
 
 class LectureVersion(models.Model):
@@ -32,6 +38,9 @@ class LectureVersion(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["lecture", "number"], name="knowledge_lecture_version"),
             models.CheckConstraint(condition=models.Q(number__gte=1), name="knowledge_lecture_number"),
+            models.CheckConstraint(
+                condition=models.Q(checksum__regex=CHECKSUM), name="knowledge_lecture_checksum_format"
+            ),
         ]
 
     def to_ref(self):
@@ -45,6 +54,11 @@ class ReferenceArticle(models.Model):
     slug = models.CharField(max_length=63, unique=True)
     current_version = models.PositiveIntegerField(null=True)
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(slug__regex=SLUG), name="knowledge_article_slug_format")
+        ]
+
 
 class ReferenceArticleVersion(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
@@ -57,6 +71,9 @@ class ReferenceArticleVersion(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["article", "number"], name="knowledge_article_version"),
             models.CheckConstraint(condition=models.Q(number__gte=1), name="knowledge_article_number"),
+            models.CheckConstraint(
+                condition=models.Q(checksum__regex=CHECKSUM), name="knowledge_article_checksum_format"
+            ),
         ]
 
     def to_ref(self):
