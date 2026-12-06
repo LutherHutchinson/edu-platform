@@ -140,5 +140,5 @@ items:
   title: Задания и черновики
   depends_on:
   - WORK-M1A-009
-  status: blocked
-  acceptance: Объём и сценарии из WORK-FR-009 уточняются паспортом
+  status: draft
+  acceptance: Паспорт WORK-M1A-010 - assignments (серии, версии, политика опоздания), start_attempt, черновики; AC-003-11, 14, 15, AC-006-01, 10, 12; отправка в WORK-M1A-002
