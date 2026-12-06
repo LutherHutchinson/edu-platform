@@ -128,8 +128,14 @@ items:
   title: Сроки и материалы
   depends_on:
   - WORK-M1A-011
-  status: blocked
-  acceptance: Сценарии WORK-FR-003 про сроки (AC-003-02, 03, 08, 09, 11, 13-16) и WORK-FR-004
+  status: draft
+  acceptance: Паспорт WORK-M1A-009 - сроки и продления в courses (AC-003-02, 03, 05, 06, 12, 15 в части дат, AC-002-08); остальные AC-003 про сроки в 002 и 010; материалы WORK-FR-004 в WORK-M1A-014
+- id: WORK-M1A-014
+  title: Учебные материалы
+  depends_on:
+  - WORK-M1A-011
+  status: draft
+  acceptance: WORK-FR-004 - приложение knowledge, загрузка и версии материалов, доступ через check_access; паспорт позже, новое Django-приложение требует согласования
 - id: WORK-M1A-010
   title: Задания и черновики
   depends_on:
