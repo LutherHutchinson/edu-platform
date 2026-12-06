@@ -17,5 +17,26 @@
 - Первая загрузка создаёт строку лекции во вложенной транзакции и повторяет поиск при `IntegrityError`; строка блокируется `FOR UPDATE`
 
 ## Не сделано и риски
-- Чтение, рендер Markdown, типы цели `lecture` и `article`, workflow открытия и зависимость `markdown-it-py`: срез 2
+- Чтение, рендер, workflow и зависимость: срез 2 (ниже)
+- Независимое ревью: по вашему запросу
+
+## Срез 2: чтение, рендер и открытие
+Изменено: `src/modules/knowledge/{queries,render,contracts}.py` (`get_lecture`, `get_article`, `MaterialView`), `src/workflows/materials.py` (`open_lecture`, `open_article`), типы цели `lecture` и `article` в `courses/access.py`, зависимость `markdown-it-py` (`pyproject.toml`, `uv.lock`), контракты и workflows, `tests/foundation/test_contracts.py` (отложенных чтений нет), тесты `test_read.py`, `tests/workflows/test_materials.py`, помощник `tests/html_support.py`.
+
+| Этап | Команда | Результат |
+|---|---|---|
+| RED | `pytest tests/modules/knowledge/test_read.py tests/workflows/test_materials.py` | ImportError: нет `knowledge.queries` и `workflows.materials` |
+| GREEN | `pytest tests/modules/knowledge tests/workflows tests/foundation` | зелёные |
+| Полный набор | `pytest tests` | 1441 passed; ruff, `check_arch`, `check_docs` зелёные |
+
+Сценарии: F-KNW-09..16 (чтение лекции и статьи, текущая версия, 22 враждебных входа с проверкой вывода по белому списку тегов, атрибутов и схем ссылок, обычный Markdown с таблицей и кодом, картинки как текст, чтение без записей, неизвестные и кривые идентификаторы, зачисленный студент, единый not_found при любом отказе доступа, лекция чужого курса, преподаватель без зачисления).
+
+## Решения и отклонения
+- `MaterialView` получил `course_uuid`: workflow сверяет курс лекции с курсом потока (`course_of`), иначе правило доступности на чужую лекцию открыло бы её
+- Допустимые схемы ссылок: http, https, mailto и относительные; у блоков кода остаётся атрибут `class` (язык), он не исполняется
+- Существующий тест `test_naive_time_and_unknown_target_are_rejected` использовал `lecture` как неизвестный тип цели; заменён на `video`, проверка не ослаблена
+
+## Не сделано и риски
+- `get_*` сам не проверяет зачисление: страницы обязаны ходить через workflow
+- Вложения: после появления `storage`
 - Независимое ревью: по вашему запросу

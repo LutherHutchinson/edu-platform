@@ -91,7 +91,7 @@ def test_naive_time_and_unknown_target_are_rejected():
     with pytest.raises(ValidationError):
         set_rule(teacher, offering, window=naive)
     with pytest.raises(ValidationError):
-        set_rule(teacher, offering, target=Target("lecture", uuid4()))
+        set_rule(teacher, offering, target=Target("video", uuid4()))
     with pytest.raises(ValidationError):
         commands.set_availability(teacher, offering.uuid, uuid4(), Target("resource", uuid4()), *interval(), None)
 

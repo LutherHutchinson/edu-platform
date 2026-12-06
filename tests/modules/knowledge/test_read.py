@@ -120,12 +120,13 @@ def test_image_is_shown_as_its_alt_text_only():
 def test_reading_writes_nothing():
     lecture = new_lecture(content(), uuid4(), "intro")
     article = new_article(content(), "glossary")
+    who = reader()
     events, versions = AuditEvent.objects.count(), LectureVersion.objects.count()
     updated = Lecture.objects.get().updated_at
 
     for _ in range(2):
-        queries.get_lecture(reader(), lecture.uuid)
-        queries.get_article(reader(), article.uuid)
+        queries.get_lecture(who, lecture.uuid)
+        queries.get_article(who, article.uuid)
 
     assert (AuditEvent.objects.count(), LectureVersion.objects.count()) == (events, versions)
     assert Lecture.objects.get().updated_at == updated

@@ -17,3 +17,12 @@ class ArticleRef:
     slug: str
     number: int
     checksum: str
+
+
+@dataclass(frozen=True)
+class MaterialView:
+    uuid: UUID
+    course_uuid: UUID | None
+    slug: str
+    number: int
+    html: str
