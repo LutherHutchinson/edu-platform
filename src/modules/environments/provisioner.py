@@ -16,12 +16,19 @@ READY = "environment ready"
 STATEMENT_TIMEOUT_MS = 120_000
 DROP_TRIES = 5
 DROP_PAUSE = 0.3
+FROZEN_SUFFIX = "_frz"
+TERMINATE_WAIT_MS = 1000
+POLL_PAUSE = 0.05
 
 
 def role_password(name):
     """Пароль роли среды считается из имени и ключа: в БД платформы его нет."""
     _check(name)
     return hmac.new(settings.LEARNING_ROLE_KEY.encode(), f"role:{name}".encode(), hashlib.sha256).hexdigest()
+
+
+class FreezeFailed(Exception):
+    pass
 
 
 class PostgresProvisioner:
@@ -67,14 +74,68 @@ class PostgresProvisioner:
             ).fetchone()
         return bool(row and row[0] == READY)
 
+    def freeze(self, name):
+        """После возврата роль не входит, сессий нет, а база переименована: начатый вход её уже не найдёт."""
+        _check(name)
+        limits = settings.SNAPSHOTS
+        started = time.monotonic()
+        with self.control(limit=limits["freeze_s"]) as conn:
+            self._set_login(conn, name, False)
+            self._confirm_empty(conn, name, started, limits)
+
+    def unfreeze(self, name):
+        """Возвращает имя и вход; повторный вызов безопасен."""
+        _check(name)
+        with self.control() as conn:
+            if self._database_exists(conn, name + FROZEN_SUFFIX) and not self._database_exists(conn, name):
+                self._rename(conn, name + FROZEN_SUFFIX, name)
+            if self._database_exists(conn, name):
+                self._set_login(conn, name, True)
+
+    def _confirm_empty(self, conn, name, started, limits):
+        while time.monotonic() - started < limits["freeze_s"]:
+            force = time.monotonic() - started >= limits["drain_s"]
+            self._drain(conn, name, force)
+            if self._backends(conn, name):
+                time.sleep(POLL_PAUSE)
+                continue
+            if self._database_exists(conn, name + FROZEN_SUFFIX):
+                return
+            # переименование отказывает, пока к базе идёт вход, ещё не видимый по роли
+            try:
+                self._rename(conn, name, name + FROZEN_SUFFIX)
+            except psycopg.errors.ObjectInUse:
+                continue
+        raise FreezeFailed("backends are not confirmed gone")
+
+    def _drain(self, conn, name, force):
+        # простаивающие сессии закрываются сразу, выполняющиеся запросы ждут до конца drain
+        for pid, state in conn.execute("SELECT pid, state FROM pg_stat_activity WHERE usename = %s", [name]).fetchall():
+            if force or state != "active":
+                conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
+
+    def _backends(self, conn, name):
+        return conn.execute("SELECT 1 FROM pg_stat_activity WHERE usename = %s", [name]).fetchall()
+
+    def _set_login(self, conn, name, allowed):
+        attr = sql.SQL("LOGIN" if allowed else "NOLOGIN")
+        conn.execute(sql.SQL("ALTER ROLE {} {}").format(sql.Identifier(name), attr))
+
+    def _rename(self, conn, old, new):
+        conn.execute(sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(old), sql.Identifier(new)))
+
+    def _database_exists(self, conn, name):
+        return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
+
     @contextmanager
-    def control(self, db="postgres", user=None, password=None):
+    def control(self, db="postgres", user=None, password=None, limit=None):
         cfg = settings.LEARNING_DB
+        timeout_ms = int((limit or 0) * 1000) or STATEMENT_TIMEOUT_MS
         with psycopg.connect(
             dbname=db,
             user=user or cfg["USER"],
             password=password or cfg["PASSWORD"],
-            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
+            options=f"-c statement_timeout={timeout_ms}",
             host=cfg["HOST"],
             port=cfg["PORT"],
             connect_timeout=5,

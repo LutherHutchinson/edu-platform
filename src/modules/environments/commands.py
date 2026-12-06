@@ -1,6 +1,8 @@
 import hashlib
 import secrets
+from uuid import UUID
 
+import psycopg
 from django.db import transaction
 from django.db.models import F
 from django.db.models.functions import Now
@@ -8,13 +10,23 @@ from django.db.models.functions import Now
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
 from modules.environments.access import owned
-from modules.environments.contracts import FAILED, KINDS, READY, RESETTING, SANDBOX, TEMPLATE
-from modules.environments.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
+from modules.environments.contracts import FAILED, KINDS, READY, RESETTING, SANDBOX, TEMPLATE, FreezeRef
+from modules.environments.exceptions import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+    VersionConflict,
+)
 from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Workspace
+from modules.environments.provisioner import FreezeFailed, PostgresProvisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
+
+provisioner = PostgresProvisioner()
 
 
 def ensure(actor, owner, offering, kind, scope, template):
@@ -51,7 +63,7 @@ def reset(actor, environment, expected_generation, source):
         raise VersionConflict("generation is not current")
     with transaction.atomic():
         moved = Environment.objects.filter(
-            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED)
+            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED), frozen_by=None
         ).update(
             current_generation=F("current_generation") + 1,
             status=RESETTING,
@@ -88,12 +100,68 @@ def _digest(text):
 
 
 def _refusal(pk, expected):
-    current = Environment.objects.values_list("current_generation", flat=True).get(pk=pk)
+    current, frozen = Environment.objects.values_list("current_generation", "frozen_by").get(pk=pk)
     if current != expected:
         return VersionConflict("generation is not current")
+    if frozen is not None:
+        return Conflict("environment is frozen")
     return Conflict("environment is busy")
 
 
 def _check_scope(kind, scope):
     if kind not in KINDS or (kind == SANDBOX) != (scope is None):
         raise ValidationError("kind or scope is invalid")
+
+
+def freeze(actor, environment, expected_generation, token):
+    """Запрет входа на время снимка; токен задаёт вызывающий, поэтому повтор после сбоя доводит то же дело."""
+    env = owned(actor, environment)
+    _check_freeze(expected_generation, token)
+    with transaction.atomic():
+        row = Environment.objects.select_for_update().get(pk=env.pk)
+        if row.status != READY:
+            raise Conflict("environment is not ready")
+        if row.current_generation != expected_generation:
+            raise VersionConflict("generation is not current")
+        if row.frozen_by not in (None, token):
+            raise Conflict("environment is frozen by another operation")
+        if row.frozen_by is None:
+            Environment.objects.filter(pk=row.pk).update(frozen_by=token, frozen_at=Now(), updated_at=Now())
+            audit.record(
+                actor,
+                "environment.frozen",
+                ObjectRef(ENVIRONMENT, env.uuid),
+                "freeze",
+                {"generation": expected_generation},
+            )
+    name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
+    try:
+        provisioner.freeze(name)
+    except (FreezeFailed, psycopg.Error) as err:
+        raise Unavailable("freeze is not confirmed") from err
+    return FreezeRef(token, expected_generation)
+
+
+def unfreeze(actor, environment, token):
+    """Снимает только свою заморозку; чужой токен и повтор ничего не меняют."""
+    env = owned(actor, environment)
+    _check_token(token)
+    if Environment.objects.get(pk=env.pk).frozen_by != token:
+        return
+    name = EnvironmentGeneration.objects.get(environment=env, number=env.current_generation).db_name
+    try:
+        provisioner.unfreeze(name)
+    except psycopg.Error as err:
+        raise Unavailable("unfreeze is not confirmed") from err
+    Environment.objects.filter(pk=env.pk, frozen_by=token).update(frozen_by=None, frozen_at=None, updated_at=Now())
+
+
+def _check_freeze(expected_generation, token):
+    _check_token(token)
+    if type(expected_generation) is not int or expected_generation < 1:
+        raise ValidationError("generation must be a positive integer")
+
+
+def _check_token(token):
+    if not isinstance(token, UUID):
+        raise ValidationError("token must be a UUID")

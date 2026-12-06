@@ -128,6 +128,12 @@ LEARNING_DB = {
 # пароли ролей сред считаются из этого ключа и нигде не хранятся
 LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")
 
+# значения из эксперимента WORK-POC-06 и не продуктовые (OQ-W17): drain и весь freeze в секундах
+SNAPSHOTS = {
+    "drain_s": float(os.environ.get("SNAPSHOT_DRAIN_S", "6")),
+    "freeze_s": float(os.environ.get("SNAPSHOT_FREEZE_S", "15")),
+}
+
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:55430")
 RUNNER_CAPABILITY_KEY = secret("RUNNER_CAPABILITY_KEY")
 # значения консервативные и не продуктовые, итоговые числа определяет OQ-W17

@@ -31,6 +31,13 @@ class EnvironmentRef:
     generation: int
     engine: str
     engine_version: str
+    frozen: bool = False
+
+
+@dataclass(frozen=True)
+class FreezeRef:
+    token: UUID
+    generation: int
 
 
 @dataclass(frozen=True)

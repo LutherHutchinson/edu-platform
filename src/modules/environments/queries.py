@@ -13,6 +13,8 @@ def target(actor, environment, expected_generation):
     env = owned(actor, environment)
     if env.status != READY:
         raise Conflict("environment is not ready")
+    if env.frozen_by is not None:
+        raise Conflict("environment is frozen")
     if env.current_generation != expected_generation:
         raise VersionConflict("generation is not current")
     return _target(EnvironmentGeneration.objects.get(environment=env, number=expected_generation), env)

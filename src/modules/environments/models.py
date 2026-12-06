@@ -61,6 +61,9 @@ class Environment(models.Model):
     current_generation = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=16, default=PROVISIONING)
     last_activity_at = models.DateTimeField(null=True)
+    # токен заморозки на время снимка: чужой токен заморозку не снимает
+    frozen_by = models.UUIDField(null=True)
+    frozen_at = models.DateTimeField(null=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=_in("status", STATUSES), name="environment_status_known")]
@@ -74,6 +77,7 @@ class Environment(models.Model):
             self.current_generation,
             self.engine,
             self.engine_version,
+            self.frozen_by is not None,
         )
 
 

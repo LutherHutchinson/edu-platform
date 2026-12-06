@@ -46,7 +46,7 @@
 
 | Модуль | Команда или запрос | Кто | Смысл и ошибки |
 |---|---|---|---|
-| environments | freeze(environment, expected_generation) | workflow отправки | заморозка со своим токеном; `FreezeRef(token, generation)`; повтор с тем же токеном безопасен; conflict (сброс идёт, уже заморожена другим), version_conflict, unavailable |
+| environments | freeze(environment, expected_generation, token) | workflow отправки | заморозка с токеном, который задаёт вызывающий; `FreezeRef(token, generation)`; повтор с тем же токеном безопасен; conflict (сброс идёт, уже заморожена другим), version_conflict, unavailable |
 | environments | unfreeze(environment, token) | workflow отправки | снимает только свою заморозку; чужой токен или новое поколение ничего не меняют; conflict |
 | environments | snapshot(environment, token) | workflow отправки | `SnapshotRef(uuid, generation, size)`; копия готова целиком или не создана; unavailable, conflict, validation (база больше лимита или объектов больше лимита) |
 | environments | create_check_copy(snapshot, run) | workflow проверки | временная среда kind check; unavailable, not_found |
