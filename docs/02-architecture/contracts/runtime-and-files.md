@@ -56,6 +56,8 @@ storage не зависит от audit: событие о несовпадени
 
 Отправка outbox: `relay_outbox(send, limit)` в `modules.operations.relay`, не команда контекста. Берёт неопубликованные сообщения через `select_for_update(skip_locked=True)`, при сбое отправки останавливается и оставляет остальные. `publish` и `once` вызываются только внутри транзакции вызывающего.
 
+Подписка потребителей `subscribe(event_type, consumer, handler)` — такой же реестр в памяти процесса. Relay-задача отправляет сообщение задачей `operations.deliver_event`, та вызывает подписчиков под `once` в одной транзакции с эффектом и повторяется при сбое потребителя. Обработчик вида сообщает, что эффекта точно не было, исключением `HandlerFailed(code)` (операция получает failed); любое другое исключение даёт unknown и сверку.
+
 FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
 ## audit
