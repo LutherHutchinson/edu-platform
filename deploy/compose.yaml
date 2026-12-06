@@ -46,6 +46,20 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+  runner:
+    # единственный путь SQL студента к учебному кластеру; Django ходит только сюда
+    build: ../runner
+    depends_on:
+      learning-db:
+        condition: service_healthy
+    environment:
+      RUNNER_CAPABILITY_KEY: ${RUNNER_CAPABILITY_KEY:?set RUNNER_CAPABILITY_KEY}
+      LEARNING_ROLE_KEY: ${LEARNING_ROLE_KEY:?set LEARNING_ROLE_KEY}
+      LEARNING_DB_HOST: learning-db
+    ports:
+      - "127.0.0.1:${RUNNER_PORT:-55430}:8080"
+    volumes:
+      - runnerdata:/data
   redis:
     image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     # только очередь доставки Celery, истины здесь нет: без сохранения на диск
@@ -60,3 +74,4 @@ services:
 volumes:
   pgdata:
   learningdata:
+  runnerdata:
