@@ -19,6 +19,12 @@ DEFERRED = {
     "save_script",
     # execution: команды появляются срезами WORK-M1A-013
     "has_open_transaction",
+    # assignments: срезы 2 и 3 WORK-M1A-010, остальное в WORK-M1A-009 и далее
+    "accept_submit",
+    "complete_submit",
+    "fail_submit",
+    "can_review",
+    "get_submission",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
@@ -51,7 +57,8 @@ def implemented(module):
 
 
 @pytest.mark.parametrize(
-    "module", ["audit", "identity", "academic_structure", "courses", "operations", "environments", "execution"]
+    "module",
+    ["audit", "identity", "academic_structure", "courses", "operations", "environments", "execution", "assignments"],
 )
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде

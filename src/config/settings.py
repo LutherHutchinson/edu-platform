@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "modules.operations",
     "modules.environments",
     "modules.execution",
+    "modules.assignments",
 ]
 AUTH_USER_MODEL = "identity.User"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]

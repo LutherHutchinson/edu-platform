@@ -6,6 +6,7 @@ from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, 
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     AvailabilityRule,
+    CourseDefinition,
     CourseOffering,
     CourseTeacherAssignment,
     Deadline,
@@ -123,3 +124,39 @@ def effective_deadline(actor, user, offering, assignment):
         group = academic.current_group(actor, user)
         found = rows.filter(group_id=group.uuid).first() if group else None
     return found.to_ref() if found else None
+
+
+def get_course(actor, course):
+    """Курс для публикации заданий; доступно ролям content и admin с MFA."""
+    if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
+        raise Forbidden("content or admin role with MFA is required")
+    found = CourseDefinition.objects.filter(uuid=course).first()
+    if found is None:
+        raise NotFound("course not found")
+    return found.to_ref()
+
+
+def offering_course(actor, offering):
+    """Курс потока для преподавателя всего потока; преподаватель одной группы получает forbidden."""
+    require_teacher(actor)
+    target = CourseOffering.objects.select_related("release__course").filter(uuid=offering).first()
+    if target is None:
+        raise NotFound("offering not found")
+    if area(actor, target) is not None:
+        raise Forbidden("the action needs a teacher of the whole offering")
+    return target.release.course.uuid
+
+
+def course_of(actor, offering):
+    """Курс потока для зачисленного студента и преподавателя потока; остальным один not_found."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    found = CourseOffering.objects.select_related("release__course").filter(uuid=offering).first()
+    enrolled = found and Enrollment.objects.filter(offering=found, user_id=actor.user_uuid, status="active").exists()
+    teaching = (
+        found
+        and CourseTeacherAssignment.objects.filter(offering=found, user_id=actor.user_uuid, ended_at=None).exists()
+    )
+    if not (enrolled or teaching):
+        raise NotFound("not found")
+    return found.release.course.uuid

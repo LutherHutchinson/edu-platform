@@ -58,6 +58,20 @@ def clear_execution():
                 cur.execute(f"DELETE FROM execution_{table}")
 
 
+def clear_assignments():
+    with connection.cursor() as cur:
+        if "assignments_assignment" in connection.introspection.table_names(cur):
+            for table in (
+                "attemptanswer",
+                "attempt",
+                "latepolicyversion",
+                "assignmentversion",
+                "assignment",
+                "assignmentseries",
+            ):
+                cur.execute(f"DELETE FROM assignments_{table}")
+
+
 def clear_environments():
     with connection.cursor() as cur:
         if "environments_environment" in connection.introspection.table_names(cur):
@@ -87,6 +101,7 @@ def committed(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
+        clear_assignments()
         clear_academic()
         clear_execution()
         clear_environments()

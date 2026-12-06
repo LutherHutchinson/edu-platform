@@ -128,7 +128,7 @@ items:
   title: Сроки и материалы
   depends_on:
   - WORK-M1A-011
-  status: in_progress
+  status: done
   acceptance: Паспорт WORK-M1A-009 - сроки и продления в courses (AC-003-02, 03, 05, 06, 12, 15 в части дат, AC-002-08); остальные AC-003 про сроки в 002 и 010; материалы WORK-FR-004 в WORK-M1A-014
 - id: WORK-M1A-014
   title: Учебные материалы
@@ -140,5 +140,5 @@ items:
   title: Задания и черновики
   depends_on:
   - WORK-M1A-009
-  status: blocked
-  acceptance: Объём и сценарии из WORK-FR-009 уточняются паспортом
+  status: in_progress
+  acceptance: Паспорт WORK-M1A-010 - assignments (серии, версии, политика опоздания), start_attempt, черновики; AC-003-11, 14, 15, AC-006-01, 10, 12; отправка в WORK-M1A-002
