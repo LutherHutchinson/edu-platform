@@ -3,13 +3,14 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Max
 
 from modules.assignments.access import require_content
-from modules.assignments.contracts import KINDS
-from modules.assignments.exceptions import Conflict, NotFound, ValidationError
-from modules.assignments.models import Assignment, AssignmentSeries, AssignmentVersion
+from modules.assignments.contracts import CAP, DEDUCTION, KINDS, LATE_MODES, MANUAL
+from modules.assignments.exceptions import Conflict, NotFound, ValidationError, VersionConflict
+from modules.assignments.models import Assignment, AssignmentSeries, AssignmentVersion, LatePolicyVersion
 from modules.audit import commands as audit
-from modules.audit.contracts import ASSIGNMENT, ObjectRef
+from modules.audit.contracts import ASSIGNMENT, LATE_POLICY, ObjectRef
 from modules.courses import queries as courses
 from modules.environments import queries as environments
 
@@ -129,3 +130,61 @@ def _uuid(value):
     if not isinstance(value, UUID):
         raise ValidationError("идентификатор должен быть UUID")
     return value
+
+
+def set_late_policy(actor, offering, assignment, mode, params, expected_number):
+    """Новая версия политики опоздания потока; прежние версии не меняются."""
+    _uuid(offering)
+    _uuid(assignment)
+    with transaction.atomic():
+        course = courses.offering_course(actor, offering)
+        values = _late_params(mode, params)
+        _check_number(expected_number)
+        row = Assignment.objects.filter(uuid=assignment, course_id=course).first()
+        if row is None:
+            raise NotFound("assignment not found")
+        versions = LatePolicyVersion.objects.filter(offering_id=offering, assignment=row)
+        last = versions.aggregate(last=Max("number"))["last"]
+        if expected_number != last:
+            raise VersionConflict("late policy was changed")
+        try:
+            with transaction.atomic():
+                version = LatePolicyVersion.objects.create(
+                    offering_id=offering,
+                    assignment=row,
+                    number=(last or 0) + 1,
+                    mode=mode,
+                    set_by_id=actor.user_uuid,
+                    **values,
+                )
+        except IntegrityError as err:
+            raise VersionConflict("late policy was changed concurrently") from err
+        data = {"offering_uuid": str(offering), "assignment_uuid": str(assignment), "number": version.number}
+        data |= {"mode": mode} | {k: str(v) for k, v in values.items()}
+        audit.record(actor, "late_policy.set", ObjectRef(LATE_POLICY, version.uuid), "политика опоздания", data)
+    return version.to_ref()
+
+
+LATE_PARAMS = {DEDUCTION: ("percent_per_day", "max_penalty"), CAP: ("cap_percent",), MANUAL: ()}
+
+
+def _late_params(mode, params):
+    if mode not in LATE_MODES:
+        raise ValidationError("неизвестный режим политики опоздания")
+    if not isinstance(params, dict) or set(params) != set(LATE_PARAMS[mode]):
+        raise ValidationError(f"параметры режима {mode}: {', '.join(LATE_PARAMS[mode]) or 'без параметров'}")
+    return {name: _percent(name, value) for name, value in params.items()}
+
+
+def _percent(name, value):
+    if isinstance(value, bool) or not isinstance(value, int | Decimal):
+        raise ValidationError(f"{name}: число")
+    value = Decimal(value)
+    if not value.is_finite() or not 0 <= value <= 100 or value != value.quantize(Decimal("0.01")):
+        raise ValidationError(f"{name}: от 0 до 100 с двумя знаками")
+    return value
+
+
+def _check_number(value):
+    if value is not None and (type(value) is not int or value < 0):
+        raise ValidationError("expected_number: целое число или пусто")

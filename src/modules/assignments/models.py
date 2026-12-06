@@ -1,8 +1,9 @@
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 
-from modules.assignments.contracts import KINDS, AssignmentRef, SeriesRef, VersionRef
+from modules.assignments.contracts import KINDS, LATE_MODES, AssignmentRef, LatePolicyRef, SeriesRef, VersionRef
 
 
 def _course():
@@ -98,4 +99,76 @@ class AssignmentVersion(models.Model):
             self.engine_version,
             self.max_score,
             self.max_attempts,
+        )
+
+
+class LatePolicyVersion(models.Model):
+    """Политика опоздания потока для задания; параметры заполнены строго по режиму."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    offering = models.ForeignKey(
+        "courses.CourseOffering",
+        to_field="uuid",
+        db_column="offering_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    assignment = models.ForeignKey(Assignment, on_delete=models.PROTECT, related_name="late_policies")
+    number = models.PositiveIntegerField()
+    mode = models.CharField(max_length=16)
+    percent_per_day = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    max_penalty = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    cap_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        to_field="uuid",
+        db_column="set_by_uuid",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["offering", "assignment", "number"], name="assignments_policy_unique"),
+            models.CheckConstraint(condition=models.Q(number__gte=1), name="assignments_policy_number"),
+            models.CheckConstraint(condition=models.Q(mode__in=LATE_MODES), name="assignments_policy_mode"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        mode="deduction",
+                        percent_per_day__gte=0,
+                        percent_per_day__lte=100,
+                        max_penalty__gte=0,
+                        max_penalty__lte=100,
+                        cap_percent__isnull=True,
+                    )
+                    | models.Q(
+                        mode="cap",
+                        cap_percent__gte=0,
+                        cap_percent__lte=100,
+                        percent_per_day__isnull=True,
+                        max_penalty__isnull=True,
+                    )
+                    | models.Q(
+                        mode="manual",
+                        percent_per_day__isnull=True,
+                        max_penalty__isnull=True,
+                        cap_percent__isnull=True,
+                    )
+                ),
+                name="assignments_policy_params",
+            ),
+        ]
+
+    def to_ref(self):
+        return LatePolicyRef(
+            self.uuid,
+            self.offering_id,
+            self.assignment.uuid,
+            self.number,
+            self.mode,
+            self.percent_per_day,
+            self.max_penalty,
+            self.cap_percent,
         )

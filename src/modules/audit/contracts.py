@@ -9,6 +9,7 @@ ENVIRONMENT = "environment"
 EXECUTION = "execution"
 SQL_SESSION = "sql_session"
 ASSIGNMENT = "assignment"
+LATE_POLICY = "late_policy"
 
 
 @dataclass(frozen=True)

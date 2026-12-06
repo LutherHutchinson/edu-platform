@@ -134,3 +134,14 @@ def get_course(actor, course):
     if found is None:
         raise NotFound("course not found")
     return found.to_ref()
+
+
+def offering_course(actor, offering):
+    """Курс потока для преподавателя всего потока; преподаватель одной группы получает forbidden."""
+    require_teacher(actor)
+    target = CourseOffering.objects.select_related("release__course").filter(uuid=offering).first()
+    if target is None:
+        raise NotFound("offering not found")
+    if area(actor, target) is not None:
+        raise Forbidden("the action needs a teacher of the whole offering")
+    return target.release.course.uuid

@@ -34,3 +34,21 @@ class VersionRef:
     engine_version: str
     max_score: Decimal
     max_attempts: int
+
+
+DEDUCTION = "deduction"
+CAP = "cap"
+MANUAL = "manual"
+LATE_MODES = (DEDUCTION, CAP, MANUAL)
+
+
+@dataclass(frozen=True)
+class LatePolicyRef:
+    uuid: UUID
+    offering_uuid: UUID
+    assignment_uuid: UUID
+    number: int
+    mode: str
+    percent_per_day: Decimal | None
+    max_penalty: Decimal | None
+    cap_percent: Decimal | None
