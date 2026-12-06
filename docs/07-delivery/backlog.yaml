@@ -108,7 +108,7 @@ items:
   title: Доступность и проверка доступа
   depends_on:
   - WORK-M1A-006
-  status: draft
+  status: ready
   acceptance: Паспорт WORK-M1A-011 - AC-001-05, 09 и AC-003-01, 04-07, 10, 12; часть G3-01
 - id: WORK-M1A-009
   title: Сроки и материалы
