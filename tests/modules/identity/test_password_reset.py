@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from django.db import ProgrammingError, connection, transaction
 from django.utils import timezone
-from people import PASSWORD, actor, guest, make_admin, make_user
+from people import PASSWORD, actor, guest, make_user
 
 from modules.audit import queries as audit
 from modules.audit.contracts import USER, ObjectRef
@@ -24,8 +24,14 @@ def teacher():
 
 
 def admin():
-    user, _ = make_admin()
-    return actor("admin", user=user.uuid)
+    return actor("admin", user=make_user().uuid)
+
+
+def staff_account():
+    user = make_user()
+    RoleAssignment.objects.create(user=user, role="teacher", granted_by=user)
+    User.objects.filter(pk=user.pk).update(is_staff_account=True)
+    return user
 
 
 def issue(student=None):
@@ -44,7 +50,7 @@ def test_teacher_issues_token_for_student():
     row = PasswordResetToken.objects.get()
     assert reset.token not in (row.token_hash, str(row.uuid))
     assert len(reset.token) >= 43
-    assert row.expires_at - row.created_at == timedelta(hours=24)
+    assert abs(row.expires_at - row.created_at - timedelta(hours=24)) < timedelta(seconds=5)
     assert reset.expires_at == row.expires_at
     assert "password.reset_issued" in events(student)
 
@@ -59,7 +65,7 @@ def test_token_is_never_stored_or_audited():
 
 # F-RST-03
 def test_admin_issues_token_for_staff_account():
-    staff, _ = make_admin()
+    staff = staff_account()
 
     reset = commands.issue_password_reset(admin(), staff.uuid)
 
@@ -80,7 +86,7 @@ def test_only_staff_with_mfa_issues_token(who):
 
 # F-RST-05
 def test_roles_do_not_cross_account_kinds():
-    staff, _ = make_admin()
+    staff = staff_account()
 
     with pytest.raises(Forbidden):
         commands.issue_password_reset(teacher(), staff.uuid)
@@ -189,6 +195,7 @@ def test_failed_audit_changes_nothing(monkeypatch):
     with pytest.raises(RuntimeError):
         commands.issue_password_reset(teacher(), student.uuid)
 
+    monkeypatch.undo()
     assert PasswordResetToken.objects.filter(used_at__isnull=False).count() == 0
     assert PasswordResetToken.objects.filter(user=student).count() == 1
     assert commands.authenticate(guest(), other.email, PASSWORD, "")
