@@ -148,5 +148,5 @@ items:
   - WORK-M1A-012
   - WORK-M1A-013
   - WORK-M1A-004
-  status: draft
+  status: in_progress
   acceptance: Паспорт WORK-M1A-015 - freeze, snapshot копией базы, восстановление, уборка; доказательства для G1-06 из рабочего кода; статус G1-06 меняет владелец
