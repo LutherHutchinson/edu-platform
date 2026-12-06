@@ -152,6 +152,8 @@ class LatePolicyVersion(models.Model):
                         mode="deduction",
                         percent_per_day__gte=0,
                         percent_per_day__lte=100,
+                        percent_per_day__isnull=False,
+                        max_penalty__isnull=False,
                         max_penalty__gte=0,
                         max_penalty__lte=100,
                         cap_percent__isnull=True,
@@ -160,6 +162,7 @@ class LatePolicyVersion(models.Model):
                         mode="cap",
                         cap_percent__gte=0,
                         cap_percent__lte=100,
+                        cap_percent__isnull=False,
                         percent_per_day__isnull=True,
                         max_penalty__isnull=True,
                     )

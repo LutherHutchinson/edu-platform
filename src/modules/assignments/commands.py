@@ -38,6 +38,7 @@ TITLE_LIMIT = 200
 STATEMENT_LIMIT = 100_000
 MAX_SCORE = Decimal("10000")
 MAX_ATTEMPTS = 1000
+MAX_POSITION = 1000
 
 
 def create_series(actor, course, title):
@@ -116,8 +117,8 @@ def _series(course, series):
 def _check_assignment(series, position, slug, kind):
     if (series is None) != (position is None):
         raise ValidationError("серия и позиция в серии указываются вместе")
-    if position is not None and (type(position) is not int or position < 1):
-        raise ValidationError("позиция в серии: целое число от 1")
+    if position is not None and (type(position) is not int or not 1 <= position <= MAX_POSITION):
+        raise ValidationError(f"позиция в серии: целое число от 1 до {MAX_POSITION}")
     if not isinstance(slug, str) or not SLUG.fullmatch(slug):
         raise ValidationError("slug: строчные латинские буквы, цифры и дефис, до 63 знаков")
     if kind not in KINDS:
@@ -140,9 +141,24 @@ def _attempts(value):
 
 def _text(name, value, limit, printable=True):
     value = value.strip() if isinstance(value, str) else ""
-    if not value or len(value) > limit or "\x00" in value or (printable and not value.isprintable()):
+    if (
+        not value
+        or len(value) > limit
+        or "\x00" in value
+        or not _utf8(value)
+        or (printable and not value.isprintable())
+    ):
         raise ValidationError(f"{name}: от 1 до {limit} знаков")
     return value
+
+
+def _utf8(value):
+    """Непарные суррогаты не кодируются и ломают запись в PostgreSQL."""
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _uuid(value):
@@ -225,15 +241,17 @@ def start_attempt(actor, offering, assignment):
         if not version:
             raise NotFound("not found")
         mine = Attempt.objects.filter(user_id=actor.user_uuid, offering_id=offering, assignment=row)
-        _require_open(actor, offering, assignment, closed=mine.exists())
         unfinished = mine.filter(status__in=UNFINISHED).first()
         if unfinished:
             return unfinished.to_ref()
+        _require_open(actor, offering, assignment, closed=mine.exists())
         count = mine.count()
         if count >= version.max_attempts:
             raise AttemptsExhausted("all attempts are used")
         scope = row.series.uuid if row.series_id else row.uuid
         env = env_commands.ensure(actor, actor.user_uuid, offering, PRACTICE, scope, version.environment_template_id)
+        if (env.engine, env.engine_version) != (version.engine, version.engine_version):
+            raise Conflict("environment of the series runs another engine")
         try:
             with transaction.atomic():
                 attempt = Attempt.objects.create(
@@ -246,7 +264,10 @@ def start_attempt(actor, offering, assignment):
                 )
         except IntegrityError:
             # параллельный вызов успел создать попытку раньше
-            return mine.get(status__in=UNFINISHED).to_ref()
+            winner = mine.filter(status__in=UNFINISHED).first()
+            if winner is None:
+                raise Conflict("attempt was changed concurrently") from None
+            return winner.to_ref()
         data = {"offering_uuid": str(offering), "assignment_uuid": str(assignment), "number": attempt.number}
         data |= {"version": version.number, "environment_uuid": str(env.uuid)}
         audit.record(actor, "attempt.started", ObjectRef(ATTEMPT, attempt.uuid), "начало попытки", data)
@@ -255,10 +276,10 @@ def start_attempt(actor, offering, assignment):
 
 def save_answer(actor, attempt, slot, content, expected_revision):
     """Черновик слота меняется только по ожидаемой ревизии; в аудит ответы не пишутся."""
-    _uuid(attempt)
-    _check_answer(slot, content, expected_revision)
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
+    _uuid(attempt)
+    _check_answer(slot, content, expected_revision)
     with transaction.atomic():
         row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
         if row is None:
@@ -295,7 +316,7 @@ def _require_open(actor, offering, assignment, closed):
 def _check_answer(slot, content, expected_revision):
     if not isinstance(slot, str) or not SLOT.fullmatch(slot):
         raise ValidationError("слот: латинские буквы, цифры и дефис, до 64 знаков")
-    if not isinstance(content, str) or "\x00" in content or len(content.encode()) > ANSWER_BYTES:
+    if not isinstance(content, str) or "\x00" in content or not _utf8(content) or len(content.encode()) > ANSWER_BYTES:
         raise ValidationError("ответ: строка без нулевых символов до 1 МБ")
     if expected_revision is not None and (type(expected_revision) is not int or expected_revision < 1):
         raise ValidationError("revision: целое число от 1 или пусто")
