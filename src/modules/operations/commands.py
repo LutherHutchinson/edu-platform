@@ -1,12 +1,12 @@
 import re
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.operations.contracts import FAILED, QUEUED, RUNNING, SUCCEEDED, UNKNOWN
 from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
-from modules.operations.models import Operation
+from modules.operations.models import InboxMessage, Operation, OutboxMessage
 
 HASH = re.compile(r"[0-9a-f]{64}")
 
@@ -51,6 +51,26 @@ def fail(actor, operation, attempt, code):
 
 def mark_unknown(actor, operation, attempt):
     _move(operation, attempt, RUNNING, status=UNKNOWN)
+
+
+def publish(actor, event):
+    """Событие уходит в outbox той же транзакцией, что и изменение вызывающего; возвращает event_id."""
+    _require_transaction()
+    if not 0 < len(event.type) <= 100:
+        raise ValidationError("event type is invalid")
+    return OutboxMessage.objects.create(type=event.type, payload=event.payload).event_id
+
+
+def once(actor, consumer, event_id):
+    """True только первому потребителю события; отметка откатывается вместе с его транзакцией."""
+    _require_transaction()
+    _, created = InboxMessage.objects.get_or_create(consumer=consumer, event_id=event_id)
+    return created
+
+
+def _require_transaction():
+    if not connection.in_atomic_block:
+        raise RuntimeError("must be called inside the caller's transaction")
 
 
 def _move(operation, attempt, current, **fields):

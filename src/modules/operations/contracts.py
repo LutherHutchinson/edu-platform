@@ -18,3 +18,9 @@ class OperationRef:
     attempts: int
     result_ref: str
     error_code: str
+
+
+@dataclass(frozen=True)
+class Event:
+    type: str
+    payload: dict

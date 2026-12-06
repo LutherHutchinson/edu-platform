@@ -46,7 +46,8 @@ def clear_academic():
 def clear_operations():
     with connection.cursor() as cur:
         if "operations_operation" in connection.introspection.table_names(cur):
-            cur.execute("DELETE FROM operations_operation")
+            for table in ("operation", "outboxmessage", "inboxmessage"):
+                cur.execute(f"DELETE FROM operations_{table}")
 
 
 def clear_identity():

@@ -54,7 +54,21 @@ def test_rollback_of_the_consumer_releases_the_event():
 
     with pytest.raises(ZeroDivisionError), transaction.atomic():
         assert commands.once(WHO, "grader", event_id)
-        1 / 0
+        raise ZeroDivisionError
 
     with transaction.atomic():
         assert commands.once(WHO, "grader", event_id)
+
+
+def test_publish_outside_a_transaction_is_refused():
+    with pytest.raises(RuntimeError):
+        commands.publish(WHO, Event("t", {}))
+
+    assert not OutboxMessage.objects.exists()
+
+
+def test_once_outside_a_transaction_is_refused():
+    with pytest.raises(RuntimeError):
+        commands.once(WHO, "grader", uuid4())
+
+    assert not InboxMessage.objects.exists()

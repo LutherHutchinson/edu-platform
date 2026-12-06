@@ -28,18 +28,10 @@ def test_publish_writes_one_message_with_event_id():
     assert row.published_at is None
 
 
-@pytest.mark.django_db(transaction=True)
-def test_publish_outside_a_transaction_is_refused():
-    with pytest.raises(RuntimeError):
-        commands.publish(WHO, event())
-
-    assert not OutboxMessage.objects.exists()
-
-
 def test_rollback_of_the_caller_drops_the_message():
     with pytest.raises(ZeroDivisionError), transaction.atomic():
         commands.publish(WHO, event())
-        1 / 0
+        raise ZeroDivisionError
 
     assert not OutboxMessage.objects.exists()
 
@@ -70,12 +62,6 @@ def test_once_is_scoped_by_consumer():
 
     assert commands.once(WHO, "grader", event_id)
     assert commands.once(WHO, "notifier", event_id)
-
-
-@pytest.mark.django_db(transaction=True)
-def test_once_outside_a_transaction_is_refused():
-    with pytest.raises(RuntimeError):
-        commands.once(WHO, "grader", uuid4())
 
 
 def test_relay_sends_pending_and_marks_them():

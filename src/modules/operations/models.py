@@ -34,3 +34,22 @@ class Operation(models.Model):
 
     def to_ref(self):
         return OperationRef(self.uuid, self.kind, self.status, self.attempts, self.result_ref, self.error_code)
+
+
+class OutboxMessage(models.Model):
+    """Событие пишется в транзакции изменения; relay отправляет его после фиксации."""
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    event_id = models.UUIDField(default=uuid4, unique=True, editable=False)
+    type = models.CharField(max_length=100)
+    payload = models.JSONField()
+    published_at = models.DateTimeField(null=True)
+
+
+class InboxMessage(models.Model):
+    consumer = models.CharField(max_length=100)
+    event_id = models.UUIDField()
+    processed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["consumer", "event_id"], name="inbox_consumer_event_unique")]
