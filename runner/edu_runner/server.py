@@ -10,7 +10,7 @@ MAX_DRAIN = 10_000_000
 DB_NAME = re.compile(r"env_[0-9a-f]{16}")
 FIELDS = {"execution_id", "db_name", "generation", "engine", "engine_version", "mode", "sql", "limits", "wait_ms"}
 LIMITS = {"timeout_ms", "max_rows", "max_bytes"}
-PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})")
+PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})(/cancel)?")
 
 
 def make_server(addr, key, registry, executor):
@@ -23,6 +23,9 @@ def make_server(addr, key, registry, executor):
 
 class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        found = PATH.fullmatch(self.path)
+        if found and found.group(2):
+            return self._cancel(found.group(1))
         if self.path != "/v1/executions":
             return self._reply(404, {"error": "not_found"})
         claims = self._claims()
@@ -43,19 +46,37 @@ class _Handler(BaseHTTPRequestHandler):
         found = PATH.fullmatch(self.path)
         if not found and not self.path.startswith("/v1/executions"):
             return self._reply(404, {"error": "not_found"})
+        rec = self._own(found.group(1) if found else None)
+        if rec:
+            self._reply(200, self._state(rec))
+
+    def _cancel(self, eid):
+        if self._own(eid):
+            self.server.executor.cancel(eid)
+            self._reply(200, self._state(self.server.registry.find(eid)))
+
+    def _own(self, eid):
+        """Запись запуска, если capability выдана на него и на его привязку; иначе ответ уже отправлен."""
         claims = self._claims()
         if claims is None:
-            return
-        eid = found.group(1) if found else None
+            return None
         rec = self.server.registry.find(eid) if eid else None
-        if rec is None or claims.get("execution_id") != eid or rec.owner != (claims["db_name"], claims["generation"]):
-            return self._reply(404, {"error": "not_found"})
-        self._reply(200, self._state(rec))
+        if (
+            rec is None
+            or claims.get("execution_id") != eid
+            or rec.owner != (claims.get("db_name"), claims.get("generation"))
+        ):
+            self._reply(404, {"error": "not_found"})
+            return None
+        return rec
 
     def _submit(self, req):
         owner = (req["db_name"], req["generation"])
         eid = req["execution_id"]
-        if self.server.registry.reserve(eid, owner):
+        registry = self.server.registry
+        if registry.find(eid) is None and registry.blocked(req["db_name"]):
+            return self._reply(409, {"error": "environment_blocked"})
+        if registry.reserve(eid, owner):
             self.server.executor.start(req)
         if self.server.registry.find(eid).owner != owner:
             return self._reply(409, {"error": "binding_conflict"})

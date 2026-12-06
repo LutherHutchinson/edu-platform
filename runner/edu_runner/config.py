@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from edu_runner.cluster import Cluster
+from edu_runner.cluster import Cluster, Control
 
 
 @dataclass(frozen=True)
@@ -14,9 +14,9 @@ class Config:
 
 def load(env):
     """Секреты только из окружения; нет ключа или адреса кластера, значит не стартуем."""
-    cluster = Cluster(
-        env["LEARNING_DB_HOST"], int(env.get("LEARNING_DB_PORT", 5432)), env["LEARNING_ROLE_KEY"].encode()
-    )
+    host, port = env["LEARNING_DB_HOST"], int(env.get("LEARNING_DB_PORT", 5432))
+    control = Control(host, port, "runner_control", env["LEARNING_RUNNER_PASSWORD"])
+    cluster = Cluster(host, port, env["LEARNING_ROLE_KEY"].encode(), control)
     return Config(
         host=env.get("RUNNER_HOST", "127.0.0.1"),
         port=int(env.get("RUNNER_PORT", 8080)),

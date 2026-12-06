@@ -187,7 +187,7 @@ def test_stop_is_addressed_to_the_pid_in_its_own_environment_only(env, make_env,
     with prov.control(env, user=env, password=_pw(env)) as victim:
         pid = victim.info.backend_pid
 
-        stopped = ctl.stop(pid, other, grace=0.2, deadline=3)
+        stopped = ctl.stop(pid, other, deadline=3)
 
         assert stopped is True
         assert victim.execute("SELECT 1").fetchone() == (1,)
@@ -199,7 +199,7 @@ def test_stop_ends_a_session_of_the_environment(env, prov):
     conn = victim.__enter__()
     pid = conn.info.backend_pid
 
-    assert ctl.stop(pid, env, grace=0.2, deadline=3) is True
+    assert ctl.stop(pid, env, deadline=3) is True
     with pytest.raises(psycopg.OperationalError):
         conn.execute("SELECT 1")
 
@@ -221,3 +221,16 @@ def _pw(env):
     from modules.environments.provisioner import role_password
 
     return role_password(env)
+
+
+def test_runner_answers_other_requests_while_a_query_runs(serve, env, make_env):
+    url = serve()
+    other = make_env()
+    eid = start(url, env, "SELECT pg_sleep(3)")
+
+    began = time.monotonic()
+    answered = [usable(url, other), get(url, eid, cap(eid, db=env))[1]["status"] == "running"]
+
+    assert all(answered)
+    assert time.monotonic() - began < 2
+    cancel(url, env, eid)

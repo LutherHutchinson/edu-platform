@@ -40,6 +40,7 @@ docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint
 - `POSTGRES_LEARNING_PASSWORD`: пароль суперпользователя учебного кластера, нужен только контейнеру
 - `LEARNING_PROVISIONER_PASSWORD`: пароль учётной записи `provisioner` (`CREATEDB`, `CREATEROLE`, не суперпользователь), под ней платформа создаёт базы и роли сред
 - `LEARNING_ROLE_KEY`: ключ, из которого считаются пароли ролей сред; пароли нигде не хранятся
+- `LEARNING_RUNNER_PASSWORD`: пароль учётной записи `runner_control` (`pg_signal_backend`, прав на данные нет); создаётся скриптом `deploy/initdb-learning/10-provisioner.sh` только на новом томе. Для существующего тома выполните скрипт вручную: `docker compose exec -e POSTGRES_USER=postgres learning-db bash /docker-entrypoint-initdb.d/10-provisioner.sh`, затем `SELECT pg_reload_conf()` (строка для `runner_control` добавлена в `pg_hba.conf`)
 - `RUNNER_CAPABILITY_KEY`: ключ подписи capability для сервиса runner (`docker compose up runner`, порт `127.0.0.1:55430`); нужен compose и платформе при вызове runner
 
 Роль `provisioner` создаётся вместе с томом. Для тома, созданного раньше, скрипт запускается вручную, повторный запуск безопасен:

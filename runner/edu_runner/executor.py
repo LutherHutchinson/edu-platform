@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import logging
 import math
+import select
 import threading
 from collections import OrderedDict
 from decimal import Decimal
@@ -16,57 +17,145 @@ UNAVAILABLE = {"code": "unavailable", "message": "cluster is unavailable"}
 KEPT_RESULTS = 256
 
 
-class Executor:
-    """Исполняет SQL в базе среды под её ролью; строки результата держит только в памяти."""
+HARMLESS = {"SELECT", "SET", "SHOW", "BEGIN", "START", "RESET", "EXPLAIN"}
 
-    def __init__(self, registry, cluster):
+
+class _Run:
+    def __init__(self, req):
+        self.req = req
+        self.done = threading.Event()
+        self.halted = threading.Event()
+        self.pid = None
+        self.reason = None
+        self.confirmed = False
+        self.lock = threading.Lock()
+
+
+class Executor:
+    """Исполняет SQL в базе среды под её ролью; таймер и остановка принадлежат runner."""
+
+    def __init__(self, registry, cluster, retry_every=1.0, grace=1.0, deadline=3.0):
         self._registry = registry
         self._cluster = cluster
-        self._running = {}
+        self._grace = grace
+        self._deadline = deadline
+        self._runs = {}
         self._results = OrderedDict()
         self._lock = threading.Lock()
+        self._closed = threading.Event()
+        self._retry_every = retry_every
+        self._retrier = threading.Thread(target=self._retry, daemon=True)
+        self._retrier.start()
+
+    def close(self):
+        self._closed.set()
+        self._retrier.join()
 
     def start(self, req):
-        done = threading.Event()
+        run = _Run(req)
         with self._lock:
-            self._running[req["execution_id"]] = done
-        threading.Thread(target=self._run, args=(req, done), daemon=True).start()
+            self._runs[req["execution_id"]] = run
+        threading.Thread(target=self._run, args=(run,), daemon=True).start()
 
     def wait(self, execution_id, wait_ms):
         with self._lock:
-            done = self._running.get(execution_id)
-        if done:
-            done.wait(wait_ms / 1000)
+            run = self._runs.get(execution_id)
+        if run:
+            run.done.wait(wait_ms / 1000)
+
+    def cancel(self, execution_id):
+        with self._lock:
+            run = self._runs.get(execution_id)
+        if run and not run.done.is_set():
+            self._halt(run, "cancelled")
+            run.done.wait(self._grace + self._deadline + 1)
 
     def result(self, execution_id):
         with self._lock:
             return self._results.get(execution_id)
 
-    def _run(self, req, done):
-        eid = req["execution_id"]
+    def _retry(self):
+        """Остановка неподтверждённых backend идёт без новых обращений к runner, по очереди."""
+        while not self._closed.is_set():
+            for eid, pid, db in self._registry.suspects():
+                if self._cluster.control.stop(pid, db, self._deadline):
+                    self._registry.release(eid)
+            self._closed.wait(self._retry_every)
+
+    def _run(self, run):
+        eid = run.req["execution_id"]
         try:
-            status, error, result = self._execute(req)
+            status, error, result, release = self._execute(run)
         except Exception as err:
             # SQL после отправки мог исполниться, поэтому исход неизвестен, а не ошибка
             log.error("execution %s failed: %s", eid, type(err).__name__)
-            status, error, result = "unknown", {"code": "internal", "message": "execution state is unknown"}, None
+            status, error, result, release = "unknown", {"code": "internal", "message": "unknown"}, None, False
         with self._lock:
             if result is not None:
                 self._results[eid] = result
                 while len(self._results) > KEPT_RESULTS:
                     self._results.popitem(last=False)
-        self._registry.finish(eid, status, error)
+        if not self._registry.finish(eid, status, error, release):
+            with self._lock:
+                self._results.pop(eid, None)
+        run.done.set()
         with self._lock:
-            self._running.pop(eid, None)
-        done.set()
+            self._runs.pop(eid, None)
 
-    def _execute(self, req):
+    def _execute(self, run):
+        req = run.req
         try:
             conn = self._cluster.connect(req["db_name"])
         except psycopg.Error:
-            return "infra_error", UNAVAILABLE, None
+            return "infra_error", UNAVAILABLE, None, True
         with conn:
-            return _read(conn, req["sql"], req["limits"])
+            run.pid = conn.info.backend_pid
+            self._registry.sent(req["execution_id"], run.pid)
+            timer = threading.Timer(req["limits"]["timeout_ms"] / 1000, self._halt, [run, "timeout"])
+            timer.daemon = True
+            timer.start()
+            try:
+                kind, error, result, risky = _read(conn, req["sql"], req["limits"])
+            finally:
+                timer.cancel()
+        return self._outcome(run, kind, error, result, risky)
+
+    def _outcome(self, run, kind, error, result, risky):
+        if kind == "succeeded":
+            return "succeeded", None, result, True
+        if kind == "sql_error":
+            if error["code"] == "57014" and run.reason:
+                if risky:
+                    return "unknown", PARTIAL, None, True
+                return "cancelled", {"code": run.reason, "message": f"stopped by runner: {run.reason}"}, None, True
+            return "sql_error", error, None, True
+        if run.reason:
+            run.halted.wait(self._grace + 2 * self._deadline + 1)
+            if run.confirmed:
+                return "unknown", {"code": "terminated", "message": "backend was terminated"}, None, True
+        return "unknown", {"code": "connection_lost", "message": "execution state is unknown"}, None, False
+
+    def _halt(self, run, reason):
+        """Сначала отмена, после паузы принудительное завершение; без подтверждения среда блокируется."""
+        with run.lock:
+            if run.reason or run.done.is_set():
+                return
+            run.reason = reason
+        db = run.req["db_name"]
+        control = self._cluster.control
+        try:
+            control.cancel(run.pid, db, self._deadline)
+            if run.done.wait(self._grace):
+                return
+            run.confirmed = control.stop(run.pid, db, self._deadline)
+            if not run.confirmed:
+                error = {"code": "stop_unconfirmed", "message": "execution state is unknown"}
+                self._registry.finish(run.req["execution_id"], "unknown", error, release=False)
+        finally:
+            run.halted.set()
+
+
+PARTIAL = {"code": "partial", "message": "earlier commands of the request may have been applied"}
 
 
 def _read(conn, sql, limits):
@@ -77,18 +166,20 @@ def _read(conn, sql, limits):
     tx = Transformer(conn)
     out = _Out(limits)
     error = None
-    while (res := pg.get_result()) is not None:
-        if res.status == pq.ExecStatus.FATAL_ERROR:
-            error = error or _error(res)
-        elif error is None:
-            out.add(res, tx, conn)
-    if error:
-        code = error["code"]
-        unknown = code == "" or code.startswith(("08", "57P"))
-        if unknown:
-            return "unknown", {"code": "connection_lost", "message": "execution state is unknown"}, None
-        return "sql_error", error, None
-    return "succeeded", None, out.result()
+    try:
+        while (res := _next(pg)) is not None:
+            if res.status == pq.ExecStatus.FATAL_ERROR:
+                error = error or _error(res)
+            elif error is None:
+                out.add(res, tx, conn)
+    except psycopg.OperationalError:
+        return "lost", None, None, out.risky
+    if error is None:
+        return "succeeded", None, out.result(), out.risky
+    code = error["code"]
+    if code == "" or code.startswith(("08", "57P")):
+        return "lost", None, None, out.risky
+    return "sql_error", error, None, out.risky
 
 
 class _Out:
@@ -97,6 +188,7 @@ class _Out:
     def __init__(self, limits):
         self.max_rows, self.max_bytes = limits["max_rows"], limits["max_bytes"]
         self.fresh = False
+        self.risky = False
         self._reset()
 
     def _reset(self):
@@ -107,6 +199,8 @@ class _Out:
         if self.fresh:
             self._reset()
         st = res.status
+        if st in (pq.ExecStatus.COMMAND_OK, pq.ExecStatus.TUPLES_OK) and _tag(res) not in HARMLESS:
+            self.risky = True
         if st == pq.ExecStatus.COMMAND_OK:
             self._reset()
             self.count = res.command_tuples or 0
@@ -141,6 +235,18 @@ class _Out:
     def result(self):
         count = len(self.rows) if self.columns else self.count
         return {"columns": self.columns, "rows": self.rows, "row_count": count, "truncated": self.truncated}
+
+
+def _next(pg):
+    """Ждёт ответ через select: блокирующий get_result у psycopg держит GIL и замораживает весь runner."""
+    while pg.is_busy():
+        select.select([pg.socket], [], [])
+        pg.consume_input()
+    return pg.get_result()
+
+
+def _tag(res):
+    return (res.command_status or b"").decode().split(" ")[0]
 
 
 def _error(res):

@@ -6,6 +6,7 @@ ENV = {
     "RUNNER_CAPABILITY_KEY": "cap-key",
     "LEARNING_ROLE_KEY": "role-key",
     "LEARNING_DB_HOST": "learning-db",
+    "LEARNING_RUNNER_PASSWORD": "runner-pw",
 }
 
 
@@ -18,7 +19,9 @@ def test_defaults_and_keys_as_bytes():
     assert (cfg.host, cfg.port) == ("127.0.0.1", 8080)
 
 
-@pytest.mark.parametrize("name", ["RUNNER_CAPABILITY_KEY", "LEARNING_ROLE_KEY", "LEARNING_DB_HOST"])
+@pytest.mark.parametrize(
+    "name", ["RUNNER_CAPABILITY_KEY", "LEARNING_ROLE_KEY", "LEARNING_DB_HOST", "LEARNING_RUNNER_PASSWORD"]
+)
 def test_missing_required_value_stops_the_start(name):
     env = {k: v for k, v in ENV.items() if k != name}
 
