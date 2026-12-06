@@ -174,7 +174,10 @@ def _new_request(actor, invite):
             row = JoinRequest.objects.create(invite_code=invite, offering=invite.offering, user_id=actor.user_uuid)
     except IntegrityError:
         # параллельная заявка по другому коду того же потока успела раньше
-        return _existing(actor.user_uuid, invite.offering_id)
+        existing = _existing(actor.user_uuid, invite.offering_id)
+        if existing is None:
+            raise
+        return existing
     InviteCode.objects.filter(pk=invite.pk).update(used_count=F("used_count") + 1, updated_at=Now())
     data = {"offering_uuid": str(invite.offering.uuid), "invite_uuid": str(invite.uuid)}
     _audit(actor, "join.requested", "join_request", row, "заявка на вступление", data)

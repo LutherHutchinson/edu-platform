@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from modules.academic_structure import queries as academic
 from modules.courses import commands, queries
 from modules.courses.exceptions import NotFound, ValidationError
+from modules.courses.models import InviteCode, JoinRequest
 from modules.identity import queries as identity
 from shared.errors import AppError
 
@@ -89,6 +90,7 @@ def create_invite(request, actor, offering):
 @require_POST
 @page
 def disable_invite(request, actor, offering, invite):
+    _same_offering(InviteCode, [invite], offering)
     commands.disable_invite(actor, invite)
     return redirect("courses:offering", offering=offering)
 
@@ -99,6 +101,7 @@ def approve(request, actor, offering):
     chosen = [_uuid(value) for value in request.POST.getlist("request")]
     if not chosen:
         raise ValidationError("отметьте хотя бы одну заявку")
+    _same_offering(JoinRequest, chosen, offering)
     names = {r.uuid: r.full_name for r in queries.pending_requests(actor, offering)}
     results = [
         (names.get(d.request_uuid, d.request_uuid), REFUSALS.get(d.error, d.error))
@@ -110,7 +113,9 @@ def approve(request, actor, offering):
 @require_POST
 @page
 def reject(request, actor, offering):
-    commands.reject_join(actor, _uuid(request.POST.get("request")))
+    chosen = _uuid(request.POST.get("request"))
+    _same_offering(JoinRequest, [chosen], offering)
+    commands.reject_join(actor, chosen)
     return redirect("courses:offering", offering=offering)
 
 
@@ -128,6 +133,12 @@ def _offering(request, actor, uuid, **context):
         max_hours=MAX_HOURS,
         **context,
     )
+
+
+def _same_offering(model, uuids, offering):
+    # команды проверяют область по объекту, а адрес не должен показывать другой поток
+    if model.objects.filter(uuid__in=uuids).exclude(offering__uuid=offering).exists():
+        raise NotFound("not found")
 
 
 def _by_uuid(items):
