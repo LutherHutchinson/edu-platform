@@ -10,10 +10,12 @@
 | snapshot(environment) | workflow отправки | sealed-манифест с дампом | unavailable | AC-009-01, 09, 12, 15 |
 | create_check_copy(manifest, run) | workflow проверки | временная среда kind check из снимка | unavailable | AC-010-01, 05 |
 | archive_idle(environment, expected_version) | планировщик | серия: снимок, затем удаление базы; прочие: удаление | version_conflict, unavailable | AC-006-13, 14, 15, 17 |
+| target(environment, expected_generation) | execution | EnvTarget: имя базы, номер поколения, движок; только для запуска SQL | not_found, conflict, version_conflict | AC-007-01, 06; AC-006-07 |
+| generation_target(generation) | execution | EnvTarget любого поколения своей среды, в том числе отсечённого; для сверки начатых запусков | not_found | AC-007-11 |
 | check_quota(environment) | планировщик, execution | ограничение записи при превышении | | AC-006-09 |
 | save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
-В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
+В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
 
 Провижининг и удаление баз идут операциями `environments.provision` (ключ `provision:<uuid поколения>`) и `environments.drop` (ключ `drop:<uuid поколения>`), обе `retry_safe`; после трёх неудачных попыток среда получает failed и ждёт сброса. `OperationRef` содержит `key`, по нему обработчик находит поколение; имя базы в ключи, логи и таблицу операций не попадает. Отметка готовности стоит на роли среды (`COMMENT ON ROLE`), а не на базе: владелец базы её не меняет. Реестры доступны модулям через `modules.operations.commands.register` и `subscribe`.
 
@@ -22,11 +24,12 @@
 ## execution
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| run(generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
+| run(environment, expected_generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
 | get(execution) | автор запуска | статус и результат; при unknown сверка с runner | | AC-007-02, 06, 11 |
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
-| open_session(generation) / close_session(session) | владелец | SQLSession с TTL | conflict, rate_limited | AC-007-03, 12, 16 |
-| has_open_transaction(generation) | workflow отправки | да или нет | | AC-009-15 |
+| open_session(environment, expected_generation) | владелец | SessionRef: SQLSession с TTL | version_conflict, rate_limited, unavailable | AC-007-03, 12, 16 |
+| close_session(session) | владелец | откат транзакции, итоговый статус сессии | conflict, unavailable | AC-007-03, 12 |
+| has_open_transaction(environment, expected_generation) | workflow отправки | да или нет | | AC-009-15 |
 
 Статусы sql_error и infra_error различаются всегда. Повторная отправка в runner не выполняется ни для какого статуса.
 

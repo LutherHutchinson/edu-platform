@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "modules.courses",
     "modules.operations",
     "modules.environments",
+    "modules.execution",
 ]
 AUTH_USER_MODEL = "identity.User"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
@@ -124,3 +125,16 @@ LEARNING_DB = {
 }
 # пароли ролей сред считаются из этого ключа и нигде не хранятся
 LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")
+
+RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:55430")
+RUNNER_CAPABILITY_KEY = secret("RUNNER_CAPABILITY_KEY")
+# значения консервативные и не продуктовые, итоговые числа определяет OQ-W17
+EXECUTION = {
+    "wait_ms": int(os.environ.get("EXECUTION_WAIT_MS", "2000")),
+    "timeout_ms": int(os.environ.get("EXECUTION_TIMEOUT_MS", "5000")),
+    "max_rows": int(os.environ.get("EXECUTION_MAX_ROWS", "1000")),
+    "max_bytes": int(os.environ.get("EXECUTION_MAX_BYTES", "1000000")),
+    "capability_ttl": 30,
+    # зеркало RUNNER_SESSION_TTL: истечение решает runner, здесь только показываемый срок
+    "session_ttl": int(os.environ.get("EXECUTION_SESSION_TTL", "50")),
+}

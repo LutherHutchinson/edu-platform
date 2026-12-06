@@ -26,6 +26,8 @@
 
 KernelSession, KernelGeneration и CellExecution относятся к M1b и M2.
 
+В M1a-013 `runner_ref` не заводится: uuid запуска и сессии и есть ссылка на runner. `stored_object` у ExecutionResult появится вместе с storage; до этого результат хранится в `preview`.
+
 ## storage
 | Сущность | Поля | Ограничения и состояния | Сценарии |
 |---|---|---|---|

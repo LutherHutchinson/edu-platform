@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 PRACTICE = "practice"
@@ -29,5 +29,16 @@ class EnvironmentRef:
     profile: str
     status: str
     generation: int
+    engine: str
+    engine_version: str
+
+
+@dataclass(frozen=True)
+class EnvTarget:
+    """Адрес поколения для модуля execution; единственное место, где имя базы покидает environments."""
+
+    db_name: str = field(repr=False)
+    generation: int
+    generation_uuid: UUID
     engine: str
     engine_version: str
