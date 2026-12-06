@@ -38,7 +38,11 @@ def op_for(kind, key):
 
 def provision_op(ref):
     gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=ref.generation)
-    return op_for("environments.provision", f"provision:{gen.db_name}")
+    return op_for("environments.provision", f"provision:{gen.uuid}")
+
+
+def uuid_of(ref, number):
+    return EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=number).uuid
 
 
 def db_of(ref, number=None):
@@ -144,7 +148,7 @@ def test_stale_generation_is_dropped_and_does_not_open_the_environment():
     user, who, ref = make_ready()
     old_name = db_of(ref)
     commands.reset(who, ref.uuid, 1, "template")
-    old_ref = operations_ref(old_name)
+    old_ref = operations_ref(uuid_of(ref, 1))
 
     provisioning.provision(old_ref)
 
@@ -153,8 +157,8 @@ def test_stale_generation_is_dropped_and_does_not_open_the_environment():
     assert prov.ready(old_name) is False
 
 
-def operations_ref(name):
-    return Operation.objects.get(kind="environments.provision", idempotency_key=f"provision:{name}").to_ref()
+def operations_ref(generation_uuid):
+    return Operation.objects.get(kind="environments.provision", idempotency_key=f"provision:{generation_uuid}").to_ref()
 
 
 # F-ENV-05
@@ -167,7 +171,7 @@ def test_reset_builds_the_new_generation_and_drops_the_old_one():
 
     new_ref = commands.reset(who, ref.uuid, 1, "template")
     worker.execute(provision_op(new_ref).uuid)
-    worker.execute(op_for("environments.drop", f"drop:{old}").uuid)
+    worker.execute(op_for("environments.drop", f"drop:{uuid_of(ref, 1)}").uuid)
 
     done = queries.get(who, ref.uuid)
     assert (done.uuid, done.status, done.generation) == (ref.uuid, "ready", 2)
@@ -180,7 +184,7 @@ def test_drop_twice_and_reconcile_of_a_dropped_database():
     _, who, ref = make_ready()
     old = db_of(ref)
     commands.reset(who, ref.uuid, 1, "template")
-    drop = op_for("environments.drop", f"drop:{old}")
+    drop = op_for("environments.drop", f"drop:{uuid_of(ref, 1)}")
 
     worker.execute(drop.uuid)
     Operation.objects.filter(uuid=drop.uuid).update(status="unknown")
@@ -188,3 +192,73 @@ def test_drop_twice_and_reconcile_of_a_dropped_database():
 
     assert Operation.objects.get(uuid=drop.uuid).status == "succeeded"
     assert prov.ready(old) is False
+
+
+def test_provisioning_again_on_a_ready_environment_keeps_the_data():
+    _, _, ref = make_ready("CREATE TABLE field (id int);")
+    name = db_of(ref)
+    with connect_as(name) as conn:
+        conn.execute("INSERT INTO field VALUES (42)")
+        conn.commit()
+    ready_ref = provision_op(ref).to_ref()
+
+    result = provisioning.provision(ready_ref)
+
+    assert result == "ready"
+    with connect_as(name) as conn:
+        assert conn.execute("SELECT id FROM field").fetchone() == (42,)
+
+
+@pytest.mark.parametrize("error", [ValueError("bad"), RuntimeError("boom"), psycopg.OperationalError("down")])
+def test_any_error_counts_towards_the_attempt_limit(monkeypatch, error):
+    user, who = student()
+    ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
+    op = provision_op(ref)
+
+    def broken(name, script):
+        raise error
+
+    monkeypatch.setattr(provisioning.provisioner, "create", broken)
+
+    for _ in range(provisioning.MAX_ATTEMPTS):
+        worker.execute(op.uuid)
+        worker.sweep()
+
+    assert Operation.objects.get(uuid=op.uuid).status == "failed"
+    assert queries.get(who, ref.uuid).status == "failed"
+
+
+def test_operations_hold_no_database_names():
+    _, who, ref = make_ready()
+    commands.reset(who, ref.uuid, 1, "template")
+    names = [g.db_name for g in EnvironmentGeneration.objects.all()]
+
+    text = " ".join(f"{o.idempotency_key} {o.result_ref} {o.error_code} {o.to_ref()}" for o in Operation.objects.all())
+
+    assert not any(name in text for name in names)
+
+
+def test_worker_error_path_keeps_names_and_messages_out_of_the_log(monkeypatch, caplog):
+    user, who = student()
+    ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
+    name = db_of(ref)
+
+    def broken(db, script):
+        raise psycopg.OperationalError(f"cannot build {db} from CREATE TABLE secret")
+
+    monkeypatch.setattr(provisioning.provisioner, "create", broken)
+
+    with caplog.at_level("DEBUG"):
+        worker.execute(provision_op(ref).uuid)
+
+    assert name not in caplog.text and "CREATE TABLE secret" not in caplog.text
+
+
+def test_generation_role_must_match_the_database_name():
+    from django.db import IntegrityError, transaction
+
+    user, who = student()
+    ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        EnvironmentGeneration.objects.filter(environment__uuid=ref.uuid).update(db_role="env_0000000000000000")

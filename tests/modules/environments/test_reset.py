@@ -29,8 +29,8 @@ def test_reset_moves_to_the_next_generation_and_queues_both_operations():
     assert (new.uuid, new.generation, new.status) == (ref.uuid, 2, "resetting")
     gens = {g.number: g for g in EnvironmentGeneration.objects.all()}
     assert gens[2].origin == "template" and gens[2].db_name != old
-    assert Operation.objects.filter(kind="environments.provision", idempotency_key=f"provision:{gens[2].db_name}")
-    assert Operation.objects.filter(kind="environments.drop", idempotency_key=f"drop:{old}")
+    assert Operation.objects.filter(kind="environments.provision", idempotency_key=f"provision:{gens[2].uuid}")
+    assert Operation.objects.filter(kind="environments.drop", idempotency_key=f"drop:{gens[1].uuid}")
     assert queries.get(who, ref.uuid).generation == 2
 
 

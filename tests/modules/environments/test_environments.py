@@ -30,9 +30,11 @@ def test_ensure_creates_environment_generation_and_provisioning_operation():
     assert (ref.engine, ref.engine_version) == ("postgresql", "18.2")
     gen = EnvironmentGeneration.objects.get()
     assert (gen.number, gen.origin, gen.db_name, gen.db_role) == (1, "template", gen.db_role, gen.db_name)
+    assert gen.uuid
     assert gen.db_name.startswith("env_") and len(gen.db_name) == 20
     op = Operation.objects.get()
     assert (op.kind, op.status, op.actor_uuid) == ("environments.provision", "queued", user.uuid)
+    assert op.idempotency_key == f"provision:{gen.uuid}" and gen.db_name not in op.idempotency_key
 
 
 # F-ENV-02
@@ -190,10 +192,20 @@ def test_app_role_cannot_delete_or_rewrite_history():
         "UPDATE environments_environmenttemplate SET init_script = 'x'",
         "UPDATE environments_environmentgeneration SET db_name = 'x'",
         "UPDATE environments_workspace SET kind = 'sandbox'",
+        "UPDATE environments_environment SET engine = 'x'",
+        "UPDATE environments_environment SET template_id = 1",
     ):
         with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
             with connection.cursor() as cur:
                 cur.execute(sql)
+
+
+def test_app_role_may_change_only_the_state_columns_of_an_environment():
+    user, who = student()
+    ensure(who, user)
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+        cur.execute("UPDATE environments_environment SET status = 'ready', current_generation = 2, version = 2")
 
 
 def test_templates_are_immutable_by_grants_but_app_can_read_them():

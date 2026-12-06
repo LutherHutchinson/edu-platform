@@ -146,12 +146,16 @@ def test_role_cannot_enter_service_databases(made, db):
         "SELECT pg_read_file('/etc/passwd')",
         "COPY (SELECT 1) TO '/tmp/leak.txt'",
         "CREATE EXTENSION file_fdw",
+        "SELECT lo_import('/etc/passwd')",
+        "COPY pg_class FROM PROGRAM 'id'",
+        "SET ROLE provisioner",
+        "COMMENT ON ROLE {role} IS 'x'",
     ],
 )
 def test_role_cannot_escape_its_database(made, statement):
     name = made()
 
-    with connect_as(name) as conn, pytest.raises(psycopg.errors.Error):
+    with connect_as(name) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(sql.SQL(statement).format(role=sql.Identifier(name)))
 
 
@@ -204,3 +208,38 @@ def test_role_password_is_stable_per_database_and_depends_on_the_key(settings):
     assert len(first) >= 32
     settings.LEARNING_ROLE_KEY = "another-key"
     assert role_password(a) != first
+
+
+# скрипт шаблона выполняется под самой ролью среды: возможностей provisioner у него нет
+@pytest.mark.parametrize(
+    "script",
+    [
+        "RESET ROLE; CREATE ROLE intruder;",
+        "RESET ROLE; CREATE DATABASE intruder;",
+        "SET ROLE provisioner;",
+        "SELECT pg_read_file('/etc/passwd');",
+    ],
+)
+def test_init_script_has_no_provisioner_privileges(prov, script):
+    name = f"env_{secrets.token_hex(8)}"
+    try:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            prov.create(name, script)
+        assert prov.ready(name) is False
+    finally:
+        prov.drop(name)
+
+
+# владелец базы не может снять отметку готовности: она на роли, а не на базе
+def test_student_cannot_reset_the_ready_mark(prov, made):
+    name = made()
+
+    with connect_as(name) as conn:
+        conn.execute(sql.SQL("COMMENT ON DATABASE {} IS ''").format(sql.Identifier(name)))
+
+    assert prov.ready(name) is True
+
+
+def test_control_connections_have_a_statement_timeout(prov):
+    with prov.control() as conn:
+        assert conn.execute("SHOW statement_timeout").fetchone()[0] != "0"

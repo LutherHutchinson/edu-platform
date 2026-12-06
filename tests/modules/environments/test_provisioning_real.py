@@ -7,11 +7,12 @@ from uuid import uuid4
 import psycopg
 import pytest
 from celery.contrib.testing.worker import start_worker
+from concurrency import together
 from django.conf import settings
 from env_support import make_template, offering, student
 
 from config.celery import app
-from modules.environments import commands, queries
+from modules.environments import commands, provisioning, queries
 from modules.environments.models import EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner, role_password
 from modules.operations import worker
@@ -82,3 +83,25 @@ def test_first_open_and_reset_go_through_the_real_worker():
         wait_gone(first)
 
     assert prov.ready(EnvironmentGeneration.objects.get(number=2).db_name)
+
+
+def test_two_workers_taking_one_operation_build_the_database_once(monkeypatch):
+    from modules.operations.models import Operation
+
+    user, who = student()
+    ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
+    op = Operation.objects.get(kind="environments.provision")
+    real = provisioning.provisioner.create
+    builds = []
+
+    def slow(name, script):
+        builds.append(name)
+        sleep(0.5)
+        return real(name, script)
+
+    monkeypatch.setattr(provisioning.provisioner, "create", slow)
+
+    together(lambda: worker.execute(op.uuid), 2)
+
+    assert len(builds) == 1
+    assert queries.get(who, ref.uuid).status == "ready"
