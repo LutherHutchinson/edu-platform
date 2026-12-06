@@ -19,3 +19,18 @@
 ## Не сделано и риски
 - `effective_deadline` и перевод между группами: срез 2
 - Независимое ревью: по вашему запросу
+
+## Срез 2: effective_deadline
+Изменено: `src/modules/courses/queries.py`, контракт (`effective_deadline(user, offering, assignment)`), `tests/modules/courses/test_deadlines_effective.py`, `tests/foundation/test_contracts.py` (отложенных команд по срокам не осталось).
+
+| Этап | Команда | Результат |
+|---|---|---|
+| RED | `pytest tests/modules/courses/test_deadlines_effective.py` | AttributeError: нет `effective_deadline` |
+| GREEN | `pytest tests/modules/courses tests/foundation` | 302 passed |
+| Полный набор | `pytest` | 1188 passed; ruff, `check_arch` зелёные |
+
+Сценарии: F-DLN-10..14 (групповой срок, последняя версия, личное продление только у своего студента, нет срока, перевод в другую группу переключает на срок новой группы, личные версии переживают перевод, чужой актор и гость получают forbidden, без зачисления и после отчисления None).
+
+## Не сделано и риски
+- Признак своевременности, штраф, фиксация версии срока при отправке: WORK-M1A-002 и 010
+- Независимое ревью: по вашему запросу
