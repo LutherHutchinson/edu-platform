@@ -204,6 +204,8 @@ def test_malformed_target_is_validation_error(target):
     offering = make_offering()
 
     with pytest.raises(ValidationError):
-        set_rule(make_teacher(offering), offering, target=target)
+        commands.set_availability(
+            make_teacher(offering), offering.uuid, offering.group_uuids[0], target, *interval(), None
+        )
 
     assert not AvailabilityRule.objects.exists()

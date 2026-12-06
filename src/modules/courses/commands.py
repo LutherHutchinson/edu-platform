@@ -10,9 +10,9 @@ from modules.academic_structure import commands as membership
 from modules.academic_structure import queries as academic
 from modules.audit import commands as audit
 from modules.audit.contracts import ObjectRef
-from modules.courses.access import require_area, require_student, require_teacher
+from modules.courses.access import check_aware, check_target, require_area, require_student, require_teacher
 from modules.courses.codes import code_hash, new_code
-from modules.courses.contracts import NewInvite, RequestDecision, Target
+from modules.courses.contracts import NewInvite, RequestDecision
 from modules.courses.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
 from modules.courses.models import (
     AvailabilityRule,
@@ -30,7 +30,6 @@ from modules.identity import queries as identity
 from shared.errors import AppError
 
 MAX_USES = 2**31 - 1
-TARGET_TYPES = {"resource"}
 
 
 def create_course(actor, code, title):
@@ -312,11 +311,9 @@ def _new_rule(actor, offering, group, target, opens_at, closes_at, expected_vers
 
 
 def _check_window(target, opens_at, closes_at):
-    if not isinstance(target, Target) or target.type not in TARGET_TYPES:
-        raise ValidationError("неизвестный тип цели")
-    for moment in (opens_at, closes_at):
-        if not isinstance(moment, datetime) or not timezone.is_aware(moment):
-            raise ValidationError("время доступа указывается с часовым поясом")
+    check_target(target)
+    check_aware(opens_at)
+    check_aware(closes_at)
     if closes_at <= opens_at:
         raise ValidationError("закрытие должно быть позже открытия")
 

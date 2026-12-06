@@ -1,5 +1,13 @@
-from modules.courses.exceptions import Forbidden, NotFound, Unauthenticated
+from datetime import datetime
+from uuid import UUID
+
+from django.utils import timezone
+
+from modules.courses.contracts import Target
+from modules.courses.exceptions import Forbidden, NotFound, Unauthenticated, ValidationError
 from modules.courses.models import CourseTeacherAssignment
+
+TARGET_TYPES = {"resource"}
 
 
 def require_teacher(actor):
@@ -28,3 +36,13 @@ def require_student(actor):
         raise Unauthenticated("sign in to join a course")
     if actor.roles:
         raise Forbidden("only a student joins a course")
+
+
+def check_target(target):
+    if not isinstance(target, Target) or not isinstance(target.uuid, UUID) or target.type not in TARGET_TYPES:
+        raise ValidationError("неизвестная цель доступа")
+
+
+def check_aware(moment):
+    if not isinstance(moment, datetime) or not timezone.is_aware(moment):
+        raise ValidationError("время указывается с часовым поясом")
