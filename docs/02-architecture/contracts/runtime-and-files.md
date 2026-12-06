@@ -54,6 +54,8 @@ storage не зависит от audit: событие о несовпадени
 
 Реестр видов `register(kind, handler, reconcile, retry_safe)` вызывается модулями при старте процесса из `AppConfig.ready`, держит виды в памяти, повтор вида запрещён. Это не команда пользовательского контекста и `actor` не получает.
 
+Отправка outbox: `relay_outbox(send, limit)` в `modules.operations.relay`, не команда контекста. Берёт неопубликованные сообщения через `select_for_update(skip_locked=True)`, при сбое отправки останавливается и оставляет остальные. `publish` и `once` вызываются только внутри транзакции вызывающего.
+
 FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
 ## audit
