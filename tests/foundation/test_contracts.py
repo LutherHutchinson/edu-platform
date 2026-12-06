@@ -25,9 +25,6 @@ DEFERRED = {
     "fail_submit",
     "can_review",
     "get_submission",
-    # knowledge: чтение во втором срезе WORK-M1A-014
-    "get_lecture",
-    "get_article",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}

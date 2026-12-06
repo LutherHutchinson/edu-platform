@@ -10,8 +10,11 @@
 Код: пакет `src/workflows/`, вызывает только публичный слой модулей.
 
 ## Открытие материала
-1. courses.check_access по зачислению и группе
-2. knowledge.get_lecture; вложения выдаются тем же путём (AC-003-04; AC-004-06)
+1. courses.check_access по зачислению и группе, цель lecture или article
+2. knowledge.get_lecture или get_article по uuid; лекция должна принадлежать курсу потока (courses.course_of), иначе тот же not_found
+3. Вложения выдаются тем же путём, когда появится storage (AC-003-04; AC-004-06)
+
+Код: `src/workflows/materials.py`, `open_lecture(actor, offering, lecture)` и `open_article(actor, offering, article)`.
 
 ## Сброс среды
 1. Для задания серии: assignments находит последнюю принятую отправку серии и её снимок (OQ-W23)
