@@ -58,6 +58,8 @@ storage не зависит от audit: событие о несовпадени
 
 Подписка потребителей `subscribe(event_type, consumer, handler)` — такой же реестр в памяти процесса. Relay-задача отправляет сообщение задачей `operations.deliver_event`, та вызывает подписчиков под `once` в одной транзакции с эффектом и повторяется при сбое потребителя. Обработчик вида сообщает, что эффекта точно не было, исключением `HandlerFailed(code)` (операция получает failed); любое другое исключение даёт unknown и сверку.
 
+Sweeper (`worker.sweep`): running без пульса -> unknown условным обновлением по `heartbeat_at`; unknown -> сверка; queued старше порога доставляется снова; событие, отправленное давно и без `delivered_at`, получает `published_at = null` и уходит снова. Пока работает обработчик, воркер сам шлёт heartbeat. Вид, которого нет в реестре процесса, даёт unknown, а не failed. Реестры видов и подписчиков заполняются при старте каждого процесса воркера.
+
 FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
 ## audit

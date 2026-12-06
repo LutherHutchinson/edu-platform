@@ -74,7 +74,7 @@ gates:
   - id: G1-08
     release: M1a
     requirement: Idempotency/reconciliation
-    evidence: null
+    evidence: docs/07-delivery/evidence/WORK-M1A-004/report.md, review.md, без CI
     blocks: включение асинхронных академических операций
     status: not_verified
   - id: G1-09
