@@ -17,6 +17,8 @@ def main():
         max_running=cfg.max_running,
         max_sessions=cfg.max_sessions,
         session_ttl=cfg.session_ttl,
+        ceilings=cfg.ceilings,
+        max_wait_ms=cfg.max_wait_ms,
     )
     server = make_server((cfg.host, cfg.port), cfg.capability_key, registry, executor)
     server.serve_forever()

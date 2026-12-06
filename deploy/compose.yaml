@@ -23,6 +23,8 @@ services:
   learning-db:
     # учебные базы студентов живут отдельно от платформенной: другой сервер, другие учётные записи
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    networks:
+      - learning
     command:
       - postgres
       - -c
@@ -50,6 +52,16 @@ services:
   runner:
     # единственный путь SQL студента к учебному кластеру; Django ходит только сюда
     build: ../runner
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 256
+    networks:
+      - learning
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
     depends_on:
       learning-db:
         condition: service_healthy
@@ -73,6 +85,8 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+networks:
+  learning:
 volumes:
   pgdata:
   learningdata:

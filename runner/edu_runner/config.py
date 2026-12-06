@@ -13,6 +13,8 @@ class Config:
     max_running: int
     max_sessions: int
     session_ttl: float
+    ceilings: dict
+    max_wait_ms: int
 
 
 def load(env):
@@ -28,5 +30,11 @@ def load(env):
         cluster=cluster,
         max_running=int(env.get("RUNNER_MAX_RUNNING", 8)),
         max_sessions=int(env.get("RUNNER_MAX_SESSIONS", 32)),
-        session_ttl=float(env.get("RUNNER_SESSION_TTL", 300)),
+        session_ttl=float(env.get("RUNNER_SESSION_TTL", 50)),
+        ceilings={
+            "timeout_ms": int(env.get("RUNNER_MAX_TIMEOUT_MS", 30_000)),
+            "max_rows": int(env.get("RUNNER_MAX_ROWS", 10_000)),
+            "max_bytes": int(env.get("RUNNER_MAX_BYTES", 5_000_000)),
+        },
+        max_wait_ms=int(env.get("RUNNER_MAX_WAIT_MS", 30_000)),
     )

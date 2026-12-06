@@ -1,7 +1,9 @@
+import select
 import threading
 import time
 
 import psycopg
+from psycopg import pq
 
 
 class SessionError(Exception):
@@ -16,6 +18,24 @@ class Full(Exception):
 
 class Unavailable(Exception):
     pass
+
+
+class Stale(Exception):
+    pass
+
+
+def _dead(conn):
+    """Сервер мог закрыть простаивающую сессию (например по idle_in_transaction_session_timeout)."""
+    pg = conn.pgconn
+    try:
+        # сначала приходит сообщение об ошибке, потом конец потока: читаем, пока есть что читать
+        for _ in range(5):
+            if not select.select([pg.socket], [], [], 0)[0]:
+                break
+            pg.consume_input()
+    except (psycopg.Error, ValueError, OSError):
+        return True
+    return pg.status == pq.ConnStatus.BAD
 
 
 class _Session:
@@ -41,6 +61,8 @@ class Sessions:
             if rec.owner != owner:
                 return "conflict"
             return "exists" if rec.status == "open" else "unavailable"
+        if not self._registry.admit(owner[0], owner[1]):
+            raise Stale
         with self._lock:
             if len(self._open) >= self._limit:
                 raise Full
@@ -66,8 +88,12 @@ class Sessions:
                 raise SessionError("session_expired" if rec.status == "expired" else "session_unavailable")
             if session.busy:
                 raise SessionError("session_busy")
-            session.busy = True
-            return session
+            if not _dead(session.conn):
+                session.busy = True
+                return session
+            del self._open[sid]
+        self._shut(session, "lost", release=False)
+        raise SessionError("session_unavailable")
 
     def release(self, session):
         session.last_used = time.monotonic()

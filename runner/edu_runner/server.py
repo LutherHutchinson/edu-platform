@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID
 
 from edu_runner.capability import Rejected, verify
-from edu_runner.sessions import Full, SessionError, Unavailable
+from edu_runner.sessions import Full, SessionError, Stale, Unavailable
 
 MAX_BODY = 1_000_000
 MAX_DRAIN = 10_000_000
@@ -15,9 +15,9 @@ SESSION = re.compile(r"/v1/sessions/([0-9a-f-]{36})")
 PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})(/cancel)?")
 
 
-def make_server(addr, key, registry, executor):
+def make_server(addr, key, registry, executor, timeout=30):
     """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL."""
-    server = ThreadingHTTPServer(addr, _Handler)
+    server = ThreadingHTTPServer(addr, type("Handler", (_Handler,), {"timeout": timeout}))
     server.daemon_threads = True
     server.key, server.registry, server.executor = key, registry, executor
     return server
@@ -58,6 +58,7 @@ class _Handler(BaseHTTPRequestHandler):
             rec is None
             or claims.get("session_id") != sid
             or rec.owner != (claims.get("db_name"), claims.get("generation"))
+            or self.server.registry.current(rec.owner[0]) != rec.owner[1]
         ):
             return self._reply(404, {"error": "not_found"})
         try:
@@ -67,12 +68,25 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply(200, {"session_id": sid, "status": status})
 
     def _body(self):
-        size = int(self.headers.get("Content-Length") or 0)
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        if size < 0:
+            self.close_connection = True
+            self._reply(400, {"error": "invalid_request"})
+            return None
         if size > MAX_BODY:
             self._drain(size)
             self._reply(413, {"error": "too_large"})
             return None
-        return self.rfile.read(size)
+        try:
+            return self.rfile.read(size)
+        except OSError:
+            # клиент замолчал: обработчик не должен висеть дольше таймаута сокета
+            self.close_connection = True
+            self._reply(408, {"error": "timeout"})
+            return None
 
     def _open_session(self, claims, raw):
         data = _parse_session(raw)
@@ -82,6 +96,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(403, {"error": "capability_mismatch"})
         try:
             outcome = self.server.executor.sessions.open(data["session_id"], (data["db_name"], data["generation"]))
+        except Stale:
+            return self._reply(409, {"error": "stale_generation"})
         except Full:
             return self._reply(429, {"error": "rate_limited"})
         except Unavailable:
@@ -117,6 +133,7 @@ class _Handler(BaseHTTPRequestHandler):
             rec is None
             or claims.get("execution_id") != eid
             or rec.owner != (claims.get("db_name"), claims.get("generation"))
+            or self.server.registry.current(rec.owner[0]) != rec.owner[1]
         ):
             self._reply(404, {"error": "not_found"})
             return None
@@ -126,8 +143,11 @@ class _Handler(BaseHTTPRequestHandler):
         owner = (req["db_name"], req["generation"])
         eid = req["execution_id"]
         registry = self.server.registry
-        if registry.find(eid) is None and registry.blocked(req["db_name"]):
-            return self._reply(409, {"error": "environment_blocked"})
+        if registry.find(eid) is None:
+            if not registry.admit(req["db_name"], req["generation"]):
+                return self._reply(409, {"error": "stale_generation"})
+            if registry.blocked(req["db_name"]):
+                return self._reply(409, {"error": "environment_blocked"})
         if registry.reserve(eid, owner):
             try:
                 self.server.executor.start(req)
@@ -192,8 +212,7 @@ def _parse_session(raw):
         data = json.loads(raw)
         if not isinstance(data, dict) or set(data) != {"session_id", "db_name", "generation"}:
             return None
-        UUID(data["session_id"])
-        ok = DB_NAME.fullmatch(data["db_name"]) and _int(data["generation"], 1)
+        ok = _canonical(data["session_id"]) and DB_NAME.fullmatch(data["db_name"]) and _int(data["generation"], 1)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
     return data if ok else None
@@ -204,9 +223,9 @@ def _parse(raw):
         data = json.loads(raw)
         if not isinstance(data, dict) or set(data) - FIELDS - {"session_id"} or FIELDS - set(data):
             return None
-        UUID(data["execution_id"])
         ok = (
-            DB_NAME.fullmatch(data["db_name"])
+            _canonical(data["execution_id"])
+            and DB_NAME.fullmatch(data["db_name"])
             and _int(data["generation"], 1)
             and data["engine"] == "postgresql"
             and isinstance(data["engine_version"], str)
@@ -217,7 +236,7 @@ def _parse(raw):
             and isinstance(data["limits"], dict)
             and set(data["limits"]) == LIMITS
             and all(_int(v, 1) for v in data["limits"].values())
-            and (data["mode"] == "statement" or _uuid(data.get("session_id")))
+            and (data["mode"] == "statement" or _canonical(data.get("session_id")))
         )
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -228,6 +247,6 @@ def _int(value, low):
     return isinstance(value, int) and not isinstance(value, bool) and value >= low
 
 
-def _uuid(value):
-    UUID(value)
-    return True
+def _canonical(value):
+    """Только строчная форма с дефисами: иначе один UUID обходит идемпотентность записью другого вида."""
+    return isinstance(value, str) and str(UUID(value)) == value

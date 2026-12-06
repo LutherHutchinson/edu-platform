@@ -28,10 +28,15 @@ class Control:
 
     def cancel(self, pid, name, deadline):
         """Отправлена ли отмена; ответ нужен лишь для учёта, исход виден по самому запросу."""
+        if not _is_pid(pid):
+            return False
         return _bounded(lambda: self._signal("pg_cancel_backend", pid, name), deadline) is not None
 
     def stop(self, pid, name, deadline):
         """True только если backend подтверждённо завершён; pid адресуется вместе с базой и ролью среды."""
+
+        if not _is_pid(pid):
+            return False
 
         def work():
             with self._connect() as conn:
@@ -58,7 +63,17 @@ class Control:
             port=self.port,
             connect_timeout=2,
             autocommit=True,
+            **_LIVENESS,
+            tcp_user_timeout=3000,
         )
+
+
+# оборванный канал без FIN должен обнаруживаться ОС, иначе поток и слот зависнут навсегда
+_LIVENESS = {"keepalives": 1, "keepalives_idle": 10, "keepalives_interval": 5, "keepalives_count": 3}
+
+
+def _is_pid(pid):
+    return isinstance(pid, int) and not isinstance(pid, bool) and pid > 0
 
 
 _QUERY = "SELECT {} FROM pg_stat_activity WHERE pid = %s AND datname = %s AND usename = %s"
@@ -97,4 +112,6 @@ class Cluster:
             port=self.port,
             connect_timeout=5,
             autocommit=True,
+            **_LIVENESS,
+            tcp_user_timeout=30000,
         )

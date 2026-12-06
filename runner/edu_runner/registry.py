@@ -34,6 +34,7 @@ class Registry:
             "CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, db TEXT NOT NULL,"
             " generation INTEGER NOT NULL, status TEXT NOT NULL, pid INTEGER)"
         )
+        self._query("CREATE TABLE IF NOT EXISTS generations (db TEXT PRIMARY KEY, generation INTEGER NOT NULL)")
         # соединения сессий принадлежали прежнему процессу; их backend останавливает retrier
         self._query("UPDATE sessions SET status = 'lost' WHERE status = 'open'")
         # running в файле значит, что прежний процесс не дожил до результата
@@ -52,6 +53,20 @@ class Registry:
         query = "INSERT OR IGNORE INTO runs (execution_id, db, generation, status) VALUES (?, ?, ?, 'running')"
         with self._lock:
             return self._db.execute(query, (execution_id, *owner)).rowcount == 1
+
+    def admit(self, db, generation):
+        """Номер поколения базы только растёт: запрос с меньшим номером устарел."""
+        with self._lock:
+            row = self._db.execute("SELECT generation FROM generations WHERE db = ?", (db,)).fetchone()
+            if row and generation < row[0]:
+                return False
+            if not row or generation > row[0]:
+                self._db.execute("INSERT OR REPLACE INTO generations (db, generation) VALUES (?, ?)", (db, generation))
+            return True
+
+    def current(self, db):
+        rows = self._query("SELECT generation FROM generations WHERE db = ?", db)
+        return rows[0][0] if rows else None
 
     def discard(self, execution_id):
         """Снимает резервирование отклонённого запуска: SQL не отправлялся, повтор возможен."""

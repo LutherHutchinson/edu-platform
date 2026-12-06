@@ -19,17 +19,23 @@ UNAVAILABLE = {"code": "unavailable", "message": "cluster is unavailable"}
 KEPT_RESULTS = 256
 
 
-HARMLESS = {"SELECT", "SET", "SHOW", "BEGIN", "START", "RESET", "EXPLAIN"}
+HARMLESS = {"SELECT", "SET", "SHOW", "BEGIN", "START", "RESET"}
+CEILINGS = {"timeout_ms": 30_000, "max_rows": 10_000, "max_bytes": 5_000_000}
+CONNECT_WAIT = 7.0
+COPY_STATUSES = (pq.ExecStatus.COPY_IN, pq.ExecStatus.COPY_OUT, pq.ExecStatus.COPY_BOTH)
+COPY_REFUSED = {"code": "0A000", "message": "COPY is not supported"}
 
 
 class _Run:
     def __init__(self, req):
         self.req = req
         self.done = threading.Event()
+        self.ready = threading.Event()
         self.halted = threading.Event()
         self.pid = None
         self.session = None
         self.reason = None
+        self.finished = False
         self.confirmed = False
         self.lock = threading.Lock()
 
@@ -46,11 +52,15 @@ class Executor:
         deadline=3.0,
         max_running=8,
         max_sessions=32,
-        session_ttl=300.0,
+        session_ttl=50.0,
+        ceilings=None,
+        max_wait_ms=30_000,
     ):
         self._registry = registry
         self._cluster = cluster
         self._max_running = max_running
+        self._ceilings = ceilings or CEILINGS
+        self._max_wait_ms = max_wait_ms
         self.sessions = Sessions(registry, cluster, session_ttl, max_sessions)
         self._grace = grace
         self._deadline = deadline
@@ -68,7 +78,8 @@ class Executor:
 
     def start(self, req):
         """Full при исчерпанном лимите, SessionError при недоступной сессии; тогда ничего не запущено."""
-        run = _Run(req)
+        limits = {k: min(v, self._ceilings[k]) for k, v in req["limits"].items()}
+        run = _Run({**req, "limits": limits})
         with self._lock:
             if len(self._runs) >= self._max_running:
                 raise Full
@@ -81,14 +92,14 @@ class Executor:
         with self._lock:
             run = self._runs.get(execution_id)
         if run:
-            run.done.wait(wait_ms / 1000)
+            run.done.wait(min(wait_ms, self._max_wait_ms) / 1000)
 
     def cancel(self, execution_id):
         with self._lock:
             run = self._runs.get(execution_id)
         if run and not run.done.is_set():
             self._halt(run, "cancelled")
-            run.done.wait(self._grace + self._deadline + 1)
+            run.done.wait(self._grace + self._deadline + CONNECT_WAIT)
 
     def result(self, execution_id):
         with self._lock:
@@ -97,14 +108,21 @@ class Executor:
     def _retry(self):
         """Остановка неподтверждённых backend идёт без новых обращений к runner, по очереди."""
         while not self._closed.is_set():
-            for eid, pid, db in self._registry.suspects():
-                if self._cluster.control.stop(pid, db, self._deadline):
-                    self._registry.release(eid)
-            for sid, pid, db in self._registry.session_suspects():
-                if self._cluster.control.stop(pid, db, self._deadline):
-                    self._registry.session_release(sid)
-            self.sessions.expire()
+            try:
+                self._sweep()
+            except Exception as err:
+                log.error("retry pass failed: %s", type(err).__name__)
             self._closed.wait(self._retry_every)
+
+    def _sweep(self):
+        control = self._cluster.control
+        for eid, pid, db in self._registry.suspects():
+            if control.stop(pid, db, self._deadline):
+                self._registry.release(eid)
+        for sid, pid, db in self._registry.session_suspects():
+            if control.stop(pid, db, self._deadline):
+                self._registry.session_release(sid)
+        self.sessions.expire()
 
     def _run(self, run):
         eid = run.req["execution_id"]
@@ -116,6 +134,8 @@ class Executor:
             status, error, result, release = "unknown", {"code": "internal", "message": "unknown"}, None, False
             if run.session:
                 self.sessions.lose(run.session)
+        finally:
+            run.ready.set()
         with self._lock:
             if result is not None:
                 self._results[eid] = result
@@ -130,41 +150,39 @@ class Executor:
 
     def _execute(self, run):
         if run.session:
-            return self._execute_in_session(run, run.session)
-        req = run.req
+            kind, outcome = self._go(run, run.session.conn)
+            if kind == "lost":
+                self.sessions.lose(run.session)
+            else:
+                self.sessions.release(run.session)
+            return outcome
         try:
-            conn = self._cluster.connect(req["db_name"])
+            conn = self._cluster.connect(run.req["db_name"])
         except psycopg.Error:
             return "infra_error", UNAVAILABLE, None, True
         with conn:
-            run.pid = conn.info.backend_pid
-            self._registry.sent(req["execution_id"], run.pid)
-            timer = threading.Timer(req["limits"]["timeout_ms"] / 1000, self._halt, [run, "timeout"])
-            timer.daemon = True
-            timer.start()
-            try:
-                kind, error, result, risky = _read(conn, req["sql"], req["limits"])
-            finally:
-                timer.cancel()
-        return self._outcome(run, kind, error, result, risky)
+            return self._go(run, conn)[1]
 
-    def _execute_in_session(self, run, session):
+    def _go(self, run, conn):
+        """Запись pid до отправки SQL; отмена, пришедшая раньше, снимает отправку совсем."""
         req = run.req
-        run.pid = session.pid
+        run.pid = conn.info.backend_pid
         self._registry.sent(req["execution_id"], run.pid)
+        run.ready.set()
+        with run.lock:
+            if run.reason:
+                run.finished = True
+                return "idle", self._outcome(run, "sql_error", {"code": "57014"}, None, False)
         timer = threading.Timer(req["limits"]["timeout_ms"] / 1000, self._halt, [run, "timeout"])
         timer.daemon = True
         timer.start()
         try:
-            kind, error, result, risky = _read(session.conn, req["sql"], req["limits"])
+            kind, error, result, risky = _read(conn, req["sql"], req["limits"])
         finally:
+            with run.lock:
+                run.finished = True
             timer.cancel()
-        outcome = self._outcome(run, kind, error, result, risky)
-        if kind == "lost":
-            self.sessions.lose(session)
-        else:
-            self.sessions.release(session)
-        return outcome
+        return kind, self._outcome(run, kind, error, result, risky)
 
     def _outcome(self, run, kind, error, result, risky):
         if kind == "succeeded":
@@ -184,13 +202,19 @@ class Executor:
     def _halt(self, run, reason):
         """Сначала отмена, после паузы принудительное завершение; без подтверждения среда блокируется."""
         with run.lock:
-            if run.reason or run.done.is_set():
+            if run.reason or run.finished:
                 return
             run.reason = reason
-        db = run.req["db_name"]
-        control = self._cluster.control
         try:
-            control.cancel(run.pid, db, self._deadline)
+            if not run.ready.wait(CONNECT_WAIT) or run.pid is None:
+                return
+            db = run.req["db_name"]
+            control = self._cluster.control
+            with run.lock:
+                # под замком: команда сессии не завершится, пока отмена в пути, и не получит чужую отмену
+                if run.finished:
+                    return
+                control.cancel(run.pid, db, self._deadline)
             if run.done.wait(self._grace):
                 return
             run.confirmed = control.stop(run.pid, db, self._deadline)
@@ -212,14 +236,20 @@ def _read(conn, sql, limits):
     tx = Transformer(conn)
     out = _Out(limits)
     error = None
+    copy = False
     try:
         while (res := _next(pg)) is not None:
-            if res.status == pq.ExecStatus.FATAL_ERROR:
+            if res.status in COPY_STATUSES:
+                copy = True
+                _refuse_copy(conn, res.status)
+            elif res.status == pq.ExecStatus.FATAL_ERROR:
                 error = error or _error(res)
             elif error is None:
                 out.add(res, tx, conn)
     except psycopg.OperationalError:
         return "lost", None, None, out.risky
+    if copy:
+        return "sql_error", COPY_REFUSED, None, out.risky
     if error is None:
         return "succeeded", None, out.result(), out.risky
     code = error["code"]
@@ -281,6 +311,22 @@ class _Out:
     def result(self):
         count = len(self.rows) if self.columns else self.count
         return {"columns": self.columns, "rows": self.rows, "row_count": count, "truncated": self.truncated}
+
+
+def _refuse_copy(conn, status):
+    """COPY через runner не поддерживается: поток данных нельзя оставлять без читателя, иначе поток зависнет."""
+    pg = conn.pgconn
+    if status == pq.ExecStatus.COPY_IN:
+        pg.put_copy_end(b"COPY is not supported")
+        return
+    conn.cancel()
+    while True:
+        size, _ = pg.get_copy_data(1)
+        if size < 0:
+            return
+        if size == 0:
+            select.select([pg.socket], [], [], 1)
+            pg.consume_input()
 
 
 def _next(pg):

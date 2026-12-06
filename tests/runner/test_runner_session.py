@@ -87,10 +87,11 @@ def test_session_of_another_binding_looks_unknown(serve, env, make_env):
     sid, _ = open_session(url, env)
     other_env = make_env()
 
-    wrong_gen = in_session(url, env, sid, "SELECT 1", generation=2)[1]
     wrong_db = in_session(url, other_env, sid, "SELECT 1")[1]
     missing = in_session(url, env, str(uuid4()), "SELECT 1")[1]
     closed = call(url, "DELETE", f"/v1/sessions/{sid}", session_cap(sid, env, generation=2))
+    # запрос с новым номером поколения поднимает планку базы, поэтому он идёт последним
+    wrong_gen = in_session(url, env, sid, "SELECT 1", generation=2)[1]
 
     assert wrong_gen == wrong_db == missing == closed == (404, {"error": "not_found"})
 
