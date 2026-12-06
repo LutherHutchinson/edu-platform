@@ -77,3 +77,35 @@ def _password(env):
     from modules.environments.provisioner import role_password
 
     return role_password(env)
+
+
+def session_cap(session_id, db=DB, generation=1, ttl=30):
+    claims = {"aud": AUDIENCE, "session_id": session_id, "db_name": db, "generation": generation}
+    return sign({**claims, "expires_at": time.time() + ttl}, KEY)
+
+
+def open_session(url, env, sid=None, generation=1):
+    sid = sid or str(uuid4())
+    data = {"session_id": sid, "db_name": env, "generation": generation}
+    return sid, call(url, "POST", "/v1/sessions", session_cap(sid, env, generation), data)
+
+
+def close_session(url, env, sid, generation=1):
+    return call(url, "DELETE", f"/v1/sessions/{sid}", session_cap(sid, env, generation))
+
+
+def in_session(url, env, sid, sql, wait_ms=5000, limits=None, generation=1):
+    eid = str(uuid4())
+    res = post(
+        url,
+        eid,
+        cap(eid, db=env, generation=generation),
+        db_name=env,
+        generation=generation,
+        sql=sql,
+        mode="session",
+        session_id=sid,
+        wait_ms=wait_ms,
+        limits=limits or LIMITS,
+    )
+    return eid, res
