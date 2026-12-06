@@ -113,3 +113,13 @@ CELERY_BEAT_SCHEDULE = {
     "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
     "operations-relay": {"task": "operations.relay", "schedule": 5.0},
 }
+
+# учебный кластер отдельный сервер; провижининг под учётной записью без прав суперпользователя
+LEARNING_DB = {
+    "HOST": os.environ.get("LEARNING_DB_HOST", "127.0.0.1"),
+    "PORT": os.environ.get("LEARNING_DB_PORT", "55420"),
+    "USER": "provisioner",
+    "PASSWORD": secret("LEARNING_PROVISIONER_PASSWORD"),
+}
+# пароли ролей сред считаются из этого ключа и нигде не хранятся
+LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")

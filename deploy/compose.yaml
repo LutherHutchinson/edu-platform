@@ -20,6 +20,32 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+  learning-db:
+    # учебные базы студентов живут отдельно от платформенной: другой сервер, другие учётные записи
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/edu/pg_hba.conf
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_LEARNING_PASSWORD:?set POSTGRES_LEARNING_PASSWORD}
+      LEARNING_PROVISIONER_PASSWORD: ${LEARNING_PROVISIONER_PASSWORD:?set LEARNING_PROVISIONER_PASSWORD}
+    ports:
+      - "127.0.0.1:${LEARNING_DB_PORT:-55420}:5432"
+    volumes:
+      - learningdata:/var/lib/postgresql
+      - ./learning-pg_hba.conf:/etc/edu/pg_hba.conf:ro
+      - ./initdb-learning:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
   redis:
     image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     # только очередь доставки Celery, истины здесь нет: без сохранения на диск
@@ -33,3 +59,4 @@ services:
       retries: 30
 volumes:
   pgdata:
+  learningdata:
