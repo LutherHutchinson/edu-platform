@@ -131,7 +131,7 @@ def test_form_after_validation_error_keeps_the_token():
 
 def test_events_page_hides_service_actions():
     student, _ = issued()
-    commands.assign_role(actor("admin"), student.uuid, "content", None)
+    commands.assign_role(actor("admin", user=make_user().uuid), student.uuid, "content", None)
 
     text = get(signed_in(actor(user=student.uuid)), "/account/events").content.decode()
 
