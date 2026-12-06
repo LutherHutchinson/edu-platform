@@ -53,10 +53,17 @@ items:
   - WORK-M0-006
   status: done
   acceptance: Воспроизводимое окружение и G2 evidence
+- id: WORK-M1A-012
+  title: Учебные среды
+  depends_on:
+  - WORK-M1A-004
+  status: draft
+  acceptance: Паспорт WORK-M1A-012 - AC-006-01..08, 10..12; архивация, квоты и снимки позже
 - id: WORK-M1A-001
   title: Runner и исполнение SQL
   depends_on:
   - WORK-M0-009
+  - WORK-M1A-012
   status: blocked
   acceptance: Контракт runner с AC-007-08, отказ прямому подключению к кластеру, выбор схемы по WORK-ADR-001
 - id: WORK-M1A-002
@@ -75,7 +82,7 @@ items:
   title: Асинхронные академические операции
   depends_on:
   - WORK-M0-009
-  status: draft
+  status: done
   acceptance: G1-08 verified на реальных PostgreSQL, Redis и Celery; WORK-FR-019 (operations, Redis, Celery), перенесён из M0 по WORK-M0-009
 - id: WORK-M1A-005
   title: Нагрузка перед пилотом

@@ -15,6 +15,9 @@ jobs:
       POSTGRES_PASSWORD: ci-only-password
       POSTGRES_APP_PASSWORD: ci-only-app-password
       TOTP_ENCRYPTION_KEY: ci-only-totp-key
+      POSTGRES_LEARNING_PASSWORD: ci-only-learning-password
+      LEARNING_PROVISIONER_PASSWORD: ci-only-provisioner-password
+      LEARNING_ROLE_KEY: ci-only-role-key
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

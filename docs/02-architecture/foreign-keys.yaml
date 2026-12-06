@@ -64,6 +64,7 @@ foreign_keys:
   to: assignments.Submission
 - from: assessment.GradeRevision.author
   to: identity.User
+# до появления storage init_script хранится текстом (WORK-M1A-012, решение 1)
 - from: environments.EnvironmentTemplate.init_script
   to: storage.FileVersion
 - from: environments.Workspace.owner

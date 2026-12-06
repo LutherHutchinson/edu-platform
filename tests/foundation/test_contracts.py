@@ -13,9 +13,17 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 DEFERRED = {
     "set_deadline",
     "effective_deadline",
+    # environments: снимки и архивация в следующих задачах
+    "snapshot",
+    "create_check_copy",
+    "archive_idle",
+    "check_quota",
+    "save_script",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
+# реестры operations заполняются при старте процесса, пользовательского контекста там нет
+NO_ACTOR = {"operations": {"register", "subscribe"}}
 
 
 def documented(module):
@@ -42,18 +50,18 @@ def implemented(module):
     return found
 
 
-@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations", "environments"])
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде
     expected = {
-        name: args if args[:1] == ["actor"] or name in BUILDS_ACTOR else ["actor", *args]
+        name: args if args[:1] == ["actor"] or name in BUILDS_ACTOR | NO_ACTOR.get(module, set()) else ["actor", *args]
         for name, args in documented(module).items()
     }
 
     assert implemented(module) == expected
 
 
-@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations", "environments"])
 def test_dtos_are_immutable(module):
     mod = import_module(f"modules.{module}.contracts")
     dtos = [c for _, c in inspect.getmembers(mod, inspect.isclass) if c.__module__ == mod.__name__]

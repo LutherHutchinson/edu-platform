@@ -33,7 +33,9 @@ class Operation(models.Model):
         ]
 
     def to_ref(self):
-        return OperationRef(self.uuid, self.kind, self.status, self.attempts, self.result_ref, self.error_code)
+        return OperationRef(
+            self.uuid, self.kind, self.idempotency_key, self.status, self.attempts, self.result_ref, self.error_code
+        )
 
 
 class OutboxMessage(models.Model):

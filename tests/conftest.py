@@ -50,6 +50,13 @@ def clear_operations():
                 cur.execute(f"DELETE FROM operations_{table}")
 
 
+def clear_environments():
+    with connection.cursor() as cur:
+        if "environments_environment" in connection.introspection.table_names(cur):
+            for table in ("environmentgeneration", "environment", "workspace", "environmenttemplate"):
+                cur.execute(f"DELETE FROM environments_{table}")
+
+
 def clear_identity():
     with connection.cursor() as cur:
         if "identity_user" in connection.introspection.table_names(cur):
@@ -73,5 +80,6 @@ def committed(django_db_setup, django_db_blocker):
         yield
         clear_audit()
         clear_academic()
+        clear_environments()
         clear_identity()
         clear_operations()

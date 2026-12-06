@@ -13,6 +13,10 @@
 | check_quota(environment) | планировщик, execution | ограничение записи при превышении | | AC-006-09 |
 | save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
+В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
+
+Провижининг и удаление баз идут операциями `environments.provision` (ключ `provision:<uuid поколения>`) и `environments.drop` (ключ `drop:<uuid поколения>`), обе `retry_safe`; после трёх неудачных попыток среда получает failed и ждёт сброса. `OperationRef` содержит `key`, по нему обработчик находит поколение; имя базы в ключи, логи и таблицу операций не попадает. Отметка готовности стоит на роли среды (`COMMENT ON ROLE`), а не на базе: владелец базы её не меняет. Реестры доступны модулям через `modules.operations.commands.register` и `subscribe`.
+
 Базы и роли создаёт порт Provisioner в worker с отдельной учётной записью кластера: create, run_template, set_readonly, dump, restore, drop. Роль студента не получает CREATEDB, CREATEROLE, доступ к чужим базам и файлам сервера (AC-006-04, 05).
 
 ## execution
@@ -49,10 +53,12 @@ storage не зависит от audit: событие о несовпадени
 | fail(operation, attempt, code) | worker | running -> failed так же | conflict, not_found | AC-009-16 |
 | mark_unknown(operation, attempt) | worker, планировщик | running -> unknown так же | conflict, not_found | AC-009-16 |
 | reconcile(operation) | планировщик | сверка вида: done -> succeeded; not_done -> queued для retry_safe, иначе failed; undetermined -> unknown | conflict | AC-009-16 |
+| register(kind, handler, reconcile, retry_safe) | модули при старте процесса | вид операции в реестре процесса; повтор вида запрещён; `actor` не получает | conflict | AC-009-16 |
+| subscribe(event_type, consumer, handler) | модули при старте процесса | подписчик события в реестре процесса; `actor` не получает | | AC-010-13 |
 | publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
 | once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
 
-Реестр видов `register(kind, handler, reconcile, retry_safe)` вызывается модулями при старте процесса из `AppConfig.ready`, держит виды в памяти, повтор вида запрещён. Это не команда пользовательского контекста и `actor` не получает.
+Реестры видов и подписчиков держатся в памяти процесса и заполняются модулями из `AppConfig.ready`.
 
 Отправка outbox: `relay_outbox(send, limit)` в `modules.operations.relay`, не команда контекста. Берёт неопубликованные сообщения через `select_for_update(skip_locked=True)`, при сбое отправки останавливается и оставляет остальные. `publish` и `once` вызываются только внутри транзакции вызывающего.
 

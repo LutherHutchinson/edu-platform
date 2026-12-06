@@ -57,6 +57,16 @@ def mark_unknown(actor, operation, attempt):
     _move(operation, attempt, RUNNING, status=UNKNOWN)
 
 
+def register(kind, handler, reconcile, retry_safe=False):
+    """Вид операции; модули вызывают при старте процесса, контекста пользователя здесь нет."""
+    registry.register(kind, handler, reconcile, retry_safe)
+
+
+def subscribe(event_type, consumer, handler):
+    """Подписчик события; вызывается при старте процесса, как register."""
+    registry.subscribe(event_type, consumer, handler)
+
+
 def reconcile(actor, operation):
     """Сверка unknown-операции с внешним миром; эффект повторяется только для retry_safe видов."""
     op = Operation.objects.filter(uuid=operation).first()

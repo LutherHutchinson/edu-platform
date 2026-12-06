@@ -1,0 +1,113 @@
+import hashlib
+import hmac
+import re
+import time
+from contextlib import contextmanager
+
+import psycopg
+from django.conf import settings
+from psycopg import sql
+
+NAME = re.compile(r"env_[0-9a-f]{16}")
+# ограничения роли среды: заглушка для расчётов и временных файлов одного студента
+ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
+CONNECTION_LIMIT = 3
+READY = "environment ready"
+STATEMENT_TIMEOUT_MS = 120_000
+DROP_TRIES = 5
+DROP_PAUSE = 0.3
+
+
+def role_password(name):
+    """Пароль роли среды считается из имени и ключа: в БД платформы его нет."""
+    _check(name)
+    return hmac.new(settings.LEARNING_ROLE_KEY.encode(), f"role:{name}".encode(), hashlib.sha256).hexdigest()
+
+
+class PostgresProvisioner:
+    """Создаёт и удаляет базы и роли сред в учебном кластере; имя роли совпадает с именем базы."""
+
+    def create(self, name, init_script):
+        """Идемпотентно: недостроенное и прежнее содержимое сносится, отметка готовности ставится последней."""
+        _check(name)
+        self.drop(name)
+        with self.control() as conn:
+            self._create_role(conn, name)
+            self._create_database(conn, name)
+        # скрипт идёт отдельным подключением самой роли среды: прав provisioner у него нет
+        with self.control(name, user=name, password=role_password(name)) as conn:
+            conn.execute(init_script)
+        with self.control() as conn:
+            conn.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
+
+    def drop(self, name):
+        _check(name)
+        role = sql.Identifier(name)
+        with self.control() as conn:
+            if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [name]).fetchone():
+                # сначала запрет входа, иначе клиент успеет переподключиться до удаления базы
+                conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
+                conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [name])
+            self._drop_database(conn, name)
+            conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+    def exists(self, name):
+        _check(name)
+        with self.control() as conn:
+            return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
+
+    def ready(self, name):
+        """Построена до конца: отметка на роли (её студент менять не может) ставится последним шагом."""
+        _check(name)
+        with self.control() as conn:
+            row = conn.execute(
+                "SELECT shobj_description(r.oid, 'pg_authid') FROM pg_roles r "
+                "JOIN pg_database d ON d.datname = r.rolname WHERE r.rolname = %s",
+                [name],
+            ).fetchone()
+        return bool(row and row[0] == READY)
+
+    @contextmanager
+    def control(self, db="postgres", user=None, password=None):
+        cfg = settings.LEARNING_DB
+        with psycopg.connect(
+            dbname=db,
+            user=user or cfg["USER"],
+            password=password or cfg["PASSWORD"],
+            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
+            host=cfg["HOST"],
+            port=cfg["PORT"],
+            connect_timeout=5,
+            autocommit=True,
+        ) as conn:
+            yield conn
+
+    def _drop_database(self, conn, name):
+        query = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        for attempt in range(DROP_TRIES):
+            try:
+                conn.execute(query)
+                return
+            except (psycopg.errors.InsufficientPrivilege, psycopg.errors.ObjectInUse):
+                # FORCE не может остановить служебный процесс (например autovacuum), на следующей попытке его уже нет
+                if attempt == DROP_TRIES - 1:
+                    raise
+                time.sleep(DROP_PAUSE)
+
+    def _create_role(self, conn, name):
+        role = sql.Identifier(name)
+        query = sql.SQL("CREATE ROLE {} LOGIN CONNECTION LIMIT {} PASSWORD {}")
+        conn.execute(query.format(role, sql.Literal(CONNECTION_LIMIT), sql.Literal(role_password(name))))
+        conn.execute(sql.SQL("GRANT {} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE").format(role))
+        for key, value in ROLE_SETTINGS.items():
+            conn.execute(sql.SQL("ALTER ROLE {} SET {} = {}").format(role, sql.Identifier(key), sql.Literal(value)))
+
+    def _create_database(self, conn, name):
+        db = sql.Identifier(name)
+        conn.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(db, db))
+        conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(db))
+
+
+def _check(name):
+    if not NAME.fullmatch(name):
+        raise ValueError("environment name is invalid")
