@@ -43,12 +43,16 @@ storage не зависит от audit: событие о несовпадени
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | begin(kind, key, payload_hash) | модули | новая или существующая Operation; тот же ключ и хеш возвращает прежнюю | idempotency_mismatch | AC-009-11, 13, 16 |
-| start(operation) | worker | queued -> running, attempts +1, номер попытки | conflict | AC-009-16 |
-| heartbeat(operation, attempt) / succeed(operation, attempt, result_ref) / fail(operation, attempt, code) / mark_unknown(operation, attempt) | worker | переход по FSM условным обновлением с проверкой попытки | conflict | AC-009-16 |
+| start(operation) | worker | queued -> running, attempts +1, номер попытки | conflict, not_found | AC-009-16 |
+| heartbeat(operation, attempt) | worker | отметка живости running-операции своей попытки | conflict, not_found | AC-009-16 |
+| succeed(operation, attempt, result_ref) | worker | running -> succeeded условным обновлением с проверкой попытки | conflict, not_found | AC-009-16 |
+| fail(operation, attempt, code) | worker | running -> failed так же | conflict, not_found | AC-009-16 |
+| mark_unknown(operation, attempt) | worker, планировщик | running -> unknown так же | conflict, not_found | AC-009-16 |
 | reconcile(operation) | планировщик | сверка вида: done -> succeeded; not_done -> queued для retry_safe, иначе failed; undetermined -> unknown | conflict | AC-009-16 |
-| register(kind, handler, reconcile, retry_safe) | модули при старте | реестр видов в памяти процесса; повтор вида запрещён | conflict | AC-009-16 |
 | publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
 | once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
+
+Реестр видов `register(kind, handler, reconcile, retry_safe)` вызывается модулями при старте процесса из `AppConfig.ready`, держит виды в памяти, повтор вида запрещён. Это не команда пользовательского контекста и `actor` не получает.
 
 FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
