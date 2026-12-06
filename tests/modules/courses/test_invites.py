@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from course_support import ADMIN, make_invite, make_offering, make_student, make_teacher, tomorrow
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.utils import timezone
 from people import actor, guest
 
@@ -288,3 +288,15 @@ def test_wrong_codes_exhaust_address_limit(settings):
 
     with pytest.raises(RateLimited):
         commands.request_join(from_one_address(), invite.code)
+
+
+def test_unexpected_integrity_error_is_not_swallowed(monkeypatch):
+    invite = make_invite()
+
+    def broken(**kwargs):
+        raise IntegrityError("fk")
+
+    monkeypatch.setattr(JoinRequest.objects, "create", broken)
+
+    with pytest.raises(IntegrityError):
+        commands.request_join(make_student(), invite.code)

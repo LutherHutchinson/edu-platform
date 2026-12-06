@@ -2,7 +2,7 @@ import re
 from uuid import uuid4
 
 import pytest
-from course_support import make_invite, make_offering, make_student, make_teacher
+from course_support import ADMIN, make_invite, make_offering, make_student, make_teacher
 from django.db import connection
 from django.test import Client
 
@@ -200,3 +200,29 @@ def test_changes_need_post(path):
     offering, teacher, _ = setup()
 
     assert get(signed_in(teacher), path.format(offering=offering.uuid)).status_code == 405
+
+
+def two_offerings():
+    first, second = make_offering(), make_offering()
+    teacher = make_teacher(first)
+    commands.assign_teacher(ADMIN, second.uuid, teacher.user_uuid, None)
+    return first, second, teacher
+
+
+@pytest.mark.parametrize("action", ["disable", "approve", "reject"])
+def test_url_offering_must_own_the_object(action):
+    first, second, teacher = two_offerings()
+    invite = make_invite(second, teacher)
+    request = commands.request_join(make_student(), invite.code)
+    paths = {
+        "disable": (f"/teaching/{first.uuid}/invites/{invite.uuid}/disable", {}),
+        "approve": (f"/teaching/{first.uuid}/approve", {"request": [str(request.uuid)]}),
+        "reject": (f"/teaching/{first.uuid}/reject", {"request": str(request.uuid)}),
+    }
+    path, data = paths[action]
+
+    res = post(signed_in(teacher), path, data)
+
+    assert res.status_code == 404
+    assert InviteCode.objects.get(uuid=invite.uuid).disabled_at is None
+    assert JoinRequest.objects.get(uuid=request.uuid).status == "pending"
