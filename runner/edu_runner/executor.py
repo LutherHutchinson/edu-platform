@@ -11,6 +11,8 @@ import psycopg
 from psycopg import pq
 from psycopg.adapt import Transformer
 
+from edu_runner.sessions import Full, Sessions
+
 log = logging.getLogger(__name__)
 
 UNAVAILABLE = {"code": "unavailable", "message": "cluster is unavailable"}
@@ -26,6 +28,7 @@ class _Run:
         self.done = threading.Event()
         self.halted = threading.Event()
         self.pid = None
+        self.session = None
         self.reason = None
         self.confirmed = False
         self.lock = threading.Lock()
@@ -34,9 +37,21 @@ class _Run:
 class Executor:
     """Исполняет SQL в базе среды под её ролью; таймер и остановка принадлежат runner."""
 
-    def __init__(self, registry, cluster, retry_every=1.0, grace=1.0, deadline=3.0):
+    def __init__(
+        self,
+        registry,
+        cluster,
+        retry_every=1.0,
+        grace=1.0,
+        deadline=3.0,
+        max_running=8,
+        max_sessions=32,
+        session_ttl=300.0,
+    ):
         self._registry = registry
         self._cluster = cluster
+        self._max_running = max_running
+        self.sessions = Sessions(registry, cluster, session_ttl, max_sessions)
         self._grace = grace
         self._deadline = deadline
         self._runs = {}
@@ -52,8 +67,13 @@ class Executor:
         self._retrier.join()
 
     def start(self, req):
+        """Full при исчерпанном лимите, SessionError при недоступной сессии; тогда ничего не запущено."""
         run = _Run(req)
         with self._lock:
+            if len(self._runs) >= self._max_running:
+                raise Full
+            if req["mode"] == "session":
+                run.session = self.sessions.acquire(req["session_id"], (req["db_name"], req["generation"]))
             self._runs[req["execution_id"]] = run
         threading.Thread(target=self._run, args=(run,), daemon=True).start()
 
@@ -80,6 +100,10 @@ class Executor:
             for eid, pid, db in self._registry.suspects():
                 if self._cluster.control.stop(pid, db, self._deadline):
                     self._registry.release(eid)
+            for sid, pid, db in self._registry.session_suspects():
+                if self._cluster.control.stop(pid, db, self._deadline):
+                    self._registry.session_release(sid)
+            self.sessions.expire()
             self._closed.wait(self._retry_every)
 
     def _run(self, run):
@@ -90,6 +114,8 @@ class Executor:
             # SQL после отправки мог исполниться, поэтому исход неизвестен, а не ошибка
             log.error("execution %s failed: %s", eid, type(err).__name__)
             status, error, result, release = "unknown", {"code": "internal", "message": "unknown"}, None, False
+            if run.session:
+                self.sessions.lose(run.session)
         with self._lock:
             if result is not None:
                 self._results[eid] = result
@@ -103,6 +129,8 @@ class Executor:
             self._runs.pop(eid, None)
 
     def _execute(self, run):
+        if run.session:
+            return self._execute_in_session(run, run.session)
         req = run.req
         try:
             conn = self._cluster.connect(req["db_name"])
@@ -119,6 +147,24 @@ class Executor:
             finally:
                 timer.cancel()
         return self._outcome(run, kind, error, result, risky)
+
+    def _execute_in_session(self, run, session):
+        req = run.req
+        run.pid = session.pid
+        self._registry.sent(req["execution_id"], run.pid)
+        timer = threading.Timer(req["limits"]["timeout_ms"] / 1000, self._halt, [run, "timeout"])
+        timer.daemon = True
+        timer.start()
+        try:
+            kind, error, result, risky = _read(session.conn, req["sql"], req["limits"])
+        finally:
+            timer.cancel()
+        outcome = self._outcome(run, kind, error, result, risky)
+        if kind == "lost":
+            self.sessions.lose(session)
+        else:
+            self.sessions.release(session)
+        return outcome
 
     def _outcome(self, run, kind, error, result, risky):
         if kind == "succeeded":

@@ -11,7 +11,14 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load(os.environ)
     registry = Registry(cfg.registry_path)
-    server = make_server((cfg.host, cfg.port), cfg.capability_key, registry, Executor(registry, cfg.cluster))
+    executor = Executor(
+        registry,
+        cfg.cluster,
+        max_running=cfg.max_running,
+        max_sessions=cfg.max_sessions,
+        session_ttl=cfg.session_ttl,
+    )
+    server = make_server((cfg.host, cfg.port), cfg.capability_key, registry, executor)
     server.serve_forever()
 
 

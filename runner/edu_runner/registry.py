@@ -7,6 +7,12 @@ RESTARTED = {"code": "runner_restarted", "message": "execution state is unknown"
 
 
 @dataclass(frozen=True)
+class SessionRecord:
+    owner: tuple
+    status: str
+
+
+@dataclass(frozen=True)
 class Record:
     execution_id: str
     owner: tuple
@@ -24,6 +30,12 @@ class Registry:
             "CREATE TABLE IF NOT EXISTS runs (execution_id TEXT PRIMARY KEY, db TEXT NOT NULL,"
             " generation INTEGER NOT NULL, status TEXT NOT NULL, error TEXT, pid INTEGER)"
         )
+        self._query(
+            "CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, db TEXT NOT NULL,"
+            " generation INTEGER NOT NULL, status TEXT NOT NULL, pid INTEGER)"
+        )
+        # соединения сессий принадлежали прежнему процессу; их backend останавливает retrier
+        self._query("UPDATE sessions SET status = 'lost' WHERE status = 'open'")
         # running в файле значит, что прежний процесс не дожил до результата
         self._query("UPDATE runs SET status = 'unknown', error = ? WHERE status = 'running'", json.dumps(RESTARTED))
 
@@ -40,6 +52,29 @@ class Registry:
         query = "INSERT OR IGNORE INTO runs (execution_id, db, generation, status) VALUES (?, ?, ?, 'running')"
         with self._lock:
             return self._db.execute(query, (execution_id, *owner)).rowcount == 1
+
+    def discard(self, execution_id):
+        """Снимает резервирование отклонённого запуска: SQL не отправлялся, повтор возможен."""
+        self._query("DELETE FROM runs WHERE execution_id = ? AND status = 'running' AND pid IS NULL", execution_id)
+
+    def session_find(self, session_id):
+        rows = self._query("SELECT db, generation, status FROM sessions WHERE session_id = ?", session_id)
+        return SessionRecord((rows[0][0], rows[0][1]), rows[0][2]) if rows else None
+
+    def session_reserve(self, session_id, owner, pid):
+        query = "INSERT OR IGNORE INTO sessions (session_id, db, generation, status, pid) VALUES (?, ?, ?, 'open', ?)"
+        with self._lock:
+            return self._db.execute(query, (session_id, *owner, pid)).rowcount == 1
+
+    def session_set(self, session_id, status, release):
+        query = "UPDATE sessions SET status = ?, pid = CASE WHEN ? THEN NULL ELSE pid END WHERE session_id = ?"
+        self._query(query, status, release, session_id)
+
+    def session_release(self, session_id):
+        self._query("UPDATE sessions SET pid = NULL WHERE session_id = ?", session_id)
+
+    def session_suspects(self):
+        return self._query("SELECT session_id, pid, db FROM sessions WHERE status = 'lost' AND pid IS NOT NULL")
 
     def sent(self, execution_id, pid):
         """pid сохраняется до отправки SQL: по нему backend можно остановить после сбоя runner."""

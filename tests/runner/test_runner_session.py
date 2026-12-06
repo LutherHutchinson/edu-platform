@@ -139,7 +139,8 @@ def test_idle_session_expires_and_rolls_back(serve, env, prov):
     in_session(url, env, sid, "BEGIN")
     in_session(url, env, sid, "INSERT INTO sink VALUES (1)")
 
-    assert wait_until(lambda: in_session(url, env, sid, "SELECT 1")[1][1] == {"error": "session_expired"})
+    time.sleep(1.5)
+    assert in_session(url, env, sid, "SELECT 1")[1] == (409, {"error": "session_expired"})
     status, data = close_session(url, env, sid)
 
     assert (status, data["status"]) == (200, "expired")

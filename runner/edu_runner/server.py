@@ -4,12 +4,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID
 
 from edu_runner.capability import Rejected, verify
+from edu_runner.sessions import Full, SessionError, Unavailable
 
 MAX_BODY = 1_000_000
 MAX_DRAIN = 10_000_000
 DB_NAME = re.compile(r"env_[0-9a-f]{16}")
 FIELDS = {"execution_id", "db_name", "generation", "engine", "engine_version", "mode", "sql", "limits", "wait_ms"}
 LIMITS = {"timeout_ms", "max_rows", "max_bytes"}
+SESSION = re.compile(r"/v1/sessions/([0-9a-f-]{36})")
 PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})(/cancel)?")
 
 
@@ -26,21 +28,71 @@ class _Handler(BaseHTTPRequestHandler):
         found = PATH.fullmatch(self.path)
         if found and found.group(2):
             return self._cancel(found.group(1))
-        if self.path != "/v1/executions":
+        if self.path not in ("/v1/executions", "/v1/sessions"):
             return self._reply(404, {"error": "not_found"})
         claims = self._claims()
         if claims is None:
             return
+        raw = self._body()
+        if raw is None:
+            return
+        if self.path == "/v1/sessions":
+            return self._open_session(claims, raw)
+        req = _parse(raw)
+        if req is None:
+            return self._reply(400, {"error": "invalid_request"})
+        if not _matches(claims, req, "execution_id"):
+            return self._reply(403, {"error": "capability_mismatch"})
+        self._submit(req)
+
+    def do_DELETE(self):
+        found = SESSION.fullmatch(self.path)
+        if not found:
+            return self._reply(404, {"error": "not_found"})
+        claims = self._claims()
+        if claims is None:
+            return
+        sid = found.group(1)
+        rec = self.server.registry.session_find(sid)
+        if (
+            rec is None
+            or claims.get("session_id") != sid
+            or rec.owner != (claims.get("db_name"), claims.get("generation"))
+        ):
+            return self._reply(404, {"error": "not_found"})
+        try:
+            status = self.server.executor.sessions.close(sid, rec.owner)
+        except SessionError as err:
+            return self._reply(409, {"error": err.code})
+        self._reply(200, {"session_id": sid, "status": status})
+
+    def _body(self):
         size = int(self.headers.get("Content-Length") or 0)
         if size > MAX_BODY:
             self._drain(size)
-            return self._reply(413, {"error": "too_large"})
-        req = _parse(self.rfile.read(size))
-        if req is None:
+            self._reply(413, {"error": "too_large"})
+            return None
+        return self.rfile.read(size)
+
+    def _open_session(self, claims, raw):
+        data = _parse_session(raw)
+        if data is None:
             return self._reply(400, {"error": "invalid_request"})
-        if not _matches(claims, req):
+        if not _matches(claims, data, "session_id"):
             return self._reply(403, {"error": "capability_mismatch"})
-        self._submit(req)
+        try:
+            outcome = self.server.executor.sessions.open(data["session_id"], (data["db_name"], data["generation"]))
+        except Full:
+            return self._reply(429, {"error": "rate_limited"})
+        except Unavailable:
+            return self._reply(503, {"error": "unavailable"})
+        reply = {
+            "created": (201, {"session_id": data["session_id"], "status": "open"}),
+            "exists": (200, {"session_id": data["session_id"], "status": "open"}),
+            "conflict": (409, {"error": "binding_conflict"}),
+            "unavailable": (409, {"error": "session_unavailable"}),
+        }[outcome]
+        self._reply(*reply)
 
     def do_GET(self):
         found = PATH.fullmatch(self.path)
@@ -77,11 +129,21 @@ class _Handler(BaseHTTPRequestHandler):
         if registry.find(eid) is None and registry.blocked(req["db_name"]):
             return self._reply(409, {"error": "environment_blocked"})
         if registry.reserve(eid, owner):
-            self.server.executor.start(req)
-        if self.server.registry.find(eid).owner != owner:
+            try:
+                self.server.executor.start(req)
+            except Full:
+                registry.discard(eid)
+                return self._reply(429, {"error": "rate_limited"})
+            except SessionError as err:
+                registry.discard(eid)
+                return self._reply(404 if err.code == "not_found" else 409, {"error": err.code})
+        rec = registry.find(eid)
+        if rec is None:
+            return self._reply(429, {"error": "rate_limited"})
+        if rec.owner != owner:
             return self._reply(409, {"error": "binding_conflict"})
         self.server.executor.wait(eid, req["wait_ms"])
-        rec = self.server.registry.find(eid)
+        rec = registry.find(eid)
         self._reply(202 if rec.status == "running" else 200, self._state(rec))
 
     def _state(self, rec):
@@ -121,8 +183,20 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
-def _matches(claims, req):
-    return all(claims.get(k) == req[k] for k in ("execution_id", "db_name", "generation"))
+def _matches(claims, req, key):
+    return all(claims.get(k) == req[k] for k in (key, "db_name", "generation"))
+
+
+def _parse_session(raw):
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or set(data) != {"session_id", "db_name", "generation"}:
+            return None
+        UUID(data["session_id"])
+        ok = DB_NAME.fullmatch(data["db_name"]) and _int(data["generation"], 1)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    return data if ok else None
 
 
 def _parse(raw):

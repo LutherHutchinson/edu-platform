@@ -33,3 +33,11 @@ def test_values_come_from_the_environment():
     cfg = load({**ENV, "RUNNER_HOST": "0.0.0.0", "RUNNER_PORT": "9000", "LEARNING_DB_PORT": "55420"})
 
     assert (cfg.host, cfg.port, cfg.cluster.port) == ("0.0.0.0", 9000, 55420)
+
+
+def test_limits_have_defaults_and_can_be_overridden():
+    default = load(ENV)
+    custom = load({**ENV, "RUNNER_MAX_RUNNING": "3", "RUNNER_MAX_SESSIONS": "5", "RUNNER_SESSION_TTL": "60"})
+
+    assert (default.max_running, default.max_sessions, default.session_ttl) == (8, 32, 300.0)
+    assert (custom.max_running, custom.max_sessions, custom.session_ttl) == (3, 5, 60.0)

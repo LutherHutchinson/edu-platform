@@ -10,6 +10,9 @@ class Config:
     capability_key: bytes
     registry_path: str
     cluster: Cluster
+    max_running: int
+    max_sessions: int
+    session_ttl: float
 
 
 def load(env):
@@ -23,4 +26,7 @@ def load(env):
         capability_key=env["RUNNER_CAPABILITY_KEY"].encode(),
         registry_path=env.get("RUNNER_REGISTRY_PATH", "registry.sqlite"),
         cluster=cluster,
+        max_running=int(env.get("RUNNER_MAX_RUNNING", 8)),
+        max_sessions=int(env.get("RUNNER_MAX_SESSIONS", 32)),
+        session_ttl=float(env.get("RUNNER_SESSION_TTL", 300)),
     )
