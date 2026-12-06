@@ -5,11 +5,11 @@ from uuid import uuid4
 import pytest
 from django.db import IntegrityError, connection, transaction
 from env_support import make_template, offering, student
-from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult, SQLSession
 
 from modules.environments import commands
 from modules.environments.contracts import SANDBOX
 from modules.environments.models import EnvironmentGeneration
+from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult, SQLSession
 
 pytestmark = pytest.mark.django_db
 
@@ -84,10 +84,9 @@ def test_app_role_cannot_delete_or_rewrite_history():
         "UPDATE execution_sqlsession SET generation_id = generation_id",
     ]
     for query in denied:
-        with connection.cursor() as cur, transaction.atomic():
+        with pytest.raises(Exception, match="permission denied"), transaction.atomic(), connection.cursor() as cur:
             cur.execute("SET LOCAL ROLE edu_app")
-            with pytest.raises(Exception, match="permission denied"):
-                cur.execute(query)
+            cur.execute(query)
     assert session.pk
 
 

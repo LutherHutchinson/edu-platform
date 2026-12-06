@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 from django.conf import settings
-from modules.execution.capability import issue
-from modules.execution.runner import RunnerClient, RunnerUnavailable
 from proxy import Proxy
 
 from edu_runner.capability import Rejected, verify
+from modules.execution.capability import issue
+from modules.execution.runner import RunnerClient, RunnerUnavailable
 
 KEY = None
 
