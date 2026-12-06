@@ -22,11 +22,15 @@ def run(env, sql="SELECT 1", key=None, gen=1, who=None):
     return commands.run(who or env.actor, env.ref.uuid, gen, sql, None, key or str(uuid4()))
 
 
+def count_sink(env):
+    return run(env, "SELECT count(*) FROM sink").result.rows[0][0]
+
+
 def settle(env, ref, timeout=10):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         ref = queries.get(env.actor, ref.uuid)
-        if ref.status not in ("accepted", "running"):
+        if ref.status not in ("accepted", "running", "unknown"):
             return ref
         time.sleep(0.1)
     raise AssertionError(ref)
@@ -141,10 +145,8 @@ def test_connection_lost_after_sending_is_unknown_and_never_repeated(ready, serv
 
         assert ref.status == "unknown"
         settings.RUNNER_URL = srv.url
-        end = time.monotonic() + 10
-        while time.monotonic() < end and queries.get(env.actor, ref.uuid).status in ("unknown", "running"):
-            time.sleep(0.2)
-        assert queries.get(env.actor, ref.uuid).status in ("succeeded", "unknown", "cancelled")
+        assert settle(env, ref).status == "succeeded"
+        assert count_sink(env) == 1
         assert proxy.accepted == 1
         assert ExecutionAttempt.objects.filter(job__uuid=ref.uuid).count() == 1
     finally:
@@ -163,14 +165,12 @@ def test_unknown_run_that_runner_does_not_know_stays_unknown(ready, serve):
     assert queries.get(env.actor, job.uuid).status == "unknown"
 
 
-def test_same_key_and_payload_returns_the_same_run_without_a_second_call(ready, serve):
+def test_same_key_and_payload_returns_the_same_run_without_a_second_call(ready, serve, settings):
     env = ready()
     srv = serve()
     proxy = Proxy(srv.server.server_port)
     try:
-        import django.conf
-
-        django.conf.settings.RUNNER_URL = f"http://127.0.0.1:{proxy.port}"
+        settings.RUNNER_URL = f"http://127.0.0.1:{proxy.port}"
         first = run(env, "SELECT 1", key="k")
         second = run(env, "SELECT 1", key="k")
 

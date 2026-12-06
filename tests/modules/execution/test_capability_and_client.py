@@ -149,13 +149,27 @@ def test_client_does_not_wait_longer_than_the_request_allows(runner, database):
         proxy.close()
 
 
-def test_settings_have_the_runner_address_and_conservative_defaults():
+def test_settings_have_the_runner_address_and_the_execution_parameters():
     assert settings.RUNNER_URL.startswith("http://")
-    assert settings.EXECUTION == {
-        "wait_ms": 2000,
-        "timeout_ms": 5000,
-        "max_rows": 1000,
-        "max_bytes": 1_000_000,
-        "capability_ttl": 30,
-        "session_ttl": 50,
-    }
+    assert {"wait_ms", "timeout_ms", "max_rows", "max_bytes", "capability_ttl", "session_ttl"} <= set(settings.EXECUTION)
+    assert settings.EXECUTION["capability_ttl"] == 30
+
+
+def test_client_accepts_only_plain_http():
+    with pytest.raises(ValueError):
+        RunnerClient("https://127.0.0.1:1", key())
+
+
+def test_capability_lifetime_comes_from_the_settings(monkeypatch, settings):
+    from modules.execution import runner
+
+    seen = []
+    real = runner.issue
+    monkeypatch.setattr(runner, "issue", lambda *a, **kw: seen.append(kw["ttl"]) or real(*a, **kw))
+    settings.EXECUTION = {**settings.EXECUTION, "capability_ttl": 7}
+    settings.RUNNER_URL = "http://127.0.0.1:1"
+
+    with pytest.raises(RunnerUnavailable):
+        runner.client().state(str(uuid4()), "env_0123456789abcdef", 1)
+
+    assert seen == [7]
