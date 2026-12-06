@@ -6,8 +6,9 @@
 | register(email, password, full_name) | гость | всегда одинаковый ответ, в том числе для занятого email | validation, rate_limited | AC-001-01, 06, 07 |
 | authenticate(email, password, totp) | гость | сессия; сотруднику нужен TOTP | unauthenticated, rate_limited | AC-001-10, 11 |
 | assign_role / revoke_role(user, role, scope) | admin | отзыв действует со следующего запроса | conflict | AC-001-06, 14 |
-| issue_password_reset(user) | преподаватель студенту своей области, admin сотруднику | одноразовая ссылка, показывается один раз | forbidden | AC-001-17, 20 |
-| reset_password(token, password) | гость | меняет пароль, отзывает сессии | validation, conflict | AC-001-08, 17, 22 |
+| issue_password_reset(user) | teacher с MFA обычной учётной записи, admin с MFA сотруднику; область преподавателя проверяет workflow | токен показывается один раз; прежние неиспользованные токены пользователя закрываются | forbidden, not_found | AC-001-17, 20 |
+| reset_password(token, password) | гость | меняет пароль, увеличивает session_epoch; неизвестный, просроченный, использованный токен и токен заблокированного пользователя дают один conflict | validation, conflict | AC-001-08, 17, 22 |
+| find_account(email) | teacher или admin с MFA | UUID учётной записи; прямого веб-доступа нет, используется workflow | forbidden, not_found | AC-001-20 |
 | get_actor(session) | система | ActorContext | unauthenticated | AC-001-14 |
 | find_user(email) | admin с MFA | UUID пользователя | forbidden, not_found | |
 | get_users(users) | teacher или admin с MFA | email и ФИО по списку UUID; прямого веб-доступа нет, область проверяет вызывающий | forbidden | |

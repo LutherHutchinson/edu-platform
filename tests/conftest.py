@@ -46,7 +46,13 @@ def clear_academic():
 def clear_identity():
     with connection.cursor() as cur:
         if "identity_user" in connection.introspection.table_names(cur):
-            for table in ("identity_roleassignment", "identity_totpdevice", "identity_loginthrottle", "django_session"):
+            for table in (
+                "identity_passwordresettoken",
+                "identity_roleassignment",
+                "identity_totpdevice",
+                "identity_loginthrottle",
+                "django_session",
+            ):
                 cur.execute(f"DELETE FROM {table}")
             cur.execute("DELETE FROM identity_user")
 
