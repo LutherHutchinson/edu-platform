@@ -226,3 +226,15 @@ def test_url_offering_must_own_the_object(action):
     assert res.status_code == 404
     assert InviteCode.objects.get(uuid=invite.uuid).disabled_at is None
     assert JoinRequest.objects.get(uuid=request.uuid).status == "pending"
+
+
+# F-AVL-15
+def test_login_page_links_to_course_pages_when_signed_in():
+    student = make_student()
+
+    res = get(signed_in(student), "/login").content.decode()
+    guest_page = get(signed_in(), "/login").content.decode()
+
+    assert 'href="/courses/join"' in res
+    assert 'href="/teaching"' in res
+    assert "/courses/join" not in guest_page
