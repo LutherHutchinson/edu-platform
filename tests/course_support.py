@@ -10,9 +10,9 @@ from modules.courses import commands
 ADMIN = actor("admin")
 
 
-def make_offering(count=1):
+def make_offering(count=1, course=None):
     ids = [groups.create_group(ADMIN, uuid4().hex[:8], "Группа", 2026).uuid for _ in range(count)]
-    course = commands.create_course(ADMIN, uuid4().hex[:8], "Курс")
+    course = course or commands.create_course(ADMIN, uuid4().hex[:8], "Курс")
     release = commands.create_release(ADMIN, course.uuid)
     return commands.create_offering(ADMIN, release.uuid, "Поток", date(2026, 9, 1), date(2027, 6, 30), ids)
 
