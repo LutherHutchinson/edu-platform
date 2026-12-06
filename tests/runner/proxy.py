@@ -1,13 +1,15 @@
 import contextlib
 import socket
 import threading
+import time
 
 
 class Proxy:
     """TCP-прокси к кластеру: можно рвать соединения и глушить трафик, не трогая сервер."""
 
-    def __init__(self, port, host="127.0.0.1"):
+    def __init__(self, port, host="127.0.0.1", delay=0.0):
         self._target = (host, port)
+        self.delay = delay
         self.blackhole = False
         self._open = []
         self._srv = socket.create_server((host, 0))
@@ -32,6 +34,7 @@ class Proxy:
             self._open.append(client)
             if self.blackhole:
                 continue
+            time.sleep(self.delay)
             server = socket.create_connection(self._target)
             self._open.append(server)
             threading.Thread(target=_pump, args=(client, server), daemon=True).start()

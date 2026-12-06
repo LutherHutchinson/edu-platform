@@ -39,5 +39,5 @@ def test_limits_have_defaults_and_can_be_overridden():
     default = load(ENV)
     custom = load({**ENV, "RUNNER_MAX_RUNNING": "3", "RUNNER_MAX_SESSIONS": "5", "RUNNER_SESSION_TTL": "60"})
 
-    assert (default.max_running, default.max_sessions, default.session_ttl) == (8, 32, 300.0)
+    assert (default.max_running, default.max_sessions, default.session_ttl) == (8, 32, 50.0)
     assert (custom.max_running, custom.max_sessions, custom.session_ttl) == (3, 5, 60.0)

@@ -53,9 +53,10 @@ def get(url, eid, token):
 LIMITS = {"timeout_ms": 5000, "max_rows": 1000, "max_bytes": 100000}
 
 
-def run(url, env, sql, wait_ms=5000, limits=None, eid=None):
+def run(url, env, sql, wait_ms=5000, limits=None, eid=None, generation=1):
     eid = eid or str(uuid4())
-    res = post(url, eid, cap(eid, db=env), db_name=env, sql=sql, wait_ms=wait_ms, limits=limits or LIMITS)
+    token = cap(eid, db=env, generation=generation)
+    res = post(url, eid, token, db_name=env, generation=generation, sql=sql, wait_ms=wait_ms, limits=limits or LIMITS)
     return eid, res
 
 

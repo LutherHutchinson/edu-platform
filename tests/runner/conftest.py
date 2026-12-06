@@ -59,9 +59,10 @@ def serve(tmp_path):
 
     def start(port=None, control_port=None, path=None, **options):
         registry = Registry(path or tmp_path / "registry.sqlite")
+        timeout = options.pop("server_timeout", 30)
         options = {"retry_every": 0.2, "grace": 0.5, "deadline": 1.0, **options}
         executor = Executor(registry, make_cluster(port, control_port), **options)
-        server = make_server(("127.0.0.1", 0), KEY, registry, executor)
+        server = make_server(("127.0.0.1", 0), KEY, registry, executor, timeout=timeout)
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         started.append((server, executor))
         return f"http://127.0.0.1:{server.server_port}"
