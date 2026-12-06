@@ -52,6 +52,17 @@ def my_requests(actor):
     )
 
 
+def teaches(actor, user):
+    """Входит ли студент в область преподавателя по зачислению и текущей группе."""
+    require_teacher(actor)
+    enrolled = Enrollment.objects.filter(user_id=user, status="active").values("offering_id")
+    mine = CourseTeacherAssignment.objects.filter(user_id=actor.user_uuid, ended_at=None, offering_id__in=enrolled)
+    if mine.filter(group__isnull=True).exists():
+        return True
+    group = academic.current_group(actor, user)
+    return group is not None and mine.filter(group_id=group.uuid).exists()
+
+
 def check_access(actor, user, offering, target, at):
     """Один not_found на любой отказ, чтобы по ответу нельзя было узнать причину."""
     if actor.user_uuid is None or actor.user_uuid != user:
