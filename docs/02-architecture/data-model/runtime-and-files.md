@@ -40,7 +40,7 @@ FileCollection и RetentionPolicy в M1a не создаются. Объект �
 | Сущность | Поля | Ограничения и состояния | Сценарии |
 |---|---|---|---|
 | Operation | kind, actor, idempotency_key, payload_hash, status, attempts, heartbeat_at, result_ref | unique actor, kind, idempotency_key; status: queued, running, succeeded, failed, unknown, cancelled | AC-009-11, 16 |
-| OutboxMessage | event_id, type, payload, published_at | пишется в транзакции изменения; event_id уникален | AC-009-03 |
+| OutboxMessage | event_id, type, payload, published_at, delivered_at | пишется в транзакции изменения; event_id уникален; delivered_at ставит потребитель после всех подписчиков, без неё отправленное давно событие уходит снова | AC-009-03 |
 | InboxMessage | consumer, event_id, processed_at | unique consumer и event_id | AC-010-13 |
 
 ## audit

@@ -38,12 +38,29 @@
 storage не зависит от audit: событие о несовпадении суммы записывает вызывающий модуль.
 
 ## operations
+`actor` первым аргументом получает каждая команда и запрос. Дополнения приняты в WORK-M1A-004.
+
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| begin(kind, key, payload_hash) | модули | новая или существующая Operation | idempotency_mismatch | AC-009-11, 13, 16 |
-| heartbeat / succeed / fail / mark_unknown | worker | переход по FSM условным обновлением | conflict | AC-009-16 |
+| begin(kind, key, payload_hash) | модули | новая или существующая Operation; тот же ключ и хеш возвращает прежнюю | idempotency_mismatch | AC-009-11, 13, 16 |
+| start(operation) | worker | queued -> running, attempts +1, номер попытки | conflict, not_found | AC-009-16 |
+| heartbeat(operation, attempt) | worker | отметка живости running-операции своей попытки | conflict, not_found | AC-009-16 |
+| succeed(operation, attempt, result_ref) | worker | running -> succeeded условным обновлением с проверкой попытки | conflict, not_found | AC-009-16 |
+| fail(operation, attempt, code) | worker | running -> failed так же | conflict, not_found | AC-009-16 |
+| mark_unknown(operation, attempt) | worker, планировщик | running -> unknown так же | conflict, not_found | AC-009-16 |
+| reconcile(operation) | планировщик | сверка вида: done -> succeeded; not_done -> queued для retry_safe, иначе failed; undetermined -> unknown | conflict | AC-009-16 |
 | publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
 | once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
+
+Реестр видов `register(kind, handler, reconcile, retry_safe)` вызывается модулями при старте процесса из `AppConfig.ready`, держит виды в памяти, повтор вида запрещён. Это не команда пользовательского контекста и `actor` не получает.
+
+Отправка outbox: `relay_outbox(send, limit)` в `modules.operations.relay`, не команда контекста. Берёт неопубликованные сообщения через `select_for_update(skip_locked=True)`, при сбое отправки останавливается и оставляет остальные. `publish` и `once` вызываются только внутри транзакции вызывающего.
+
+Подписка потребителей `subscribe(event_type, consumer, handler)` — такой же реестр в памяти процесса. Relay-задача отправляет сообщение задачей `operations.deliver_event`, та вызывает подписчиков под `once` в одной транзакции с эффектом и повторяется при сбое потребителя. Обработчик вида сообщает, что эффекта точно не было, исключением `HandlerFailed(code)` (операция получает failed); любое другое исключение даёт unknown и сверку.
+
+Sweeper (`worker.sweep`): running без пульса -> unknown условным обновлением по `heartbeat_at`; unknown -> сверка; queued старше порога доставляется снова; событие, отправленное давно и без `delivered_at`, получает `published_at = null` и уходит снова. Пока работает обработчик, воркер сам шлёт heartbeat. Вид, которого нет в реестре процесса, даёт unknown, а не failed. Реестры видов и подписчиков заполняются при старте каждого процесса воркера.
+
+FSM: queued -> running -> succeeded, failed, unknown; unknown -> succeeded, failed, queued (только через reconcile). Состояние хранится в PostgreSQL, доставка Celery источником не считается.
 
 ## audit
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |

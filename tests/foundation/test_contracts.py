@@ -31,14 +31,18 @@ def documented(module):
 def implemented(module):
     found = {}
     for part in ("commands", "queries"):
-        mod = import_module(f"modules.{module}.{part}")
+        try:
+            mod = import_module(f"modules.{module}.{part}")
+        except ModuleNotFoundError:
+            # у operations запросов нет
+            continue
         for name, fn in inspect.getmembers(mod, inspect.isfunction):
             if fn.__module__ == mod.__name__ and not name.startswith("_"):
                 found[name] = list(inspect.signature(fn).parameters)
     return found
 
 
-@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations"])
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде
     expected = {
@@ -49,7 +53,7 @@ def test_signatures_match_contract(module):
     assert implemented(module) == expected
 
 
-@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses"])
+@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations"])
 def test_dtos_are_immutable(module):
     mod = import_module(f"modules.{module}.contracts")
     dtos = [c for _, c in inspect.getmembers(mod, inspect.isclass) if c.__module__ == mod.__name__]

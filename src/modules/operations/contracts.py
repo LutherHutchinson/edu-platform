@@ -1,0 +1,37 @@
+from dataclasses import dataclass
+from uuid import UUID
+
+QUEUED = "queued"
+RUNNING = "running"
+SUCCEEDED = "succeeded"
+FAILED = "failed"
+UNKNOWN = "unknown"
+CANCELLED = "cancelled"
+DONE = "done"
+NOT_DONE = "not_done"
+UNDETERMINED = "undetermined"
+STATUSES = (QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED)
+
+
+@dataclass(frozen=True)
+class OperationRef:
+    uuid: UUID
+    kind: str
+    status: str
+    attempts: int
+    result_ref: str
+    error_code: str
+
+
+@dataclass(frozen=True)
+class Event:
+    type: str
+    payload: dict
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Итог сверки вида операции с внешним миром: сделано, не сделано или неясно."""
+
+    state: str
+    result_ref: str = ""

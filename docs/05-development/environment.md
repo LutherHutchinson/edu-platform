@@ -35,6 +35,17 @@ docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint
 ```
 Пароль владельца применяется только при создании тома.
 
+## Очередь задач
+Redis поднимается тем же `docker compose up`, слушает только `127.0.0.1:56379` и ничего не сохраняет на диск: это очередь доставки Celery, состояние операций хранится в PostgreSQL. Адрес задаётся `REDIS_URL`. Тесты используют базу Redis 1 и требуют запущенного Redis.
+
+Воркер и планировщик:
+```bash
+uv run celery -A config worker -l info
+```
+```bash
+uv run celery -A config beat -l info
+```
+
 ## Запуск
 ```bash
 uv run python manage.py runserver
