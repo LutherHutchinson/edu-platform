@@ -71,7 +71,7 @@ items:
   depends_on:
   - WORK-M1A-001
   - WORK-M1A-012
-  status: in_progress
+  status: done
   acceptance: Паспорт WORK-M1A-013 - ExecutionJob, run, get, cancel, open_session, клиент runner; AC-007 в части платформы; выделено из WORK-M1A-001
 - id: WORK-M1A-002
   title: Отправка с состоянием БД
