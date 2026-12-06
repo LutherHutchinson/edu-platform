@@ -13,7 +13,6 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 DEFERRED = {
     "issue_password_reset",
     "reset_password",
-    "transfer_history",
     "teaches",
     "set_deadline",
     "effective_deadline",

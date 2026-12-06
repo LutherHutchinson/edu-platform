@@ -184,3 +184,37 @@ def test_failed_audit_leaves_old_membership(monkeypatch, officer):
     assert queries.current_group(ADMIN, student.uuid).uuid == first.uuid
     assert GroupMembership.objects.filter(ended_at=None).count() == 1
     assert not StudentTransfer.objects.exists()
+
+
+# F-TRF-13
+def test_history_lists_transfers_in_order(officer):
+    student, first, membership = placed()
+    second, third = make_group(), make_group()
+    move(officer, student, second, membership, reason="Первая причина")
+    move(officer, student, third, queries.current_membership(officer, student.uuid), reason="Вторая причина")
+
+    history = queries.transfer_history(officer, student.uuid)
+
+    assert [(r.from_group_uuid, r.to_group_uuid, r.reason) for r in history] == [
+        (first.uuid, second.uuid, "Первая причина"),
+        (second.uuid, third.uuid, "Вторая причина"),
+    ]
+    assert all(r.user_uuid == student.uuid and r.performed_by_uuid == officer.user_uuid for r in history)
+    assert history[0].created_at <= history[1].created_at
+
+
+def test_history_of_student_without_transfers_is_empty():
+    student, _, _ = placed()
+
+    assert queries.transfer_history(actor("teacher"), student.uuid) == ()
+    assert queries.transfer_history(ADMIN, uuid4()) == ()
+
+
+# F-TRF-15
+@pytest.mark.parametrize("who", [actor(), actor("content"), actor("teacher", mfa=False), guest()])
+@pytest.mark.parametrize("read", ["transfer_history", "current_membership"])
+def test_only_staff_reads_history_and_membership(who, read):
+    student, _, _ = placed()
+
+    with pytest.raises(Forbidden):
+        getattr(queries, read)(who, student.uuid)
