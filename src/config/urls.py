@@ -6,4 +6,5 @@ urlpatterns = [
     path("health/ready", health.ready),
     path("", include("modules.identity.urls")),
     path("", include("modules.courses.urls")),
+    path("", include("workflows.urls")),
 ]
