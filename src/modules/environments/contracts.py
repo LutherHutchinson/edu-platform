@@ -42,3 +42,12 @@ class EnvTarget:
     generation_uuid: UUID
     engine: str
     engine_version: str
+
+
+@dataclass(frozen=True)
+class TemplateRef:
+    """Шаблон без скрипта: сценарий создания базы читает только провижининг."""
+
+    uuid: UUID
+    engine: str
+    engine_version: str

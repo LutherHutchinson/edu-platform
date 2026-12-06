@@ -94,9 +94,9 @@ def committed(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
+        clear_assignments()
         clear_academic()
         clear_execution()
-        clear_assignments()
         clear_environments()
         clear_identity()
         clear_operations()

@@ -3,6 +3,8 @@
 ## assignments
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
+| create_series(course, title) | роль content с MFA | новая серия заданий курса | validation, forbidden, not_found | AC-010-11 |
+| create_assignment(course, series, series_position, slug, kind) | роль content с MFA | задание без версий; серия и позиция указываются вместе | validation, forbidden, not_found, conflict | AC-010-11 |
 | publish_version(assignment, statement, engine, template, max_score, max_attempts) | роль content | неизменяемая AssignmentVersion | validation | AC-006-01; AC-010-11 |
 | set_late_policy(assignment, mode, params) | преподаватель области | новая LatePolicyVersion | validation | AC-003-14, 15, 16 |
 | start_attempt(enrollment, assignment) | студент-владелец | Attempt и среда; повторный вызов возвращает незавершённую | conflict, attempts_exhausted, closed | AC-006-01, 10, 12; AC-009-02, 07; AC-003-11 |

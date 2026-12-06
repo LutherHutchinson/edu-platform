@@ -1,7 +1,7 @@
 from modules.environments.access import owned
-from modules.environments.contracts import READY, EnvTarget
-from modules.environments.exceptions import Conflict, NotFound, VersionConflict
-from modules.environments.models import EnvironmentGeneration
+from modules.environments.contracts import READY, EnvTarget, TemplateRef
+from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
+from modules.environments.models import EnvironmentGeneration, EnvironmentTemplate
 
 
 def get(actor, environment):
@@ -32,3 +32,13 @@ def generation_target(actor, generation):
 
 def _target(gen, env):
     return EnvTarget(gen.db_name, gen.number, gen.uuid, env.engine, env.engine_version)
+
+
+def get_template(actor, template):
+    """Движок и версия шаблона для публикации заданий; доступно ролям content и admin с MFA."""
+    if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
+        raise Forbidden("content or admin role with MFA is required")
+    tpl = EnvironmentTemplate.objects.filter(uuid=template).first()
+    if tpl is None:
+        raise NotFound("template not found")
+    return TemplateRef(tpl.uuid, tpl.engine, tpl.engine_version)

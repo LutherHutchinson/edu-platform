@@ -3,9 +3,9 @@ from uuid import uuid4
 
 from course_support import ADMIN
 from env_support import make_template
-from modules.assignments import commands
 from people import actor, make_user
 
+from modules.assignments import commands
 from modules.courses import commands as courses
 
 

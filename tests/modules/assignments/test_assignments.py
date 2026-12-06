@@ -5,11 +5,11 @@ import pytest
 from assignment_support import content, make_course, new_assignment, publish
 from course_support import ADMIN, make_offering, make_student, make_teacher
 from env_support import make_template
+from people import actor, guest
+
 from modules.assignments import commands
 from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.assignments.models import Assignment, AssignmentSeries, AssignmentVersion
-from people import actor, guest
-
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
 

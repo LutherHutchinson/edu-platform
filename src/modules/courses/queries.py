@@ -6,6 +6,7 @@ from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, 
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     AvailabilityRule,
+    CourseDefinition,
     CourseOffering,
     CourseTeacherAssignment,
     Deadline,
@@ -123,3 +124,13 @@ def effective_deadline(actor, user, offering, assignment):
         group = academic.current_group(actor, user)
         found = rows.filter(group_id=group.uuid).first() if group else None
     return found.to_ref() if found else None
+
+
+def get_course(actor, course):
+    """Курс для публикации заданий; доступно ролям content и admin с MFA."""
+    if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
+        raise Forbidden("content or admin role with MFA is required")
+    found = CourseDefinition.objects.filter(uuid=course).first()
+    if found is None:
+        raise NotFound("course not found")
+    return found.to_ref()

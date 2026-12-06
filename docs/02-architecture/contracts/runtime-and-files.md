@@ -5,6 +5,7 @@
 |---|---|---|---|---|
 | ensure(owner, offering, kind, scope, template) | модули | одна Workspace и Environment на ключ; provisioning асинхронный | conflict, unavailable | AC-006-01, 02, 08, 10, 12 |
 | reset(environment, expected_generation, source) | владелец через workflow | новое поколение, старое отсекается; source: шаблон или снимок последней отправки серии, выбирает workflow | version_conflict, conflict | AC-006-03, 07, 11, 16 |
+| get_template(template) | роль content с MFA, admin с MFA | движок и версия шаблона, без init_script | forbidden, not_found | AC-010-11 |
 | get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check студенту не видны | | AC-006-06; AC-010-05 |
 | freeze(environment) / unfreeze | workflow отправки | запрет новых запусков на время снимка | conflict | AC-009-15 |
 | snapshot(environment) | workflow отправки | sealed-манифест с дампом | unavailable | AC-009-01, 09, 12, 15 |

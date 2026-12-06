@@ -8,6 +8,7 @@ USER = "user"
 ENVIRONMENT = "environment"
 EXECUTION = "execution"
 SQL_SESSION = "sql_session"
+ASSIGNMENT = "assignment"
 
 
 @dataclass(frozen=True)

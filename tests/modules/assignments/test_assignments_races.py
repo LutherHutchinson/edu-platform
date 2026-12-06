@@ -4,6 +4,7 @@ import pytest
 from assignment_support import content, new_assignment
 from concurrency import together
 from env_support import make_template
+
 from modules.assignments import commands
 from modules.assignments.models import Assignment, AssignmentVersion
 
