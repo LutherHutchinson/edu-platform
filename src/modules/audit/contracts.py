@@ -11,6 +11,8 @@ SQL_SESSION = "sql_session"
 ASSIGNMENT = "assignment"
 LATE_POLICY = "late_policy"
 ATTEMPT = "attempt"
+LECTURE = "lecture"
+ARTICLE = "article"
 
 
 @dataclass(frozen=True)

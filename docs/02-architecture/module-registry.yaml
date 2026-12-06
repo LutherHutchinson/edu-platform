@@ -109,6 +109,7 @@ modules:
   sync_dependencies:
   - storage
   - identity
+  - audit
   entities:
   - Lecture
   - ReferenceArticle

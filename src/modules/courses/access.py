@@ -7,7 +7,7 @@ from modules.courses.contracts import Target
 from modules.courses.exceptions import Forbidden, NotFound, Unauthenticated, ValidationError
 from modules.courses.models import CourseTeacherAssignment
 
-TARGET_TYPES = {"resource", "assignment"}
+TARGET_TYPES = {"resource", "assignment", "lecture", "article"}
 
 
 def require_teacher(actor):

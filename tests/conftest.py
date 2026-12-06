@@ -58,6 +58,16 @@ def clear_execution():
                 cur.execute(f"DELETE FROM execution_{table}")
 
 
+def clear_knowledge():
+    with connection.cursor() as cur:
+        if "knowledge_lecture" in connection.introspection.table_names(cur):
+            # составной FK на текущую версию мешает удалять версии раньше материала
+            cur.execute("UPDATE knowledge_lecture SET current_version = NULL")
+            cur.execute("UPDATE knowledge_referencearticle SET current_version = NULL")
+            for table in ("lectureversion", "lecture", "referencearticleversion", "referencearticle"):
+                cur.execute(f"DELETE FROM knowledge_{table}")
+
+
 def clear_assignments():
     with connection.cursor() as cur:
         if "assignments_assignment" in connection.introspection.table_names(cur):
@@ -102,6 +112,7 @@ def committed(django_db_setup, django_db_blocker):
         yield
         clear_audit()
         clear_assignments()
+        clear_knowledge()
         clear_academic()
         clear_execution()
         clear_environments()

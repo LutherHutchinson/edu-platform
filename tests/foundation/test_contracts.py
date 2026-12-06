@@ -58,7 +58,17 @@ def implemented(module):
 
 @pytest.mark.parametrize(
     "module",
-    ["audit", "identity", "academic_structure", "courses", "operations", "environments", "execution", "assignments"],
+    [
+        "audit",
+        "identity",
+        "academic_structure",
+        "courses",
+        "operations",
+        "environments",
+        "execution",
+        "assignments",
+        "knowledge",
+    ],
 )
 def test_signatures_match_contract(module):
     # контекст получает каждая команда, в таблице он указан не везде

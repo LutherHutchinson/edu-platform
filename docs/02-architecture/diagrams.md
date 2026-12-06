@@ -51,6 +51,7 @@ flowchart LR
  competencies --> assessment
  competencies --> identity
  knowledge --> storage
+ knowledge --> audit
  knowledge --> identity
  notebooks --> storage
  notebooks --> operations

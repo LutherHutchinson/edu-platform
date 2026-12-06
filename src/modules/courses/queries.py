@@ -71,6 +71,8 @@ def check_access(actor, user, offering, target, at):
     """Один not_found на любой отказ, чтобы по ответу нельзя было узнать причину."""
     if actor.user_uuid is None or actor.user_uuid != user:
         raise Forbidden("access is checked for the signed-in user only")
+    if not isinstance(offering, UUID):
+        raise ValidationError("поток должен быть UUID")
     check_target(target)
     check_aware(at)
     group = academic.current_group(actor, user)
@@ -151,6 +153,8 @@ def course_of(actor, offering):
     """Курс потока для зачисленного студента и преподавателя потока; остальным один not_found."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
+    if not isinstance(offering, UUID):
+        raise ValidationError("поток должен быть UUID")
     found = CourseOffering.objects.select_related("release__course").filter(uuid=offering).first()
     enrolled = found and Enrollment.objects.filter(offering=found, user_id=actor.user_uuid, status="active").exists()
     teaching = (

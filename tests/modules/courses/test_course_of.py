@@ -3,11 +3,12 @@ from uuid import uuid4
 import pytest
 from assignment_support import make_course
 from course_support import enroll, make_offering, make_student, make_teacher
+from django.utils import timezone
 from people import guest
 
 from modules.courses import commands, queries
 from modules.courses.contracts import Target
-from modules.courses.exceptions import Forbidden, NotFound
+from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 
 pytestmark = pytest.mark.django_db
 
@@ -40,8 +41,6 @@ def test_guest_is_forbidden():
 
 
 def test_assignment_is_a_known_access_target():
-    from django.utils import timezone
-
     offering = make_offering()
     teacher = make_teacher(offering)
     student, target = enroll(offering, teacher), Target("assignment", uuid4())
@@ -52,3 +51,15 @@ def test_assignment_is_a_known_access_target():
     )
 
     assert queries.check_access(student, student.user_uuid, offering.uuid, target, timezone.now()) is None
+
+
+def test_malformed_offering_is_a_validation_error():
+    offering = make_offering()
+    student = enroll(offering, make_teacher(offering))
+    target = Target("resource", uuid4())
+
+    for bad in ("x", None, 5):
+        with pytest.raises(ValidationError):
+            queries.course_of(student, bad)
+        with pytest.raises(ValidationError):
+            queries.check_access(student, student.user_uuid, bad, target, timezone.now())
