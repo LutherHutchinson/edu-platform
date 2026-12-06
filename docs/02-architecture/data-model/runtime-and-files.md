@@ -8,6 +8,8 @@
 | Environment | workspace, template, profile, current_generation, status, last_activity_at | одна на workspace; status: provisioning, ready, resetting, archiving, archived, failed | AC-006-08, 13, 17 |
 | EnvironmentGeneration | environment, number, db_name, db_role, origin, restored_from, archive | unique environment и number; db_name уникален и случаен; origin: template, snapshot, archive | AC-006-03, 07, 11, 14, 16 |
 
+`EnvironmentTemplate.init_script` в M1a-012 хранится текстом до появления `storage` (WORK-M1A-012, решение 1); поле заменяется ссылкой на FileVersion отдельной миграцией.
+
 Среда kind check создаётся из снимка отправки на время проверки и студенту не видна.
 
 Операция с номером поколения, отличным от текущего, отклоняется (fencing). Очистка по неактивности переводит среду в archiving условным обновлением по version; для серии база удаляется только после записи archive (AC-006-15).

@@ -13,6 +13,8 @@
 | check_quota(environment) | планировщик, execution | ограничение записи при превышении | | AC-006-09 |
 | save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
+В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
+
 Базы и роли создаёт порт Provisioner в worker с отдельной учётной записью кластера: create, run_template, set_readonly, dump, restore, drop. Роль студента не получает CREATEDB, CREATEROLE, доступ к чужим базам и файлам сервера (AC-006-04, 05).
 
 ## execution
