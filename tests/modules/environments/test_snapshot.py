@@ -2,17 +2,18 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from cluster_support import clean_cluster, connect_as, db_names, db_of, make_ready, prov, run_provision  # noqa: F401
+from cluster_support import clean_cluster, connect_as, db_names, db_of, make_ready, make_teacher, prov, run_provision  # noqa: F401
 from django.conf import settings
-from django.db import connection
-from modules.environments.copying import SnapshotMissing
+from django.db import ProgrammingError, connection, transaction
 from people import actor, guest
 
 from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
 from modules.environments.contracts import SnapshotRef
+from modules.environments.copying import SnapshotMissing
 from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
+from modules.operations import worker
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
 
@@ -55,10 +56,23 @@ def snap_name(snap):
 
 def restored(snap, who=None):
     """Проверочная копия снимка с готовой базой."""
-    user = who or actor("teacher")
+    user = who or make_teacher()
     ref = commands.create_check_copy(user, snap.uuid, uuid4())
     run_provision(ref, ref.generation)
     return ref
+
+
+def catalog(db):
+    """Владелец, RLS и права объектов схемы agro; имя роли заменено, чтобы сравнивать базы между собой."""
+    query = (
+        "SELECT relname, pg_get_userbyid(relowner) = current_database(), relrowsecurity, relforcerowsecurity,"
+        " replace(coalesce(relacl::text, ''), current_database(), 'R'),"
+        " has_schema_privilege(current_database(), 'agro', 'USAGE'),"
+        " has_table_privilege(current_database(), c.oid, 'SELECT')"
+        " FROM pg_class c WHERE relnamespace = 'agro'::regnamespace AND relkind = 'r' ORDER BY relname"
+    )
+    with prov.control(db) as conn:
+        return conn.execute(query).fetchall()
 
 
 def admin_scalar(db, query, *args):
@@ -83,7 +97,8 @@ def test_snapshot_is_published_whole_and_closed_to_everyone_but_the_cluster_cont
     assert (
         admin_scalar(
             "postgres",
-            "SELECT has_database_privilege('public', %s, 'CONNECT') OR has_database_privilege('public', %s, 'TEMPORARY')",
+            "SELECT has_database_privilege('public', %s, 'CONNECT')"
+            " OR has_database_privilege('public', %s, 'TEMPORARY')",
             row.db_name,
             row.db_name,
         )
@@ -217,7 +232,7 @@ def test_student_cannot_open_change_or_drop_the_snapshot():
     for target in (name, "postgres"):
         with pytest.raises(psycopg.OperationalError):
             connect_as(db, db=target)
-    with connect_as(db) as conn:
+    with connect_as(db, autocommit=True) as conn:
         for text in (f"DROP DATABASE {name}", f"DROP ROLE {name}", f"ALTER DATABASE {name} ALLOW_CONNECTIONS true"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(text)
@@ -235,21 +250,19 @@ def test_student_role_is_not_a_member_of_the_snapshot_holder():
 def test_app_role_cannot_delete_or_rewrite_snapshot_rows():
     _, who, ref = make_ready()
     snap = take(who, ref)
-
     with connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE edu_app")
-        for text in (
-            "DELETE FROM environments_snapshot",
-            "UPDATE environments_snapshot SET db_name = 'x'",
-            "UPDATE environments_snapshot SET generation = 9",
-            "UPDATE environments_snapshot SET environment_id = environment_id + 1",
-        ):
-            cur.execute("SAVEPOINT s")
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                cur.execute(text)
-            cur.execute("ROLLBACK TO s")
-        cur.execute("SELECT count(*) FROM environments_snapshot WHERE uuid = %s", [snap.uuid])
-        assert cur.fetchone() == (1,)
+
+    for sql_text in (
+        "DELETE FROM environments_snapshot",
+        "UPDATE environments_snapshot SET db_name = 'x'",
+        "UPDATE environments_snapshot SET generation = 9",
+        "UPDATE environments_snapshot SET environment_id = environment_id + 1",
+    ):
+        with pytest.raises(ProgrammingError, match="permission denied"), transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(sql_text)
+    assert queries.snapshot_ref(who, snap.uuid) == snap
 
 
 # F-SNP-03, P03
@@ -257,15 +270,15 @@ def test_check_copy_is_a_new_environment_of_kind_check_owned_by_the_caller():
     _, who, ref = make_ready()
     student_sql(db_of(ref), *DATA)
     snap = take(who, ref)
-    teacher = actor("teacher")
+    checker = make_teacher()
     run = uuid4()
 
-    copy = commands.create_check_copy(teacher, snap.uuid, run)
+    copy = commands.create_check_copy(checker, snap.uuid, run)
 
     assert (copy.kind, copy.status, copy.generation) == ("check", "provisioning", 1)
     assert copy.uuid != ref.uuid
     env = Environment.objects.get(uuid=copy.uuid)
-    assert (env.workspace.owner_id, env.workspace.scope_uuid) == (teacher.user_uuid, run)
+    assert (env.workspace.owner_id, env.workspace.scope_uuid) == (checker.user_uuid, run)
     assert env.workspace.offering_uuid == Environment.objects.get(uuid=ref.uuid).workspace.offering_uuid
     gen = EnvironmentGeneration.objects.get(environment=env)
     assert (gen.origin, gen.restored_from.uuid) == ("snapshot", snap.uuid)
@@ -277,10 +290,10 @@ def test_check_copy_is_a_new_environment_of_kind_check_owned_by_the_caller():
 def test_check_copy_is_repeatable_for_the_same_run():
     _, who, ref = make_ready()
     snap = take(who, ref)
-    teacher, run = actor("teacher"), uuid4()
+    checker, run = make_teacher(), uuid4()
 
-    first = commands.create_check_copy(teacher, snap.uuid, run)
-    second = commands.create_check_copy(teacher, snap.uuid, run)
+    first = commands.create_check_copy(checker, snap.uuid, run)
+    second = commands.create_check_copy(checker, snap.uuid, run)
 
     assert first.uuid == second.uuid
     assert Environment.objects.filter(workspace__kind="check").count() == 1
@@ -290,11 +303,11 @@ def test_check_copy_is_ready_only_after_provisioning_from_the_snapshot():
     _, who, ref = make_ready()
     student_sql(db_of(ref), *DATA)
     snap = take(who, ref)
-    teacher = actor("teacher")
+    checker = make_teacher()
 
-    copy = restored(snap, teacher)
+    copy = restored(snap, checker)
 
-    state = queries.get(teacher, copy.uuid)
+    state = queries.get(checker, copy.uuid)
     assert state.status == "ready"
     assert prov.ready(db_of(copy))
 
@@ -311,15 +324,15 @@ def test_only_owner_or_teacher_with_mfa_creates_check_copy(who):
 
 
 def test_unknown_snapshot_and_bad_run_are_refused():
-    teacher = actor("teacher")
+    checker = make_teacher()
 
     with pytest.raises(NotFound):
-        commands.create_check_copy(teacher, uuid4(), uuid4())
+        commands.create_check_copy(checker, uuid4(), uuid4())
     _, who, ref = make_ready()
     snap = take(who, ref)
     for run in (None, "x", 1):
         with pytest.raises(ValidationError):
-            commands.create_check_copy(teacher, snap.uuid, run)
+            commands.create_check_copy(checker, snap.uuid, run)
 
 
 def test_snapshot_that_is_not_ready_is_not_found():
@@ -328,7 +341,7 @@ def test_snapshot_that_is_not_ready_is_not_found():
     Snapshot.objects.filter(uuid=snap.uuid).update(status="preparing")
 
     with pytest.raises(NotFound):
-        commands.create_check_copy(actor("teacher"), snap.uuid, uuid4())
+        commands.create_check_copy(make_teacher(), snap.uuid, uuid4())
     with pytest.raises(NotFound):
         queries.snapshot_ref(who, snap.uuid)
 
@@ -463,12 +476,8 @@ def test_student_cannot_prevent_the_snapshot_by_hostile_settings(kind):
     snap = take(who, ref)
     copy = restored(snap)
 
-    assert admin_scalar(db_of(copy), "SELECT count(*) FROM agro.reading") == 2
+    assert catalog(db_of(copy)) == catalog(db)
     student_sql(db, "CREATE TEMP TABLE t (n int)")
-    owner = admin_scalar(
-        db_of(copy), "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'agro.reading'::regclass"
-    )
-    assert owner == db_of(copy)
 
 
 # F-SNP-06
@@ -522,18 +531,19 @@ def test_copy_over_the_time_limit_gives_no_snapshot_and_no_leftovers(monkeypatch
 def test_restore_over_the_time_limit_leaves_no_database_and_a_repeatable_operation(monkeypatch):
     _, who, ref = make_ready()
     snap = take(who, ref)
-    teacher = actor("teacher")
-    copy = commands.create_check_copy(teacher, snap.uuid, uuid4())
+    checker = make_teacher()
+    copy = commands.create_check_copy(checker, snap.uuid, uuid4())
     before = db_names()
     monkeypatch.setitem(settings.SNAPSHOTS, "copy_s", 0.001)
 
-    with pytest.raises(Exception):  # noqa: B017
-        run_provision(copy, 1)
+    run_provision(copy, 1)
 
     assert db_names() == before
+    assert queries.get(checker, copy.uuid).status == "provisioning"
+    worker.sweep()
     monkeypatch.undo()
     run_provision(copy, 1)
-    assert queries.get(teacher, copy.uuid).status == "ready"
+    assert queries.get(checker, copy.uuid).status == "ready"
 
 
 # F-SNP-06

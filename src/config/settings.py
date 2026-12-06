@@ -132,6 +132,9 @@ LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")
 SNAPSHOTS = {
     "drain_s": float(os.environ.get("SNAPSHOT_DRAIN_S", "6")),
     "freeze_s": float(os.environ.get("SNAPSHOT_FREEZE_S", "15")),
+    "copy_s": float(os.environ.get("SNAPSHOT_COPY_S", "60")),
+    "max_size": int(os.environ.get("SNAPSHOT_MAX_SIZE", str(100 * 1024 * 1024))),
+    "max_objects": int(os.environ.get("SNAPSHOT_MAX_OBJECTS", "2000")),
 }
 
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:55430")

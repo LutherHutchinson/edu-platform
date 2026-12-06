@@ -27,7 +27,7 @@ def provision(ref, attempt=1, beat=None):
     if provisioner.ready(gen.db_name):
         return _open(gen)
     try:
-        provisioner.create(gen.db_name, gen.environment.template.init_script)
+        _build(gen)
     except Exception as err:
         if attempt >= MAX_ATTEMPTS:
             _mark(gen, FAILED, (PROVISIONING, RESETTING))
@@ -54,6 +54,13 @@ def reconcile_drop(ref):
     return Outcome(DONE, "dropped")
 
 
+def _build(gen):
+    if gen.restored_from_id:
+        provisioner.restore(gen.restored_from.db_name, gen.db_name)
+    else:
+        provisioner.create(gen.db_name, gen.environment.template.init_script)
+
+
 def _open(gen):
     """Среда открывается, только если это её текущее поколение; устаревшая база сносится."""
     if _mark(gen, READY, (PROVISIONING, RESETTING)):
@@ -72,4 +79,4 @@ def _mark(gen, status, current):
 
 def _generation(key, prefix):
     uuid = key.removeprefix(prefix)
-    return EnvironmentGeneration.objects.select_related("environment__template").get(uuid=uuid)
+    return EnvironmentGeneration.objects.select_related("environment__template", "restored_from").get(uuid=uuid)

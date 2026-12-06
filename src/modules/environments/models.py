@@ -3,7 +3,19 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 
-from modules.environments.contracts import KINDS, ORIGINS, PRACTICE, PROVISIONING, STATUSES, TEMPLATE, EnvironmentRef
+from modules.environments.contracts import (
+    KINDS,
+    ORIGINS,
+    PRACTICE,
+    PREPARING,
+    PROVISIONING,
+    SNAPSHOT,
+    SNAPSHOT_STATUSES,
+    STATUSES,
+    TEMPLATE,
+    EnvironmentRef,
+    SnapshotRef,
+)
 
 
 def _in(field, values):
@@ -91,10 +103,48 @@ class EnvironmentGeneration(models.Model):
     db_name = models.CharField(max_length=63, unique=True)
     db_role = models.CharField(max_length=63)
     origin = models.CharField(max_length=16, default=TEMPLATE)
+    restored_from = models.ForeignKey("Snapshot", null=True, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["environment", "number"], name="generation_number_unique"),
             models.CheckConstraint(condition=_in("origin", ORIGINS), name="generation_origin_known"),
             models.CheckConstraint(condition=models.Q(db_role=models.F("db_name")), name="generation_role_is_database"),
+            models.CheckConstraint(
+                condition=models.Q(origin=SNAPSHOT, restored_from__isnull=False)
+                | (~models.Q(origin=SNAPSHOT) & models.Q(restored_from__isnull=True)),
+                name="generation_snapshot_origin",
+            ),
         ]
+
+
+class Snapshot(models.Model):
+    """Копия замороженной базы; строка создаётся до копирования, чтобы недостроенное можно было найти."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    environment = models.ForeignKey(Environment, on_delete=models.PROTECT, related_name="snapshots")
+    generation = models.PositiveIntegerField()
+    # имя базы и роли-держателя; наружу не отдаётся
+    db_name = models.CharField(max_length=63, unique=True)
+    status = models.CharField(max_length=16, default=PREPARING)
+    size = models.BigIntegerField(null=True)
+    # токен заморозки, под которым снимок сделан: по нему повтор находит уже готовый
+    token = models.UUIDField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=_in("status", SNAPSHOT_STATUSES), name="snapshot_status_known"),
+            models.UniqueConstraint(
+                fields=["environment", "token"],
+                condition=~models.Q(status="failed"),
+                name="snapshot_token_unique",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status="ready") | models.Q(size__isnull=False), name="snapshot_ready_has_size"
+            ),
+        ]
+
+    def to_ref(self):
+        return SnapshotRef(self.uuid, self.generation, self.size)

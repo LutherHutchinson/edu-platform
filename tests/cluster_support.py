@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from django.conf import settings
 from env_support import make_template, offering, student
+from people import actor, make_user
 
 from modules.environments import commands, queries
 from modules.environments.models import EnvironmentGeneration
@@ -28,10 +29,13 @@ def clean_cluster():
     before = _names()
     yield
     with prov.control() as conn:
-        for name in _names() - before:
+        created = _names() - before
+        for name in created:
             conn.execute(
                 psycopg.sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(psycopg.sql.Identifier(name))
             )
+        # роли удаляются после баз: держатель снимка и роль среды владеют чужими базами, пока те живы
+        for name in created:
             role = name.removesuffix("_frz")
             conn.execute(psycopg.sql.SQL("DROP ROLE IF EXISTS {}").format(psycopg.sql.Identifier(role)))
 
@@ -69,3 +73,7 @@ def connect_as(name, password=None, db=None, **kw):
 
 def db_names():
     return _names()
+
+
+def make_teacher():
+    return actor("teacher", user=make_user().uuid)

@@ -12,8 +12,6 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 # сброс пароля вне WORK-M0-009, перевод вне WORK-M1A-006
 DEFERRED = {
     # environments: снимки и архивация в следующих задачах
-    "snapshot",
-    "create_check_copy",
     "archive_idle",
     "check_quota",
     "save_script",

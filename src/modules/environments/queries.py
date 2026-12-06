@@ -1,7 +1,7 @@
 from modules.environments.access import owned
-from modules.environments.contracts import READY, EnvTarget, TemplateRef
+from modules.environments.contracts import READY, SNAPSHOT_READY, EnvTarget, TemplateRef
 from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
-from modules.environments.models import EnvironmentGeneration, EnvironmentTemplate
+from modules.environments.models import EnvironmentGeneration, EnvironmentTemplate, Snapshot
 
 
 def get(actor, environment):
@@ -34,6 +34,16 @@ def generation_target(actor, generation):
 
 def _target(gen, env):
     return EnvTarget(gen.db_name, gen.number, gen.uuid, env.engine, env.engine_version)
+
+
+def snapshot_ref(actor, snapshot):
+    """Готовый снимок владельца среды; чужой, неизвестный и недостроенный дают один отказ."""
+    row = Snapshot.objects.filter(
+        uuid=snapshot, status=SNAPSHOT_READY, environment__workspace__owner_id=actor.user_uuid
+    ).first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("snapshot is not available")
+    return row.to_ref()
 
 
 def get_template(actor, template):

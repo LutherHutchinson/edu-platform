@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import re
 import time
 from contextlib import contextmanager
 
@@ -8,15 +7,14 @@ import psycopg
 from django.conf import settings
 from psycopg import sql
 
-NAME = re.compile(r"env_[0-9a-f]{16}")
+from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
+
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 CONNECTION_LIMIT = 3
-READY = "environment ready"
 STATEMENT_TIMEOUT_MS = 120_000
 DROP_TRIES = 5
 DROP_PAUSE = 0.3
-FROZEN_SUFFIX = "_frz"
 TERMINATE_WAIT_MS = 1000
 POLL_PAUSE = 0.05
 
@@ -31,7 +29,7 @@ class FreezeFailed(Exception):
     pass
 
 
-class PostgresProvisioner:
+class PostgresProvisioner(SnapshotCopier):
     """Создаёт и удаляет базы и роли сред в учебном кластере; имя роли совпадает с именем базы."""
 
     def create(self, name, init_script):
@@ -169,6 +167,4 @@ class PostgresProvisioner:
         conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(db))
 
 
-def _check(name):
-    if not NAME.fullmatch(name):
-        raise ValueError("environment name is invalid")
+_check = check_name

@@ -9,15 +9,16 @@
 | get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check студенту не видны | | AC-006-06; AC-010-05 |
 | freeze(environment, expected_generation, token) | workflow отправки | запрет входа на время снимка; токен задаёт вызывающий, повтор с ним безопасен; FreezeRef(token, generation) | conflict, version_conflict, unavailable | AC-009-15 |
 | unfreeze(environment, token) | workflow отправки | снимает только свою заморозку; чужой токен ничего не меняет | unavailable | AC-009-15 |
-| snapshot(environment) | workflow отправки | sealed-манифест с дампом | unavailable | AC-009-01, 09, 12, 15 |
-| create_check_copy(manifest, run) | workflow проверки | временная среда kind check из снимка | unavailable | AC-010-01, 05 |
+| snapshot(environment, token) | workflow отправки | под токеном своей заморозки; SnapshotRef(uuid, generation, size): копия базы под ролью-держателем без входа, готова целиком или не создана | conflict, validation, unavailable | AC-009-01, 09, 12, 15 |
+| snapshot_ref(snapshot) | владелец | SnapshotRef готового снимка без имени базы | not_found | AC-009-01 |
+| create_check_copy(snapshot, run) | workflow проверки: владелец снимка или преподаватель с MFA | временная среда kind check из готового снимка; повтор с тем же run возвращает ту же среду | not_found, validation | AC-010-01, 05 |
 | archive_idle(environment, expected_version) | планировщик | серия: снимок, затем удаление базы; прочие: удаление | version_conflict, unavailable | AC-006-13, 14, 15, 17 |
 | target(environment, expected_generation) | execution | EnvTarget: имя базы, номер поколения, движок; только для запуска SQL | not_found, conflict, version_conflict | AC-007-01, 06; AC-006-07 |
 | generation_target(generation) | execution | EnvTarget любого поколения своей среды, в том числе отсечённого; для сверки начатых запусков | not_found | AC-007-11 |
 | check_quota(environment) | планировщик, execution | ограничение записи при превышении | | AC-006-09 |
 | save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
-В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`, в M1a-015 `freeze` и `unfreeze`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
+В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`, в M1a-015 `freeze`, `unfreeze`, `snapshot`, `snapshot_ref` и `create_check_copy`, а `reset` принимает источник `snapshot`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
 
 Провижининг и удаление баз идут операциями `environments.provision` (ключ `provision:<uuid поколения>`) и `environments.drop` (ключ `drop:<uuid поколения>`), обе `retry_safe`; после трёх неудачных попыток среда получает failed и ждёт сброса. `OperationRef` содержит `key`, по нему обработчик находит поколение; имя базы в ключи, логи и таблицу операций не попадает. Отметка готовности стоит на роли среды (`COMMENT ON ROLE`), а не на базе: владелец базы её не меняет. Реестры доступны модулям через `modules.operations.commands.register` и `subscribe`.
 
