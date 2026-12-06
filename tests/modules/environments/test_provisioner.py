@@ -107,9 +107,16 @@ def test_drop_of_a_missing_database_is_a_noop(prov):
     prov.drop(f"env_{secrets.token_hex(8)}")
 
 
-@pytest.mark.parametrize("bad", ["", "postgres", "env_", "env_XYZ", "env_0123456789abcdef;", 'env_"x"', "ENV_0123456789abcdef"])
+@pytest.mark.parametrize(
+    "bad", ["", "postgres", "env_", "env_XYZ", "env_0123456789abcdef;", 'env_"x"', "ENV_0123456789abcdef"]
+)
 def test_names_outside_the_pattern_are_refused(prov, bad):
-    for call in (lambda: prov.create(bad, SCRIPT), lambda: prov.drop(bad), lambda: prov.ready(bad), lambda: role_password(bad)):
+    for call in (
+        lambda: prov.create(bad, SCRIPT),
+        lambda: prov.drop(bad),
+        lambda: prov.ready(bad),
+        lambda: role_password(bad),
+    ):
         with pytest.raises(ValueError):
             call()
 
