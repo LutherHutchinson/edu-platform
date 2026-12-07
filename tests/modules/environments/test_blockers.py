@@ -117,7 +117,8 @@ def test_stalled_platform_client_is_not_terminated():
         run = Background(lambda: prov.drop(db))
         run.join(10)
         seen = backend_event(conn.info.backend_pid)
-        disconnect(conn)
+        # на linux shutdown сокета не шлёт RST, пока открыт исходный дескриптор: backend так и висит на ClientWrite
+        conn.close()
         run.wait(120)
 
     assert seen == ("ClientWrite",)
