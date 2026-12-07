@@ -3,29 +3,33 @@ import threading
 import time
 from datetime import timedelta
 from pathlib import Path
-from uuid import uuid4
 
 import psycopg
 import pytest
-from assignment_support import attempt_setup
-from cluster_support import SCRIPT, clean_cluster, connect_as, db_of, run_provision  # noqa: F401
+from cluster_support import clean_cluster, connect_as, db_of  # noqa: F401
 from course_support import ADMIN
 from django.utils import timezone
-from env_support import make_template
+from submit_support import (
+    accept,
+    accepted_events,
+    copy_of_snapshot,
+    ready_attempt,
+    run,
+    set_due,
+    student_sql,
+)
 
 from modules.assignments import commands, submitting
 from modules.assignments.models import Attempt, Submission
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
-from modules.courses import commands as courses
 from modules.courses import queries as course_queries
-from modules.courses.contracts import DeadlineScope
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.copying import CopyRefused
 from modules.environments.models import Snapshot
 from modules.operations import worker
-from modules.operations.models import Operation, OutboxMessage
+from modules.operations.models import Operation
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
 
@@ -35,50 +39,6 @@ SCHEMA = Path(__file__).parents[3] / "docs/02-architecture/contracts/schemas/sub
 @pytest.fixture(autouse=True)
 def enabled(settings):
     settings.SUBMIT_WITH_DB_ENABLED = True
-
-
-def ready_attempt(answers=(("main", "SELECT 1"),)):
-    env = attempt_setup(template=make_template(SCRIPT))
-    ref = commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid)
-    box = environments.get(env.student, ref.environment_uuid)
-    run_provision(box, 1)
-    for slot, text in answers:
-        commands.save_answer(env.student, ref.uuid, slot, text, None)
-    return env, ref, box
-
-
-def student_sql(db, *statements):
-    with connect_as(db, autocommit=True) as conn:
-        out = None
-        for text in statements:
-            cur = conn.execute(text)
-            out = cur.fetchall() if cur.description else out
-        return out
-
-
-def accept(env, ref, revision=1, key="key-1"):
-    return commands.accept_submit(env.student, ref.uuid, revision, key)
-
-
-def run(op):
-    worker.execute(op.uuid)
-    return Operation.objects.get(uuid=op.uuid)
-
-
-def copy_of_snapshot(env):
-    snap = Snapshot.objects.get(status="ready")
-    ref = env_commands.create_check_copy(env.student, snap.uuid, uuid4())
-    run_provision(ref, 1)
-    return db_of(ref)
-
-
-def set_due(env, due):
-    scope = DeadlineScope(env.offering.uuid, env.offering.group_uuids[0], None)
-    courses.set_deadline(env.teacher, scope, env.assignment.uuid, due, None, "срок", None)
-
-
-def accepted_events():
-    return OutboxMessage.objects.filter(type="SubmissionAccepted")
 
 
 # F-SUB-01, AC-009-01, 03
