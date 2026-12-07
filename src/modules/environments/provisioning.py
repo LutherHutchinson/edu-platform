@@ -3,23 +3,26 @@ from django.db.models.functions import Now
 
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
 from modules.environments.models import Environment, EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner
+from modules.environments.provisioner import provisioner
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
+SNAPSHOT = "environments.snapshot"
 # после этого числа неудачных попыток среда объявляется failed и ждёт сброса
 MAX_ATTEMPTS = 3
 
-provisioner = PostgresProvisioner()
-
 
 def register_kinds():
-    """Виды операций регистрируются при старте процесса; оба идемпотентны, повтор безопасен."""
+    """Виды операций регистрируются при старте процесса; все идемпотентны, повтор безопасен."""
+    # снимки сами берут MAX_ATTEMPTS отсюда, поэтому модуль подключается позже
+    from modules.environments import snapshotting
+
     operations.register(PROVISION, provision, reconcile_provision, True)
     operations.register(DROP, drop, reconcile_drop, True)
+    operations.register(SNAPSHOT, snapshotting.run, snapshotting.reconcile, True)
 
 
 def provision(ref, attempt=1, beat=None):
@@ -27,7 +30,7 @@ def provision(ref, attempt=1, beat=None):
     if provisioner.ready(gen.db_name):
         return _open(gen)
     try:
-        provisioner.create(gen.db_name, gen.environment.template.init_script)
+        _build(gen)
     except Exception as err:
         if attempt >= MAX_ATTEMPTS:
             _mark(gen, FAILED, (PROVISIONING, RESETTING))
@@ -54,6 +57,13 @@ def reconcile_drop(ref):
     return Outcome(DONE, "dropped")
 
 
+def _build(gen):
+    if gen.restored_from_id:
+        provisioner.restore(gen.restored_from.db_name, gen.db_name)
+    else:
+        provisioner.create(gen.db_name, gen.environment.template.init_script)
+
+
 def _open(gen):
     """Среда открывается, только если это её текущее поколение; устаревшая база сносится."""
     if _mark(gen, READY, (PROVISIONING, RESETTING)):
@@ -72,4 +82,4 @@ def _mark(gen, status, current):
 
 def _generation(key, prefix):
     uuid = key.removeprefix(prefix)
-    return EnvironmentGeneration.objects.select_related("environment__template").get(uuid=uuid)
+    return EnvironmentGeneration.objects.select_related("environment__template", "restored_from").get(uuid=uuid)

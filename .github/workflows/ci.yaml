@@ -8,7 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # одноразовые значения для БД в самом job, не секреты
       DJANGO_SECRET_KEY: ci-only-key
@@ -35,6 +35,6 @@ jobs:
       - run: uv run --locked python manage.py makemigrations --check --dry-run
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest -q
+      - run: uv run --locked pytest -q --durations=15
       - run: uv run --locked python tools/check_arch.py
       - run: uv run --locked python tools/check_docs.py

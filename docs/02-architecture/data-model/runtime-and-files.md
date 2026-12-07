@@ -6,7 +6,8 @@
 | EnvironmentTemplate | engine, engine_version, init_script, checksum | неизменяем | AC-006-01 |
 | Workspace | owner, offering_uuid, kind, scope_uuid | unique owner, offering, kind, scope; kind: practice, sandbox, check; scope: задание или серия, для check запуск проверки, для sandbox пусто (уникальность через nulls not distinct) | AC-006-02, 10 |
 | Environment | workspace, template, profile, current_generation, status, last_activity_at | одна на workspace; status: provisioning, ready, resetting, archiving, archived, failed | AC-006-08, 13, 17 |
-| EnvironmentGeneration | environment, number, db_name, db_role, origin, restored_from, archive | unique environment и number; db_name уникален и случаен; origin: template, snapshot, archive | AC-006-03, 07, 11, 14, 16 |
+| EnvironmentGeneration | environment, number, db_name, db_role, origin, restored_from, archive | unique environment и number; db_name уникален и случаен; origin: template, snapshot, archive; snapshot только с restored_from | AC-006-03, 07, 11, 14, 16 |
+| Snapshot | environment, generation, db_name, status, size, token | db_name уникален и случаен (snap_ и 16 hex); status: preparing, ready, failed, abandoned; ready только с size; один не-failed снимок на environment и token; строка создаётся до копирования; изменяются только status, size | AC-009-01, 09, 12 |
 
 `EnvironmentTemplate.init_script` в M1a-012 хранится текстом до появления `storage` (WORK-M1A-012, решение 1); поле заменяется ссылкой на FileVersion отдельной миграцией.
 

@@ -57,7 +57,7 @@ items:
   title: Учебные среды
   depends_on:
   - WORK-M1A-004
-  status: draft
+  status: done
   acceptance: Паспорт WORK-M1A-012 - AC-006-01..08, 10..12; архивация, квоты и снимки позже
 - id: WORK-M1A-001
   title: Runner и исполнение SQL
@@ -134,7 +134,7 @@ items:
   title: Учебные материалы
   depends_on:
   - WORK-M1A-011
-  status: in_progress
+  status: done
   acceptance: Паспорт WORK-M1A-014 - приложение knowledge, загрузка и версии лекций и статей, чтение через workflow с check_access; вложения после storage
 - id: WORK-M1A-010
   title: Задания и черновики
@@ -142,3 +142,11 @@ items:
   - WORK-M1A-009
   status: done
   acceptance: Паспорт WORK-M1A-010 - assignments (серии, версии, политика опоздания), start_attempt, черновики; AC-003-11, 14, 15, AC-006-01, 10, 12; отправка в WORK-M1A-002
+- id: WORK-M1A-015
+  title: Снимки учебных баз
+  depends_on:
+  - WORK-M1A-012
+  - WORK-M1A-013
+  - WORK-M1A-004
+  status: in_progress
+  acceptance: Паспорт WORK-M1A-015 - freeze, snapshot копией базы, восстановление, уборка; доказательства для G1-06 из рабочего кода; статус G1-06 меняет владелец

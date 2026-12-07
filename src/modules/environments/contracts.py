@@ -19,6 +19,12 @@ SNAPSHOT = "snapshot"
 ARCHIVE = "archive"
 ORIGINS = (TEMPLATE, SNAPSHOT, ARCHIVE)
 
+PREPARING = "preparing"
+SNAPSHOT_READY = "ready"
+SNAPSHOT_FAILED = "failed"
+ABANDONED = "abandoned"
+SNAPSHOT_STATUSES = (PREPARING, SNAPSHOT_READY, SNAPSHOT_FAILED, ABANDONED)
+
 
 @dataclass(frozen=True)
 class EnvironmentRef:
@@ -31,6 +37,22 @@ class EnvironmentRef:
     generation: int
     engine: str
     engine_version: str
+    frozen: bool = False
+
+
+@dataclass(frozen=True)
+class FreezeRef:
+    token: UUID
+    generation: int
+
+
+@dataclass(frozen=True)
+class SnapshotRef:
+    """Снимок для хранения в отправке; имя базы сюда не входит."""
+
+    uuid: UUID
+    generation: int
+    size: int
 
 
 @dataclass(frozen=True)

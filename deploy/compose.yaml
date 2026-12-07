@@ -33,6 +33,9 @@ services:
       - log_min_error_statement=panic
       - -c
       - log_error_verbosity=terse
+      # снимок базы до 2000 объектов держит блокировки на каждый объект
+      - -c
+      - max_locks_per_transaction=256
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_LEARNING_PASSWORD:?set POSTGRES_LEARNING_PASSWORD}

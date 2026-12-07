@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import re
 import time
 from contextlib import contextmanager
 
@@ -8,14 +7,17 @@ import psycopg
 from django.conf import settings
 from psycopg import sql
 
-NAME = re.compile(r"env_[0-9a-f]{16}")
+from modules.environments.blockers import unblocking
+from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
+
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
 CONNECTION_LIMIT = 3
-READY = "environment ready"
 STATEMENT_TIMEOUT_MS = 120_000
 DROP_TRIES = 5
 DROP_PAUSE = 0.3
+TERMINATE_WAIT_MS = 1000
+POLL_PAUSE = 0.05
 
 
 def role_password(name):
@@ -24,7 +26,11 @@ def role_password(name):
     return hmac.new(settings.LEARNING_ROLE_KEY.encode(), f"role:{name}".encode(), hashlib.sha256).hexdigest()
 
 
-class PostgresProvisioner:
+class FreezeFailed(Exception):
+    pass
+
+
+class PostgresProvisioner(SnapshotCopier):
     """Создаёт и удаляет базы и роли сред в учебном кластере; имя роли совпадает с именем базы."""
 
     def create(self, name, init_script):
@@ -49,7 +55,16 @@ class PostgresProvisioner:
                 conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(role))
                 conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [name])
             self._drop_database(conn, name)
+            self._return_databases(conn, name)
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+    def _return_databases(self, conn, name):
+        """База среды, оставшаяся за держателем снимка после прерванной передачи, возвращается её роли."""
+        query = "SELECT datname FROM pg_database WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = %s)"
+        for (db,) in conn.execute(query, [name]).fetchall():
+            owner = db.removesuffix(FROZEN_SUFFIX)
+            if db != name and conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [owner]).fetchone():
+                conn.execute(sql.SQL("ALTER DATABASE {} OWNER TO {}").format(sql.Identifier(db), sql.Identifier(owner)))
 
     def exists(self, name):
         _check(name)
@@ -67,20 +82,80 @@ class PostgresProvisioner:
             ).fetchone()
         return bool(row and row[0] == READY)
 
+    def freeze(self, name):
+        """После возврата роль не входит, сессий нет, а база переименована: начатый вход её уже не найдёт."""
+        _check(name)
+        limits = settings.SNAPSHOTS
+        started = time.monotonic()
+        with self.control(limit=limits["freeze_s"]) as conn:
+            self._set_login(conn, name, False)
+            self._confirm_empty(conn, name, started, limits)
+
+    def unfreeze(self, name):
+        """Возвращает имя и вход; повторный вызов безопасен."""
+        _check(name)
+        with self.control() as conn:
+            if self._database_exists(conn, name + FROZEN_SUFFIX) and not self._database_exists(conn, name):
+                self._rename(conn, name + FROZEN_SUFFIX, name)
+            if self._database_exists(conn, name):
+                self._set_login(conn, name, True)
+
+    def _confirm_empty(self, conn, name, started, limits):
+        while time.monotonic() - started < limits["freeze_s"]:
+            force = time.monotonic() - started >= limits["drain_s"]
+            self._drain(conn, name, force)
+            if self._backends(conn, name):
+                time.sleep(POLL_PAUSE)
+                continue
+            if self._database_exists(conn, name + FROZEN_SUFFIX):
+                return
+            # переименование отказывает, пока к базе идёт вход, ещё не видимый по роли
+            try:
+                self._rename(conn, name, name + FROZEN_SUFFIX)
+            except psycopg.errors.ObjectInUse:
+                time.sleep(POLL_PAUSE)
+                continue
+        raise FreezeFailed("backends are not confirmed gone")
+
+    def _drain(self, conn, name, force):
+        # простаивающие сессии закрываются сразу, выполняющиеся запросы ждут до конца drain
+        for pid, state in conn.execute("SELECT pid, state FROM pg_stat_activity WHERE usename = %s", [name]).fetchall():
+            if force or state != "active":
+                conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
+
+    def _backends(self, conn, name):
+        return conn.execute("SELECT 1 FROM pg_stat_activity WHERE usename = %s", [name]).fetchall()
+
+    def _set_login(self, conn, name, allowed):
+        attr = sql.SQL("LOGIN" if allowed else "NOLOGIN")
+        conn.execute(sql.SQL("ALTER ROLE {} {}").format(sql.Identifier(name), attr))
+
+    def _rename(self, conn, old, new):
+        conn.execute(sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(old), sql.Identifier(new)))
+
+    def _database_exists(self, conn, name):
+        return conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name]).fetchone() is not None
+
     @contextmanager
-    def control(self, db="postgres", user=None, password=None):
+    def control(self, db="postgres", user=None, password=None, limit=None, unblock=None):
         cfg = settings.LEARNING_DB
+        timeout_ms = int((limit or 0) * 1000) or STATEMENT_TIMEOUT_MS
         with psycopg.connect(
             dbname=db,
             user=user or cfg["USER"],
             password=password or cfg["PASSWORD"],
-            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
+            options=f"-c statement_timeout={timeout_ms}",
             host=cfg["HOST"],
             port=cfg["PORT"],
             connect_timeout=5,
             autocommit=True,
         ) as conn:
-            yield conn
+            # подключение самой роли среды (скрипт шаблона) команд кластера не выполняет
+            if (user is None) if unblock is None else unblock:
+                with unblocking(self, conn):
+                    yield conn
+            else:
+                yield conn
 
     def _drop_database(self, conn, name):
         query = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
@@ -108,6 +183,6 @@ class PostgresProvisioner:
         conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(db))
 
 
-def _check(name):
-    if not NAME.fullmatch(name):
-        raise ValueError("environment name is invalid")
+_check = check_name
+
+provisioner = PostgresProvisioner()

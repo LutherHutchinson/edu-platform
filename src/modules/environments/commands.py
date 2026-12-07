@@ -1,20 +1,47 @@
 import hashlib
+import logging
 import secrets
+from uuid import UUID
 
+import psycopg
 from django.db import transaction
 from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
+from modules.environments import snapshots
 from modules.environments.access import owned
-from modules.environments.contracts import FAILED, KINDS, READY, RESETTING, SANDBOX, TEMPLATE
-from modules.environments.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
-from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Workspace
+from modules.environments.contracts import (
+    CHECK,
+    FAILED,
+    KINDS,
+    READY,
+    RESETTING,
+    SANDBOX,
+    SNAPSHOT,
+    SNAPSHOT_READY,
+    TEMPLATE,
+    FreezeRef,
+    SnapshotRef,
+)
+from modules.environments.exceptions import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+    VersionConflict,
+)
+from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Snapshot, Workspace
+from modules.environments.provisioner import FreezeFailed, provisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
+SNAPSHOT_OP = "environments.snapshot"
+
+log = logging.getLogger(__name__)
 
 
 def ensure(actor, owner, offering, kind, scope, template):
@@ -43,15 +70,16 @@ def _create(actor, ws, tpl):
 
 
 def reset(actor, environment, expected_generation, source):
-    """Новое поколение из шаблона; старое отсекается сразу, а база удаляется отдельной операцией."""
-    if source != TEMPLATE:
-        raise ValidationError("only the template source is supported")
+    """Новое поколение из шаблона или снимка; старое отсекается сразу, а база удаляется отдельной операцией."""
+    if source != TEMPLATE and not isinstance(source, SnapshotRef):
+        raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
+    snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")
     with transaction.atomic():
         moved = Environment.objects.filter(
-            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED)
+            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED), frozen_by=None
         ).update(
             current_generation=F("current_generation") + 1,
             status=RESETTING,
@@ -68,16 +96,31 @@ def reset(actor, environment, expected_generation, source):
             "reset",
             {"generation": expected_generation + 1},
         )
-        _new_generation(actor, env, expected_generation + 1)
+        _new_generation(actor, env, expected_generation + 1, snap)
         operations.begin(actor, DROP, f"drop:{old.uuid}", _digest(f"drop:{old.uuid}"))
         env.refresh_from_db()
     return env.to_ref()
 
 
-def _new_generation(actor, env, number):
+def _own_snapshot(actor, snapshot, env):
+    """Готовый снимок этой же среды: чужая среда того же владельца не подменяет начальное состояние."""
+    row = Snapshot.objects.filter(
+        uuid=snapshot, status=SNAPSHOT_READY, environment=env, environment__workspace__owner_id=actor.user_uuid
+    ).first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("snapshot is not available")
+    return row
+
+
+def _new_generation(actor, env, number, snap=None):
     name = f"env_{secrets.token_hex(8)}"
     gen = EnvironmentGeneration.objects.create(
-        environment=env, number=number, db_name=name, db_role=name, origin=TEMPLATE
+        environment=env,
+        number=number,
+        db_name=name,
+        db_role=name,
+        origin=SNAPSHOT if snap else TEMPLATE,
+        restored_from=snap,
     )
     # провижининг идёт операцией: повтор безопасен, сверка находит готовую базу
     operations.begin(actor, PROVISION, f"provision:{gen.uuid}", _digest(f"{gen.uuid}:{env.template.checksum}"))
@@ -88,12 +131,113 @@ def _digest(text):
 
 
 def _refusal(pk, expected):
-    current = Environment.objects.values_list("current_generation", flat=True).get(pk=pk)
+    current, frozen = Environment.objects.values_list("current_generation", "frozen_by").get(pk=pk)
     if current != expected:
         return VersionConflict("generation is not current")
+    if frozen is not None:
+        return Conflict("environment is frozen")
     return Conflict("environment is busy")
 
 
 def _check_scope(kind, scope):
     if kind not in KINDS or (kind == SANDBOX) != (scope is None):
         raise ValidationError("kind or scope is invalid")
+
+
+def freeze(actor, environment, expected_generation, token):
+    """Запрет входа на время снимка; токен задаёт вызывающий, поэтому повтор после сбоя доводит то же дело."""
+    env = owned(actor, environment)
+    _check_freeze(expected_generation, token)
+    with transaction.atomic():
+        row = Environment.objects.select_for_update().get(pk=env.pk)
+        if row.status != READY:
+            raise Conflict("environment is not ready")
+        if row.current_generation != expected_generation:
+            raise VersionConflict("generation is not current")
+        if row.frozen_by not in (None, token):
+            raise Conflict("environment is frozen by another operation")
+        if row.frozen_by is None:
+            Environment.objects.filter(pk=row.pk).update(frozen_by=token, frozen_at=Now(), updated_at=Now())
+            audit.record(
+                actor,
+                "environment.frozen",
+                ObjectRef(ENVIRONMENT, env.uuid),
+                "freeze",
+                {"generation": expected_generation},
+            )
+    name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
+    try:
+        provisioner.freeze(name)
+    except (FreezeFailed, psycopg.Error) as err:
+        raise Unavailable("freeze is not confirmed") from err
+    return FreezeRef(token, expected_generation)
+
+
+def unfreeze(actor, environment, token):
+    """Снимает только свою заморозку; чужой токен и повтор ничего не меняют."""
+    env = owned(actor, environment)
+    _check_token(token)
+    snapshots.release(env, token)
+
+
+def _check_freeze(expected_generation, token):
+    _check_token(token)
+    if type(expected_generation) is not int or expected_generation < 1:
+        raise ValidationError("generation must be a positive integer")
+
+
+def _check_token(token):
+    if not isinstance(token, UUID):
+        raise ValidationError("token must be a UUID")
+
+
+def snapshot(actor, environment, token):
+    """Снимок замороженной среды под токеном вызывающего; готов целиком или не создан."""
+    env = owned(actor, environment)
+    _check_token(token)
+    return snapshots.take_snapshot(actor, env, token)
+
+
+def begin_snapshot(actor, environment, token):
+    """Ставит снимок операцией с тремя доставками; результат операции: uuid снимка."""
+    env = owned(actor, environment)
+    _check_token(token)
+    if Environment.objects.get(pk=env.pk).frozen_by != token:
+        raise Conflict("environment is not frozen by this token")
+    key = f"snapshot:{env.uuid}:{token}"
+    return operations.begin(actor, SNAPSHOT_OP, key, _digest(key))
+
+
+def create_check_copy(actor, snapshot, run):
+    """Временная среда kind check из готового снимка; владелец снимка или преподаватель с MFA."""
+    snap = (
+        Snapshot.objects.select_related("environment__workspace", "environment__template")
+        .filter(uuid=snapshot, status=SNAPSHOT_READY)
+        .first()
+    )
+    if snap is None or not _may_check(actor, snap):
+        raise NotFound("snapshot is not available")
+    if not isinstance(run, UUID):
+        raise ValidationError("run must be a UUID")
+    src = snap.environment
+    with transaction.atomic():
+        ws, created = Workspace.objects.get_or_create(
+            owner_id=actor.user_uuid, offering_uuid=src.workspace.offering_uuid, kind=CHECK, scope_uuid=run
+        )
+        if created:
+            env = Environment.objects.create(
+                workspace=ws, template=src.template, profile=CHECK, engine=src.engine, engine_version=src.engine_version
+            )
+            audit.record(actor, "environment.created", ObjectRef(ENVIRONMENT, env.uuid), "check copy", {"kind": CHECK})
+            _new_generation(actor, env, 1, snap)
+        else:
+            env = ws.environment
+            if EnvironmentGeneration.objects.get(environment=env, number=1).restored_from_id != snap.pk:
+                raise Conflict("run is already used with another snapshot")
+    return env.to_ref()
+
+
+def _may_check(actor, snap):
+    if actor.user_uuid is None:
+        return False
+    return snap.environment.workspace.owner_id == actor.user_uuid or (actor.has_role("teacher") and actor.mfa_passed)

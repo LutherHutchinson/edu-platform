@@ -1,0 +1,208 @@
+import time
+from uuid import uuid4
+
+import psycopg
+import pytest
+from cluster_support import (  # noqa: F401
+    Background,
+    backend_event,
+    clean_cluster,
+    connect_as,
+    db_names,
+    db_of,
+    disconnect,
+    make_ready,
+    not_reading,
+    prov,
+)
+from django.conf import settings
+
+from modules.environments import commands
+from modules.environments.exceptions import Unavailable
+from modules.environments.models import Snapshot
+
+pytestmark = [pytest.mark.usefixtures("committed", "clean_cluster")]
+
+LIMIT = 40
+
+
+def completed(call, conn):
+    run = Background(call)
+    run.join(LIMIT)
+    hung = run.is_alive()
+    if hung:
+        # разрыв сокета отпускает зависший вызов, иначе он помешает следующим тестам
+        disconnect(conn)
+        run.wait(120)
+    assert not hung, "call waits for a client that does not read"
+    assert run.error is None, run.error
+    return run.result
+
+
+def gone(pid):
+    deadline = time.monotonic() + 5
+    while backend_event(pid):
+        assert time.monotonic() < deadline, "stalled backend is alive"
+        time.sleep(0.1)
+
+
+def uncommitted(db, statement):
+    conn = connect_as(db)
+    conn.execute("SET idle_in_transaction_session_timeout = 0")
+    conn.execute(statement)
+    return conn
+
+
+def terminated(conn):
+    with pytest.raises(psycopg.OperationalError):
+        conn.execute("SELECT 1")
+    conn.close()
+
+
+@pytest.fixture
+def stalled():
+    _, _, other = make_ready()
+    with not_reading(connect_as(db_of(other))) as conn:
+        yield conn
+
+
+# F-SNP-10, P1
+def test_stalled_client_does_not_stop_dropping_a_database(stalled):
+    _, _, victim = make_ready()
+    db = db_of(victim)
+
+    completed(lambda: prov.drop(db), stalled)
+
+    gone(stalled.info.backend_pid)
+    assert db not in db_names()
+
+
+# F-SNP-10
+@pytest.mark.parametrize("error", [psycopg.OperationalError("injected"), KeyError("injected")])
+def test_watcher_error_does_not_stop_dropping(stalled, monkeypatch, error):
+    import sys
+
+    _, _, victim = make_ready()
+    failures = []
+    real = type(prov).control
+
+    def flaky(self, *args, **kw):
+        if not failures and sys._getframe(1).f_code.co_name == "_watch_blockers":
+            failures.append(True)
+            raise error
+        return real(self, *args, **kw)
+
+    monkeypatch.setattr(type(prov), "control", flaky)
+
+    completed(lambda: prov.drop(db_of(victim)), stalled)
+
+    assert failures
+
+
+def test_other_sessions_survive_while_a_stalled_client_is_cut(stalled):
+    _, _, victim = make_ready()
+    _, _, bystander = make_ready()
+    with connect_as(db_of(bystander)) as conn:
+        conn.execute("SELECT 1")
+
+        completed(lambda: prov.drop(db_of(victim)), stalled)
+
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_stalled_platform_client_is_not_terminated():
+    _, _, victim = make_ready()
+    db = db_of(victim)
+    with prov.control() as platform, not_reading(platform) as conn:
+        run = Background(lambda: prov.drop(db))
+        run.join(10)
+        seen = backend_event(conn.info.backend_pid)
+        # на linux shutdown сокета не шлёт RST, пока открыт исходный дескриптор: backend так и висит на ClientWrite
+        conn.close()
+        run.wait(120)
+
+    assert seen == ("ClientWrite",)
+    assert run.error is None
+
+
+# F-SNP-10
+def test_foreign_uncommitted_lock_does_not_stop_the_snapshot():
+    _, who, victim = make_ready()
+    _, _, other = make_ready()
+    victim_db, other_db = db_of(victim), db_of(other)
+    lock = uncommitted(other_db, f"ALTER ROLE {other_db} IN DATABASE {victim_db} SET work_mem = '1MB'")
+    token = uuid4()
+    commands.freeze(who, victim.uuid, 1, token)
+
+    snap = completed(lambda: commands.snapshot(who, victim.uuid, token), lock)
+
+    assert Snapshot.objects.get(uuid=snap.uuid).status == "ready"
+    terminated(lock)
+
+
+# F-SNP-05, P2-1
+def test_own_uncommitted_role_change_does_not_stop_the_freeze():
+    _, who, ref = make_ready()
+    db = db_of(ref)
+    lock = uncommitted(db, f"ALTER ROLE {db} SET work_mem = '2MB'")
+
+    completed(lambda: commands.freeze(who, ref.uuid, 1, uuid4()), lock)
+
+    terminated(lock)
+
+
+# F-SNP-11, P2
+def test_policies_count_towards_the_object_limit():
+    _, who, ref = make_ready()
+    with connect_as(db_of(ref), autocommit=True) as conn:
+        conn.execute(
+            "DO $$ BEGIN FOR i IN 1..2100 LOOP EXECUTE format('CREATE POLICY p%s ON field USING (true)', i);"
+            " END LOOP; END $$"
+        )
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+
+    from modules.environments.exceptions import ValidationError
+
+    with pytest.raises(ValidationError):
+        commands.snapshot(who, ref.uuid, token)
+
+    assert not [n for n in db_names() if n.startswith("snap_")]
+
+
+# F-SNP-11, P2
+def test_busy_transfer_queue_gives_unavailable_and_leaves_nothing(monkeypatch):
+    from django.db import connections
+
+    _, who, ref = make_ready()
+    monkeypatch.setitem(settings.SNAPSHOTS, "queue_s", 0.5)
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+    holders = connections["default"].copy()
+    try:
+        with holders.cursor() as cur:
+            for i in range(settings.SNAPSHOTS["slots"]):
+                cur.execute("SELECT pg_advisory_lock(hashtext(%s))", [f"reassign:{i}"])
+
+        with pytest.raises(Unavailable):
+            commands.snapshot(who, ref.uuid, token)
+
+        assert not [n for n in db_names() if n.startswith("snap_")]
+    finally:
+        holders.close()
+    snap = commands.snapshot(who, ref.uuid, token)
+    assert snap.size > 0
+
+
+# F-SNP-11, P2
+def test_slow_ownership_transfer_is_cut_by_its_time_limit(monkeypatch):
+    _, who, ref = make_ready()
+    monkeypatch.setitem(settings.SNAPSHOTS, "transfer_s", 0.001)
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+
+    with pytest.raises(Unavailable):
+        commands.snapshot(who, ref.uuid, token)
+
+    assert not [n for n in db_names() if n.startswith("snap_")]
+    assert Snapshot.objects.get().status == "failed"

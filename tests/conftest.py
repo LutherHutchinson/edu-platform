@@ -85,7 +85,7 @@ def clear_assignments():
 def clear_environments():
     with connection.cursor() as cur:
         if "environments_environment" in connection.introspection.table_names(cur):
-            for table in ("environmentgeneration", "environment", "workspace", "environmenttemplate"):
+            for table in ("environmentgeneration", "snapshot", "environment", "workspace", "environmenttemplate"):
                 cur.execute(f"DELETE FROM environments_{table}")
 
 
