@@ -5,7 +5,7 @@ from assignment_support import attempt_setup
 from submit_support import hours, set_due
 
 from modules.assignments import commands
-from modules.assignments.exceptions import TooLate
+from modules.assignments.exceptions import Conflict, TooLate
 from modules.assignments.models import Attempt
 from shared.actor import ActorContext, Role
 
@@ -106,3 +106,13 @@ def test_a_refusal_caused_by_the_student_database_does_not_keep_the_request_time
     assert (row.submit_accepted_at, row.submit_content_hash) == (None, "")
     with pytest.raises(TooLate):
         retry(env, ref)
+
+
+# F-SUB-08: воркер ещё не пометил операцию проваленной, а студент уже повторяет запрос
+def test_the_key_of_a_given_up_submission_is_refused_while_its_operation_is_still_running():
+    env, ref = failed_attempt()
+
+    with pytest.raises(Conflict):
+        commands.accept_submit(env.student, ref.uuid, 1, "key-1")
+
+    assert Attempt.objects.get(uuid=ref.uuid).status == "in_progress"

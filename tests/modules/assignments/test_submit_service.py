@@ -2,15 +2,18 @@ from uuid import uuid4
 
 import pytest
 from assignment_support import attempt_setup
-from course_support import ADMIN, enroll, make_offering, make_teacher
+from course_support import ADMIN, enroll, make_invite, make_offering, make_teacher
 from django.utils import timezone
 from people import guest
+from submit_support import hours, set_due
 
 from modules.assignments import commands, queries
 from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.assignments.models import Attempt, Submission, SubmissionArtifact
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
+from modules.courses import commands as course_commands
+from modules.environments.models import Environment, Snapshot, Workspace
 from modules.operations.models import Operation
 from shared.actor import ActorContext, Role
 
@@ -169,3 +172,58 @@ def test_teacher_of_the_area_reviews_and_a_teacher_of_another_offering_does_not(
         queries.get_submission(stranger, sub.uuid)
     with pytest.raises(NotFound):
         queries.can_review(env.teacher, uuid4())
+
+
+def ready_snapshot(environment):
+    return Snapshot.objects.create(
+        environment=environment, generation=1, db_name=f"snap_{uuid4().hex[:12]}", status="ready", size=1, token=uuid4()
+    )
+
+
+def attempt_environment(ref):
+    return Environment.objects.get(uuid=Attempt.objects.get(uuid=ref.uuid).environment_id)
+
+
+# F-SUB-01: снимок должен быть снят в среде этой попытки
+def test_complete_submit_refuses_a_ready_snapshot_of_another_environment_of_the_same_student():
+    env, ref, op = submitting()
+    mine = attempt_environment(ref)
+    other_ws = Workspace.objects.create(owner_id=env.student.user_uuid, offering_uuid=env.offering.uuid, kind="sandbox")
+    other = Environment.objects.create(
+        workspace=other_ws, template=mine.template, engine=mine.engine, engine_version=mine.engine_version
+    )
+
+    with pytest.raises(NotFound):
+        commands.complete_submit(service(), op.uuid, {"snapshot": str(ready_snapshot(other).uuid)})
+
+    assert Submission.objects.count() == 0
+    done = commands.complete_submit(service(), op.uuid, {"snapshot": str(ready_snapshot(mine).uuid)})
+    assert Submission.objects.get().uuid == done.uuid
+
+
+# F-SUB-03, AC-009-10: срок и политика фиксируются при приёме запроса
+def test_a_deadline_moved_after_the_acceptance_does_not_make_the_submission_late():
+    env = attempt_setup()
+    set_due(env, hours(1))
+    env, ref, op = submitting(env)
+    set_due(env, hours(-1), number=1)
+
+    commands.complete_submit(service(), op.uuid, {"snapshot": str(ready_snapshot(attempt_environment(ref)).uuid)})
+
+    sub = Submission.objects.get()
+    assert sub.is_late is False
+    assert sub.due_at is not None and sub.accepted_at <= sub.due_at
+
+
+# F-SUB-05: преподаватель другого потока не видит отправку, даже если студент учится и у него
+def test_a_teacher_of_another_offering_of_the_same_student_does_not_review():
+    env, ref, _ = submitting()
+    sub = make_submission(ref)
+    other = make_offering(group_ids=list(env.offering.group_uuids))
+    stranger = make_teacher(other)
+    request = course_commands.request_join(env.student, make_invite(other, stranger, group=0).code)
+    course_commands.approve_join(stranger, [request.uuid])
+
+    assert queries.can_review(stranger, sub.uuid) is False
+    with pytest.raises(NotFound):
+        queries.get_submission(stranger, sub.uuid)

@@ -1,5 +1,6 @@
 import time
 from datetime import timedelta
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -8,7 +9,7 @@ from django.conf import settings
 from django.utils import timezone
 from submit_support import accept, accepted_events, fail_times, ready_attempt, run, set_due
 
-from modules.assignments import submitting
+from modules.assignments import commands, submitting
 from modules.assignments.exceptions import Conflict
 from modules.assignments.models import Attempt, Submission, SubmissionArtifact
 from modules.environments import commands as env_commands
@@ -17,6 +18,7 @@ from modules.environments import queries as environments
 from modules.environments.models import Snapshot
 from modules.operations import worker
 from modules.operations.models import Operation
+from shared.actor import ActorContext, Role
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
 
@@ -116,6 +118,37 @@ def test_the_key_of_a_failed_operation_cannot_start_a_new_submission(monkeypatch
     assert Attempt.objects.get(uuid=ref.uuid).status == "in_progress"
     assert Operation.objects.filter(kind="assignments.submit").count() == 1
     assert run(accept(env, ref, 1, "key-2")).status == "succeeded"
+
+
+def _service():
+    return ActorContext(user_uuid=None, correlation_id=uuid4(), roles=(Role("service"),))
+
+
+# F-SUB-08: повторная доставка операции, от которой уже отказались, не трогает среду студента
+def test_a_redelivery_after_the_give_up_does_not_freeze_the_environment():
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    commands.fail_submit(_service(), op.uuid, "submit_failed")
+
+    done = run(op)
+
+    assert (done.status, done.error_code) == ("failed", "superseded")
+    assert environments.get(env.student, box.uuid).frozen is False
+    assert Snapshot.objects.count() == 0
+    assert Attempt.objects.get(uuid=ref.uuid).status == "in_progress"
+
+
+def test_a_redelivery_of_an_old_operation_after_a_new_submission_does_not_touch_it():
+    env, ref, _ = ready_attempt()
+    old = accept(env, ref)
+    commands.fail_submit(_service(), old.uuid, "submit_failed")
+    new = accept(env, ref, 1, "key-2")
+
+    assert run(old).error_code == "superseded"
+
+    row = Attempt.objects.get(uuid=ref.uuid)
+    assert (row.status, row.submit_operation) == ("submitting", new.uuid)
+    assert run(new).status == "succeeded"
 
 
 def _broken(source, snap):
