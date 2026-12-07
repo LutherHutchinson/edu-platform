@@ -1,0 +1,45 @@
+import hashlib
+import json
+
+from modules.assignments.contracts import MANUAL
+from modules.assignments.exceptions import TooLate, ValidationError
+from modules.assignments.models import AttemptAnswer, LatePolicyVersion
+from modules.courses import queries as courses
+
+KEY_MAX = 100
+
+
+def check_input(expected_revision, key):
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValidationError("ревизия черновика: целое число от нуля")
+    if not isinstance(key, str) or not 1 <= len(key) <= KEY_MAX or not key.isprintable():
+        raise ValidationError("ключ идемпотентности: от 1 до 100 печатных знаков")
+
+
+def draft(attempt):
+    """Сумма ревизий слотов (любое сохранение её растит) и хеш содержимого."""
+    rows = AttemptAnswer.objects.filter(attempt=attempt).order_by("slot").values_list("slot", "content", "revision")
+    rows = list(rows)
+    text = json.dumps([[slot, content] for slot, content, _ in rows], ensure_ascii=False)
+    return sum(rev for _, _, rev in rows), hashlib.sha256(text.encode()).hexdigest()
+
+
+def payload_hash(attempt, digest):
+    return hashlib.sha256(f"{attempt.uuid}:{digest}".encode()).hexdigest()
+
+
+def check_in_time(actor, attempt, now):
+    """Срок и политика опоздания; без политики просрочка отклоняется так же, как при manual."""
+    found = courses.effective_deadline(actor, attempt.user_id, attempt.offering_id, attempt.assignment.uuid)
+    if found is None or now <= found.due_at:
+        return
+    if found.cutoff_at is not None and now > found.cutoff_at:
+        raise TooLate("the cutoff has passed")
+    if _late_mode(attempt) == MANUAL:
+        raise TooLate("the due time has passed")
+
+
+def _late_mode(attempt):
+    rows = LatePolicyVersion.objects.filter(offering_id=attempt.offering_id, assignment=attempt.assignment)
+    last = rows.order_by("-number").first()
+    return last.mode if last else MANUAL

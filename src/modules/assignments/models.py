@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 
 from modules.assignments.contracts import (
+    ARTIFACT_KINDS,
     IN_PROGRESS,
     KINDS,
     LATE_MODES,
@@ -217,6 +218,10 @@ class Attempt(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    submit_accepted_at = models.DateTimeField(null=True)
+    submit_content_hash = models.CharField(max_length=64, blank=True)
+    submit_operation = models.UUIDField(null=True)
+    submit_key = models.CharField(max_length=100, blank=True)
 
     class Meta:
         constraints = [
@@ -263,3 +268,36 @@ class AttemptAnswer(models.Model):
 
     def to_ref(self):
         return AnswerRef(self.attempt.uuid, self.slot, self.revision)
+
+
+class Submission(models.Model):
+    """Принятая отправка; неизменяема, одна на попытку."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    attempt = models.OneToOneField(Attempt, on_delete=models.PROTECT, related_name="submission")
+    idempotency_key = models.CharField(max_length=100)
+    payload_hash = models.CharField(max_length=64)
+    accepted_at = models.DateTimeField()
+    engine = models.CharField(max_length=50)
+    engine_version = models.CharField(max_length=50)
+    manifest = models.JSONField()
+    deadline = models.UUIDField(null=True)
+    due_at = models.DateTimeField(null=True)
+    cutoff_at = models.DateTimeField(null=True)
+    late_policy = models.ForeignKey(LatePolicyVersion, null=True, on_delete=models.PROTECT, related_name="+")
+    is_late = models.BooleanField()
+
+
+class SubmissionArtifact(models.Model):
+    """Артефакт отправки: код, файл или снимок базы; неизменяем."""
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    submission = models.ForeignKey(Submission, on_delete=models.PROTECT, related_name="artifacts")
+    kind = models.CharField(max_length=16)
+    manifest_entry = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=ARTIFACT_KINDS), name="assignments_artifact_kind"),
+        ]

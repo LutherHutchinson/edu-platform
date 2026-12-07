@@ -2,18 +2,32 @@ import re
 from decimal import Decimal
 from uuid import UUID
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
+from modules.assignments import submit
 from modules.assignments.access import require_content
-from modules.assignments.contracts import CAP, DEDUCTION, IN_PROGRESS, KINDS, LATE_MODES, MANUAL, UNFINISHED
+from modules.assignments.contracts import (
+    CAP,
+    DEDUCTION,
+    IN_PROGRESS,
+    KINDS,
+    LATE_MODES,
+    MANUAL,
+    SUBMIT,
+    SUBMITTING,
+    UNFINISHED,
+)
 from modules.assignments.exceptions import (
     AttemptsExhausted,
     Closed,
     Conflict,
     Forbidden,
+    IdempotencyMismatch,
     NotFound,
+    Unavailable,
     ValidationError,
     VersionConflict,
 )
@@ -32,6 +46,8 @@ from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.contracts import PRACTICE
+from modules.operations import commands as operations
+from modules.operations.exceptions import IdempotencyMismatch as OperationMismatch
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 TITLE_LIMIT = 200
@@ -303,6 +319,60 @@ def _first_answer(attempt, slot, content):
     if AttemptAnswer.objects.filter(attempt=attempt).count() >= MAX_SLOTS:
         raise ValidationError(f"в попытке не больше {MAX_SLOTS} слотов")
     return AttemptAnswer.objects.create(attempt=attempt, slot=slot, content=content).to_ref()
+
+
+def accept_submit(actor, attempt, expected_revision, idempotency_key):
+    """Принимает запрос отправки: проверки и время запроса под блокировкой попытки, затем Operation."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    _uuid(attempt)
+    submit.check_input(expected_revision, idempotency_key)
+    if not settings.SUBMIT_WITH_DB_ENABLED:
+        raise Unavailable("submission is not enabled")
+    with transaction.atomic():
+        row = (
+            Attempt.objects.select_for_update()
+            .select_related("assignment")
+            .filter(uuid=attempt, user_id=actor.user_uuid)
+        )
+        row = row.first()
+        if row is None:
+            raise NotFound("attempt not found")
+        revision, digest = submit.draft(row)
+        payload = submit.payload_hash(row, digest)
+        if row.status != IN_PROGRESS:
+            return _replay(actor, row, idempotency_key, payload)
+        if revision != expected_revision:
+            raise VersionConflict("draft was changed")
+        now = timezone.now()
+        _require_open(actor, row.offering_id, row.assignment.uuid, closed=True)
+        submit.check_in_time(actor, row, now)
+        op = _begin_submit(actor, idempotency_key, payload)
+        Attempt.objects.filter(pk=row.pk).update(
+            status=SUBMITTING,
+            submit_accepted_at=now,
+            submit_content_hash=digest,
+            submit_key=idempotency_key,
+            submit_operation=op.uuid,
+            updated_at=now,
+        )
+        data = {"revision": revision, "operation_uuid": str(op.uuid)}
+        audit.record(actor, "attempt.submit_accepted", ObjectRef(ATTEMPT, row.uuid), "запрос отправки принят", data)
+    return op
+
+
+def _replay(actor, row, key, payload):
+    """Повтор того же запроса даёт ту же операцию; другой ключ на уже отправляемую попытку это conflict."""
+    if row.submit_key != key:
+        raise Conflict("attempt is already submitted")
+    return _begin_submit(actor, key, payload)
+
+
+def _begin_submit(actor, key, payload):
+    try:
+        return operations.begin(actor, SUBMIT, key, payload)
+    except OperationMismatch:
+        raise IdempotencyMismatch("key is already used with another draft") from None
 
 
 def _require_open(actor, offering, assignment, closed):

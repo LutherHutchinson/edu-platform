@@ -59,6 +59,9 @@ SUBMITTING = "submitting"
 SUBMITTED = "submitted"
 UNFINISHED = (IN_PROGRESS, SUBMITTING)
 
+SUBMIT = "assignments.submit"
+ARTIFACT_KINDS = ("code", "file", "db_snapshot")
+
 
 @dataclass(frozen=True)
 class AttemptRef:

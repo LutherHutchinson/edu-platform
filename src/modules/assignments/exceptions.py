@@ -1,6 +1,17 @@
-from shared.errors import Conflict, Forbidden, NotFound, ValidationError
+from shared.errors import AppError, Conflict, Forbidden, NotFound, ValidationError
 
-__all__ = ["Conflict", "Forbidden", "NotFound", "ValidationError", "VersionConflict", "Closed", "AttemptsExhausted"]
+__all__ = [
+    "AttemptsExhausted",
+    "Closed",
+    "Conflict",
+    "Forbidden",
+    "IdempotencyMismatch",
+    "NotFound",
+    "TooLate",
+    "Unavailable",
+    "ValidationError",
+    "VersionConflict",
+]
 
 
 class VersionConflict(Conflict):
@@ -13,3 +24,15 @@ class Closed(Conflict):
 
 class AttemptsExhausted(Conflict):
     code = "attempts_exhausted"
+
+
+class TooLate(Conflict):
+    code = "too_late"
+
+
+class IdempotencyMismatch(Conflict):
+    code = "idempotency_mismatch"
+
+
+class Unavailable(AppError):
+    code = "unavailable"
