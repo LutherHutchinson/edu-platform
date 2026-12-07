@@ -53,6 +53,7 @@ class SnapshotRef:
     uuid: UUID
     generation: int
     size: int
+    environment: UUID
 
 
 @dataclass(frozen=True)

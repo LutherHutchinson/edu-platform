@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+from datetime import datetime
 from uuid import UUID
 
 from modules.assignments.contracts import MANUAL
@@ -47,14 +48,29 @@ def payload_hash(attempt, digest):
 
 
 def check_in_time(actor, attempt, now):
-    """Срок и политика опоздания; без политики просрочка отклоняется так же, как при manual."""
+    """Срок и политика опоздания на момент запроса; без политики просрочка отклоняется так же, как при manual."""
     found = courses.effective_deadline(actor, attempt.user_id, attempt.offering_id, attempt.assignment.uuid)
-    if found is None or now <= found.due_at:
-        return
+    if found is None:
+        return {"late": False}
+    late = now > found.due_at
+    terms = {
+        "deadline": str(found.uuid),
+        "due_at": found.due_at.isoformat(),
+        "cutoff_at": found.cutoff_at.isoformat() if found.cutoff_at else None,
+        "late": late,
+    }
+    if not late:
+        return terms
     if found.cutoff_at is not None and now > found.cutoff_at:
         raise TooLate("the cutoff has passed")
-    if _late_mode(attempt) == MANUAL:
+    policy = last_policy(attempt)
+    if policy is None or policy.mode == MANUAL:
         raise TooLate("the due time has passed")
+    return terms | {"policy": str(policy.uuid)}
+
+
+def parse_time(value):
+    return datetime.fromisoformat(value) if value else None
 
 
 def slots(attempt):
@@ -65,8 +81,3 @@ def slots(attempt):
 def last_policy(attempt):
     rows = LatePolicyVersion.objects.filter(offering_id=attempt.offering_id, assignment=attempt.assignment)
     return rows.order_by("-number").first()
-
-
-def _late_mode(attempt):
-    last = last_policy(attempt)
-    return last.mode if last else MANUAL

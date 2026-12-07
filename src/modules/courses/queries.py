@@ -56,10 +56,13 @@ def my_requests(actor):
     )
 
 
-def teaches(actor, user):
-    """Входит ли студент в область преподавателя по зачислению и текущей группе."""
+def teaches(actor, user, offering=None):
+    """Входит ли студент в область преподавателя по зачислению и текущей группе; offering сужает до одного потока."""
     require_teacher(actor)
-    enrolled = Enrollment.objects.filter(user_id=user, status="active").values("offering_id")
+    enrolled = Enrollment.objects.filter(user_id=user, status="active")
+    if offering is not None:
+        enrolled = enrolled.filter(offering__uuid=offering)
+    enrolled = enrolled.values("offering_id")
     mine = CourseTeacherAssignment.objects.filter(user_id=actor.user_uuid, ended_at=None, offering_id__in=enrolled)
     if mine.filter(group__isnull=True).exists():
         return True

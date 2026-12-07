@@ -356,9 +356,10 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         kept = row.submit_accepted_at is not None and row.submit_content_hash == digest
         requested = row.submit_accepted_at if kept else now
         _require_open(actor, row.offering_id, row.assignment.uuid, closed=True)
-        submit.check_in_time(actor, row, requested)
+        terms = submit.check_in_time(actor, row, requested)
         op = _begin_submit(actor, idempotency_key, payload)
-        if op.status == FAILED:
+        # от операции отказались, но воркер мог ещё не пометить её проваленной
+        if op.status == FAILED or op.uuid == row.submit_operation:
             raise Conflict("idempotency key belongs to a failed submission")
         Attempt.objects.filter(pk=row.pk).update(
             status=SUBMITTING,
@@ -366,6 +367,7 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
             submit_content_hash=digest,
             submit_key=idempotency_key,
             submit_operation=op.uuid,
+            submit_terms=terms,
             updated_at=now,
         )
         data = {"revision": revision, "operation_uuid": str(op.uuid)}
@@ -425,14 +427,18 @@ def _create_submission(actor, row, snapshot):
     # workflow действует от имени владельца попытки: снимок и срок читаются только для самого студента
     owner = ActorContext(user_uuid=row.user_id, correlation_id=actor.correlation_id)
     snap = environments.snapshot_ref(owner, snapshot)
+    if snap.environment != row.environment_id:
+        raise NotFound("snapshot is not available")
     enrollment = courses.enrollment_of(owner, row.user_id, row.offering_id)
     if enrollment is None:
         raise Conflict("student is not enrolled")
     _, digest = submit.draft(row)
     if digest != row.submit_content_hash:
         raise Conflict("draft was changed")
-    due = courses.effective_deadline(owner, row.user_id, row.offering_id, row.assignment.uuid)
-    late = due is not None and row.submit_accepted_at > due.due_at
+    terms = row.submit_terms
+    if terms is None:
+        raise Conflict("submission terms are not fixed")
+    late = terms["late"]
     sub = Submission.objects.create(
         attempt=row,
         idempotency_key=row.submit_key,
@@ -441,10 +447,10 @@ def _create_submission(actor, row, snapshot):
         engine=row.assignment_version.engine,
         engine_version=row.assignment_version.engine_version,
         manifest={"snapshot": str(snap.uuid), "draft_hash": digest},
-        deadline=due.uuid if due else None,
-        due_at=due.due_at if due else None,
-        cutoff_at=due.cutoff_at if due else None,
-        late_policy=submit.last_policy(row) if late else None,
+        deadline=terms.get("deadline"),
+        due_at=submit.parse_time(terms.get("due_at")),
+        cutoff_at=submit.parse_time(terms.get("cutoff_at")),
+        late_policy=LatePolicyVersion.objects.filter(uuid=terms["policy"]).first() if late else None,
         is_late=late,
     )
     code = {"slots": submit.slots(row), "hash": digest}

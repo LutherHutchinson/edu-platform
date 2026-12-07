@@ -224,6 +224,8 @@ class Attempt(models.Model):
     submit_content_hash = models.CharField(max_length=64, blank=True)
     submit_operation = models.UUIDField(null=True)
     submit_key = models.CharField(max_length=100, blank=True)
+    # срок и политика на момент приёма запроса; опоздание считается по ним, а не по состоянию на фиксацию
+    submit_terms = models.JSONField(null=True)
 
     class Meta:
         constraints = [

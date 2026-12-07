@@ -386,9 +386,9 @@ def test_reset_refuses_foreign_unknown_and_unfinished_snapshots():
     _, who, ref = make_ready()
     _, other, other_ref = make_ready()
     foreign = take(other, other_ref)
-    mine = SnapshotRef(unfinished(ref, "failed").uuid, 1, 1)
+    mine = SnapshotRef(unfinished(ref, "failed").uuid, 1, 1, ref.uuid)
 
-    for snap in (foreign, mine, SnapshotRef(uuid4(), 1, 1)):
+    for snap in (foreign, mine, SnapshotRef(uuid4(), 1, 1, ref.uuid)):
         with pytest.raises(NotFound):
             commands.reset(who, ref.uuid, 1, snap)
 

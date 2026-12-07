@@ -2,7 +2,7 @@ import logging
 from uuid import uuid4
 
 from modules.assignments import commands
-from modules.assignments.contracts import SERVICE, SUBMIT, SUBMIT_ATTEMPTS, SUBMITTED
+from modules.assignments.contracts import IN_PROGRESS, SERVICE, SUBMIT, SUBMIT_ATTEMPTS, SUBMITTED
 from modules.assignments.exceptions import NotFound, ValidationError
 from modules.assignments.models import Attempt, Submission
 from modules.environments import commands as environments
@@ -22,7 +22,10 @@ def register_kinds():
 
 def run(ref, attempt=1, beat=None):
     """Заморозка, снимок, фиксация, разморозка; после последней неудачной доставки попытка снова открыта."""
-    row = Attempt.objects.select_related("assignment").get(submit_operation=ref.uuid)
+    row = Attempt.objects.select_related("assignment").filter(submit_operation=ref.uuid).first()
+    # от операции уже отказались или попытку взяла новая отправка: среду не трогаем
+    if row is None or row.status == IN_PROGRESS:
+        raise HandlerFailed("superseded")
     if row.status == SUBMITTED:
         return str(row.submission.uuid)
     # workflow действует от имени владельца: команды среды разрешены только ему

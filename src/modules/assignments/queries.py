@@ -27,6 +27,6 @@ def _reviews(actor, row):
     if actor.user_uuid is None:
         return False
     try:
-        return courses.teaches(actor, row.attempt.user_id)
+        return courses.teaches(actor, row.attempt.user_id, row.attempt.offering_id)
     except Forbidden:
         return False
