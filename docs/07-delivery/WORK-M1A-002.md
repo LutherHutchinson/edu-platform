@@ -1,6 +1,6 @@
 # WORK-M1A-002 — Отправка с состоянием БД
 
-Статус: черновик, ждёт решений владельца. Идентификатор временный.
+Статус: принят владельцем 2026-12-07 вместе с решениями 1-6 как рекомендовано. Идентификатор временный.
 
 - Релиз: M1a. Владелец: владелец проекта, исполнитель: агент
 - Применимые инструкции: [AGENTS.md](../../AGENTS.md), локальных нет
@@ -53,6 +53,8 @@
 | assignments | `accept_submit(attempt, expected_revision, idempotency_key)`: параметра `files` нет, пока нет `storage` | решение 1 |
 | assignments | `complete_submit(operation, manifest)`: в `manifest` входит `SnapshotRef` из `environments.snapshot_ref` без имени базы | `SubmissionArtifact` вида `db_snapshot` хранит ссылку, имя базы не покидает `environments` |
 | assignments | `submit_accepted_at` и `submit_content_hash` живут в `Attempt` (уже в модели данных); новое поле не нужно | AC-009-20, 21 |
+| assignments | `expected_revision` в `accept_submit` это сумма ревизий слотов черновика: любое сохранение увеличивает её, поэтому устаревшая версия различима | AC-009-05 |
+| assignments | в `Attempt` добавляется `submit_key` (ключ идемпотентности принятого запроса) рядом с `submit_accepted_at`, `submit_content_hash`, `submit_operation` | AC-009-13, 14 |
 | environments | заморозка по токену, равному ключу операции отправки; `freeze` и `unfreeze` с токеном уже есть в 015 | fencing, AC-009-16 |
 
 ## Решения владельца
