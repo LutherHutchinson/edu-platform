@@ -17,6 +17,7 @@ from modules.assignments.contracts import (
     LATE_MODES,
     MANUAL,
     SERVICE,
+    STUDENT_FAULT,
     SUBMIT,
     SUBMITTED,
     SUBMITTING,
@@ -51,7 +52,7 @@ from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.contracts import PRACTICE
 from modules.operations import commands as operations
-from modules.operations.contracts import Event
+from modules.operations.contracts import FAILED, Event
 from modules.operations.exceptions import IdempotencyMismatch as OperationMismatch
 from shared.actor import ActorContext
 
@@ -351,12 +352,17 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         if revision != expected_revision:
             raise VersionConflict("draft was changed")
         now = timezone.now()
+        # после сбоя платформы и при том же черновике считается первый принятый запрос (AC-009-20, 21)
+        kept = row.submit_accepted_at is not None and row.submit_content_hash == digest
+        requested = row.submit_accepted_at if kept else now
         _require_open(actor, row.offering_id, row.assignment.uuid, closed=True)
-        submit.check_in_time(actor, row, now)
+        submit.check_in_time(actor, row, requested)
         op = _begin_submit(actor, idempotency_key, payload)
+        if op.status == FAILED:
+            raise Conflict("idempotency key belongs to a failed submission")
         Attempt.objects.filter(pk=row.pk).update(
             status=SUBMITTING,
-            submit_accepted_at=now,
+            submit_accepted_at=requested,
             submit_content_hash=digest,
             submit_key=idempotency_key,
             submit_operation=op.uuid,
@@ -392,7 +398,11 @@ def fail_submit(actor, operation, reason):
         if row.status == SUBMITTED:
             raise Conflict("attempt is already submitted")
         if row.status == SUBMITTING:
-            Attempt.objects.filter(pk=row.pk).update(status=IN_PROGRESS, submit_key="", updated_at=timezone.now())
+            fields = {"status": IN_PROGRESS, "submit_key": "", "updated_at": timezone.now()}
+            if reason in STUDENT_FAULT:
+                # время первого запроса сохраняется только при сбое по вине платформы
+                fields |= {"submit_accepted_at": None, "submit_content_hash": ""}
+            Attempt.objects.filter(pk=row.pk).update(**fields)
             audit.record(
                 actor, "submission.failed", ObjectRef(ATTEMPT, row.uuid), "отправка не подтверждена", {"reason": reason}
             )

@@ -63,6 +63,8 @@ UNFINISHED = (IN_PROGRESS, SUBMITTING)
 SUBMIT = "assignments.submit"
 SUBMIT_ATTEMPTS = 3
 SERVICE = "service"
+# причины окончательного сбоя по вине студента: база не помещается в снимок
+STUDENT_FAULT = ("snapshot_refused",)
 ARTIFACT_KINDS = ("code", "file", "db_snapshot")
 
 
