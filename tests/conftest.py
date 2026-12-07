@@ -71,6 +71,11 @@ def clear_knowledge():
 def clear_assignments():
     with connection.cursor() as cur:
         if "assignments_assignment" in connection.introspection.table_names(cur):
+            # неизменяемую отправку триггер не даёт удалить даже владельцу
+            for table in ("submissionartifact", "submission"):
+                cur.execute(f"ALTER TABLE assignments_{table} DISABLE TRIGGER USER")
+                cur.execute(f"DELETE FROM assignments_{table}")
+                cur.execute(f"ALTER TABLE assignments_{table} ENABLE TRIGGER USER")
             for table in (
                 "attemptanswer",
                 "attempt",

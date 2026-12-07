@@ -147,4 +147,4 @@ class Snapshot(models.Model):
         ]
 
     def to_ref(self):
-        return SnapshotRef(self.uuid, self.generation, self.size)
+        return SnapshotRef(self.uuid, self.generation, self.size, self.environment.uuid)

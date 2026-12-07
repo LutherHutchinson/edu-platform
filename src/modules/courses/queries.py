@@ -56,10 +56,13 @@ def my_requests(actor):
     )
 
 
-def teaches(actor, user):
-    """Входит ли студент в область преподавателя по зачислению и текущей группе."""
+def teaches(actor, user, offering=None):
+    """Входит ли студент в область преподавателя по зачислению и текущей группе; offering сужает до одного потока."""
     require_teacher(actor)
-    enrolled = Enrollment.objects.filter(user_id=user, status="active").values("offering_id")
+    enrolled = Enrollment.objects.filter(user_id=user, status="active")
+    if offering is not None:
+        enrolled = enrolled.filter(offering__uuid=offering)
+    enrolled = enrolled.values("offering_id")
     mine = CourseTeacherAssignment.objects.filter(user_id=actor.user_uuid, ended_at=None, offering_id__in=enrolled)
     if mine.filter(group__isnull=True).exists():
         return True
@@ -126,6 +129,16 @@ def effective_deadline(actor, user, offering, assignment):
         group = academic.current_group(actor, user)
         found = rows.filter(group_id=group.uuid).first() if group else None
     return found.to_ref() if found else None
+
+
+def enrollment_of(actor, user, offering):
+    """Uuid активного зачисления студента в потоке, None без него; только для самого студента."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        raise Forbidden("enrollments are read for the signed-in user only")
+    if not isinstance(offering, UUID):
+        raise ValidationError("укажите поток")
+    found = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").first()
+    return found.uuid if found else None
 
 
 def get_course(actor, course):

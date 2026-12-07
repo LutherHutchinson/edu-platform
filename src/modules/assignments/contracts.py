@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -59,6 +60,13 @@ SUBMITTING = "submitting"
 SUBMITTED = "submitted"
 UNFINISHED = (IN_PROGRESS, SUBMITTING)
 
+SUBMIT = "assignments.submit"
+SUBMIT_ATTEMPTS = 3
+SERVICE = "service"
+# причины окончательного сбоя по вине студента: база не помещается в снимок
+STUDENT_FAULT = ("snapshot_refused",)
+ARTIFACT_KINDS = ("code", "file", "db_snapshot")
+
 
 @dataclass(frozen=True)
 class AttemptRef:
@@ -75,3 +83,22 @@ class AnswerRef:
     attempt_uuid: UUID
     slot: str
     revision: int
+
+
+@dataclass(frozen=True)
+class ArtifactRef:
+    kind: str
+    entry: dict
+
+
+@dataclass(frozen=True)
+class SubmissionRef:
+    uuid: UUID
+    attempt_uuid: UUID
+    accepted_at: datetime
+    is_late: bool
+    due_at: datetime | None
+    cutoff_at: datetime | None
+    engine: str
+    engine_version: str
+    artifacts: tuple[ArtifactRef, ...]

@@ -74,3 +74,17 @@ def test_area_follows_the_current_group():
 def test_only_teacher_with_mfa_asks(who):
     with pytest.raises(Forbidden):
         queries.teaches(who, make_user().uuid)
+
+
+def test_area_can_be_narrowed_to_one_offering():
+    first = make_offering()
+    second = make_offering(group_ids=list(first.group_uuids))
+    teacher = make_teacher(first)
+    other_teacher = make_teacher(second)
+    student = enroll(first, teacher)
+    request = commands.request_join(student, make_invite(second, other_teacher).code)
+    commands.approve_join(other_teacher, [request.uuid])
+
+    assert queries.teaches(other_teacher, student.user_uuid) is True
+    assert queries.teaches(other_teacher, student.user_uuid, first.uuid) is False
+    assert queries.teaches(other_teacher, student.user_uuid, second.uuid) is True

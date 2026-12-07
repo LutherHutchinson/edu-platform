@@ -17,12 +17,6 @@ DEFERRED = {
     "save_script",
     # execution: команды появляются срезами WORK-M1A-013
     "has_open_transaction",
-    # assignments: срезы 2 и 3 WORK-M1A-010, остальное в WORK-M1A-009 и далее
-    "accept_submit",
-    "complete_submit",
-    "fail_submit",
-    "can_review",
-    "get_submission",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}
