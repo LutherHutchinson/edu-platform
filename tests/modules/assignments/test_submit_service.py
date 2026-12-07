@@ -89,7 +89,8 @@ def test_fail_submit_reopens_the_attempt_and_keeps_the_request_time_and_the_draf
     commands.fail_submit(service(), op.uuid, "snapshot_failed")
 
     row = Attempt.objects.get(uuid=ref.uuid)
-    assert (row.status, row.submit_key, row.submit_operation) == ("in_progress", "", None)
+    # операция остаётся в попытке: по ней повторный fail_submit находит её и ничего не меняет
+    assert (row.status, row.submit_key, row.submit_operation) == ("in_progress", "", op.uuid)
     assert (row.submit_accepted_at, row.submit_content_hash) == (before.submit_accepted_at, before.submit_content_hash)
     assert Submission.objects.count() == 0
     events = audit.events_for(ADMIN, ObjectRef("attempt", ref.uuid))

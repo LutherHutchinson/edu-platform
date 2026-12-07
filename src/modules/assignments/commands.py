@@ -16,7 +16,9 @@ from modules.assignments.contracts import (
     KINDS,
     LATE_MODES,
     MANUAL,
+    SERVICE,
     SUBMIT,
+    SUBMITTED,
     SUBMITTING,
     UNFINISHED,
 )
@@ -38,6 +40,8 @@ from modules.assignments.models import (
     Attempt,
     AttemptAnswer,
     LatePolicyVersion,
+    Submission,
+    SubmissionArtifact,
 )
 from modules.audit import commands as audit
 from modules.audit.contracts import ASSIGNMENT, ATTEMPT, LATE_POLICY, ObjectRef
@@ -47,7 +51,9 @@ from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.contracts import PRACTICE
 from modules.operations import commands as operations
+from modules.operations.contracts import Event
 from modules.operations.exceptions import IdempotencyMismatch as OperationMismatch
+from shared.actor import ActorContext
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 TITLE_LIMIT = 200
@@ -359,6 +365,94 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         data = {"revision": revision, "operation_uuid": str(op.uuid)}
         audit.record(actor, "attempt.submit_accepted", ObjectRef(ATTEMPT, row.uuid), "запрос отправки принят", data)
     return op
+
+
+def complete_submit(actor, operation, manifest):
+    """Submission, артефакты и SubmissionAccepted одной транзакцией; повтор по той же операции даёт ту же отправку."""
+    _require_service(actor)
+    _uuid(operation)
+    snapshot = submit.check_manifest(manifest)
+    with transaction.atomic():
+        row = _locked_by_operation(operation)
+        if row.status == SUBMITTED:
+            return row.submission.to_ref()
+        if row.status != SUBMITTING:
+            raise Conflict("attempt is not being submitted")
+        sub = _create_submission(actor, row, snapshot)
+    return sub.to_ref()
+
+
+def fail_submit(actor, operation, reason):
+    """Отправка не подтверждена: попытка снова открыта, время запроса и хеш черновика остаются; повтор безопасен."""
+    _require_service(actor)
+    _uuid(operation)
+    submit.check_reason(reason)
+    with transaction.atomic():
+        row = _locked_by_operation(operation)
+        if row.status == SUBMITTED:
+            raise Conflict("attempt is already submitted")
+        if row.status == SUBMITTING:
+            Attempt.objects.filter(pk=row.pk).update(status=IN_PROGRESS, submit_key="", updated_at=timezone.now())
+            audit.record(
+                actor, "submission.failed", ObjectRef(ATTEMPT, row.uuid), "отправка не подтверждена", {"reason": reason}
+            )
+
+
+def _require_service(actor):
+    if actor.user_uuid is not None or not actor.has_role(SERVICE):
+        raise Forbidden("the command is for the service role")
+
+
+def _locked_by_operation(operation):
+    row = Attempt.objects.select_for_update().select_related("assignment", "assignment_version")
+    row = row.filter(submit_operation=operation).first()
+    if row is None:
+        raise NotFound("operation not found")
+    return row
+
+
+def _create_submission(actor, row, snapshot):
+    # workflow действует от имени владельца попытки: снимок и срок читаются только для самого студента
+    owner = ActorContext(user_uuid=row.user_id, correlation_id=actor.correlation_id)
+    snap = environments.snapshot_ref(owner, snapshot)
+    enrollment = courses.enrollment_of(owner, row.user_id, row.offering_id)
+    if enrollment is None:
+        raise Conflict("student is not enrolled")
+    _, digest = submit.draft(row)
+    if digest != row.submit_content_hash:
+        raise Conflict("draft was changed")
+    due = courses.effective_deadline(owner, row.user_id, row.offering_id, row.assignment.uuid)
+    late = due is not None and row.submit_accepted_at > due.due_at
+    sub = Submission.objects.create(
+        attempt=row,
+        idempotency_key=row.submit_key,
+        payload_hash=submit.payload_hash(row, digest),
+        accepted_at=row.submit_accepted_at,
+        engine=row.assignment_version.engine,
+        engine_version=row.assignment_version.engine_version,
+        manifest={"snapshot": str(snap.uuid), "draft_hash": digest},
+        deadline=due.uuid if due else None,
+        due_at=due.due_at if due else None,
+        cutoff_at=due.cutoff_at if due else None,
+        late_policy=submit.last_policy(row) if late else None,
+        is_late=late,
+    )
+    code = {"slots": submit.slots(row), "hash": digest}
+    SubmissionArtifact.objects.create(submission=sub, kind="code", manifest_entry=code)
+    shot = {"snapshot": str(snap.uuid), "generation": snap.generation, "size": snap.size}
+    SubmissionArtifact.objects.create(submission=sub, kind="db_snapshot", manifest_entry=shot)
+    Attempt.objects.filter(pk=row.pk).update(status=SUBMITTED, updated_at=timezone.now())
+    audit.record(
+        actor,
+        "submission.accepted",
+        ObjectRef(ATTEMPT, row.uuid),
+        "отправка зафиксирована",
+        {"submission_uuid": str(sub.uuid), "is_late": late},
+    )
+    payload = {"version": 1, "occurred_at": timezone.now().isoformat(), "correlation_id": str(actor.correlation_id)}
+    payload |= {"submission": str(sub.uuid), "enrollment": str(enrollment), "assignment": str(row.assignment.uuid)}
+    operations.publish(actor, Event("SubmissionAccepted", payload))
+    return sub
 
 
 def _replay(actor, row, key, payload):

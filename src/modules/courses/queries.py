@@ -128,6 +128,16 @@ def effective_deadline(actor, user, offering, assignment):
     return found.to_ref() if found else None
 
 
+def enrollment_of(actor, user, offering):
+    """Uuid активного зачисления студента в потоке, None без него; только для самого студента."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        raise Forbidden("enrollments are read for the signed-in user only")
+    if not isinstance(offering, UUID):
+        raise ValidationError("укажите поток")
+    found = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").first()
+    return found.uuid if found else None
+
+
 def get_course(actor, course):
     """Курс для публикации заданий; доступно ролям content и admin с MFA."""
     if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):

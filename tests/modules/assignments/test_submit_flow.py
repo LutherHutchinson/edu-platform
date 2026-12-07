@@ -148,7 +148,7 @@ def test_three_failed_deliveries_leave_no_submission_and_an_open_attempt_and_env
 
     row = Attempt.objects.get(uuid=ref.uuid)
     assert (done.status, done.error_code) == ("failed", "submit_failed")
-    assert (row.status, row.submit_key, row.submit_operation) == ("in_progress", "", None)
+    assert (row.status, row.submit_key, row.submit_operation) == ("in_progress", "", op.uuid)
     assert row.submit_accepted_at is not None
     assert Submission.objects.count() == 0 and accepted_events().count() == 0
     assert environments.get(env.student, box.uuid).frozen is False

@@ -10,8 +10,8 @@
 | start_attempt(offering, assignment) | студент-владелец | Attempt и среда практики (серия или задание); повторный вызов возвращает незавершённую; без доступа один not_found, при закрытии с попыткой closed | conflict, attempts_exhausted, closed | AC-006-01, 10, 12; AC-009-02, 07; AC-003-11 |
 | save_answer(attempt, slot, content, expected_revision) | владелец | новая revision | version_conflict, conflict | AC-009-05; AC-002-08; AC-003-11 |
 | accept_submit(attempt, expected_revision, idempotency_key) | владелец | проверки, фиксация времени, Operation; `expected_revision` это сумма ревизий слотов черновика (0 без ответов); файлов в отправке пока нет, они появятся вместе с `storage` | closed, too_late, attempts_exhausted, version_conflict, session_open, idempotency_mismatch | AC-009-01, 04, 05, 06, 07, 10, 13, 14, 18, 19, 20, 21, 22; AC-003-08, 09, 13 |
-| complete_submit(operation, manifest) | сервисная роль | Submission и SubmissionAccepted в одной транзакции | conflict | AC-009-01, 03, 11, 12, 16, 17; AC-002-09, 11 |
-| fail_submit(operation, reason) | сервисная роль | попытка снова in_progress | | AC-009-09, 20 |
+| complete_submit(operation, manifest) | сервисная роль (роль service без пользователя) | Submission, артефакты code и db_snapshot и SubmissionAccepted в одной транзакции; `manifest` это {"snapshot": uuid}, остальное команда берёт из своих таблиц; повтор по той же операции возвращает ту же Submission | conflict | AC-009-01, 03, 11, 12, 16, 17; AC-002-09, 11 |
+| fail_submit(operation, reason) | сервисная роль | попытка снова in_progress, `submit_accepted_at` и хеш черновика остаются; reason это короткий код; повтор безопасен | | AC-009-09, 20 |
 | can_review(actor, submission) | модули | входит ли отправка в область преподавателя | | AC-010-03, 06; AC-012-02 |
 | get_submission(submission) | владелец, преподаватель области | DTO без скрытых данных | | AC-009-04, 08, 12; AC-002-02 |
 

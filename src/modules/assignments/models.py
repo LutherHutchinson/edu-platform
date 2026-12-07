@@ -12,10 +12,12 @@ from modules.assignments.contracts import (
     SUBMITTING,
     UNFINISHED,
     AnswerRef,
+    ArtifactRef,
     AssignmentRef,
     AttemptRef,
     LatePolicyRef,
     SeriesRef,
+    SubmissionRef,
     VersionRef,
 )
 
@@ -287,6 +289,20 @@ class Submission(models.Model):
     cutoff_at = models.DateTimeField(null=True)
     late_policy = models.ForeignKey(LatePolicyVersion, null=True, on_delete=models.PROTECT, related_name="+")
     is_late = models.BooleanField()
+
+    def to_ref(self):
+        arts = tuple(ArtifactRef(a.kind, a.manifest_entry) for a in self.artifacts.order_by("id"))
+        return SubmissionRef(
+            self.uuid,
+            self.attempt.uuid,
+            self.accepted_at,
+            self.is_late,
+            self.due_at,
+            self.cutoff_at,
+            self.engine,
+            self.engine_version,
+            arts,
+        )
 
 
 class SubmissionArtifact(models.Model):
