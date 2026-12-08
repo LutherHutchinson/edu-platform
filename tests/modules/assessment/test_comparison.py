@@ -1,0 +1,79 @@
+import pytest
+
+from modules.assessment.comparison import matches
+
+
+def table(columns, rows):
+    return {"columns": columns, "rows": rows}
+
+
+def runner(columns, rows):
+    return {"columns": [{"name": c, "type": "int4"} for c in columns], "rows": rows}
+
+
+# AC-010-12
+def test_the_row_order_does_not_matter_unless_it_is_required():
+    expected = table(["n"], [[1], [2], [3]])
+
+    assert matches(expected, runner(["n"], [[3], [1], [2]]), ordered=False)
+    assert not matches(expected, runner(["n"], [[3], [1], [2]]), ordered=True)
+    assert matches(expected, runner(["n"], [[1], [2], [3]]), ordered=True)
+
+
+def test_duplicate_rows_are_counted():
+    expected = table(["n"], [[1], [1], [2]])
+
+    assert matches(expected, runner(["n"], [[2], [1], [1]]), ordered=False)
+    assert not matches(expected, runner(["n"], [[1], [2], [2]]), ordered=False)
+    assert not matches(expected, runner(["n"], [[1], [2]]), ordered=False)
+    assert not matches(expected, runner(["n"], [[1], [1], [1], [2]]), ordered=False)
+
+
+def test_empty_results_match_each_other_and_nothing_else():
+    assert matches(table(["n"], []), runner(["n"], []), ordered=False)
+    assert not matches(table(["n"], []), runner(["n"], [[1]]), ordered=False)
+    assert not matches(table(["n"], [[1]]), runner(["n"], []), ordered=False)
+
+
+@pytest.mark.parametrize("columns", [["m"], ["N"], ["n", "m"], []], ids=["name", "case", "extra column", "no columns"])
+def test_the_columns_must_be_the_same_names_in_the_same_order(columns):
+    assert not matches(table(["n"], [[1]]), runner(columns, [[1]]), ordered=False)
+
+
+def test_the_order_of_the_columns_matters():
+    assert matches(table(["a", "b"], [[1, 2]]), runner(["a", "b"], [[1, 2]]), ordered=False)
+    assert not matches(table(["a", "b"], [[1, 2]]), runner(["b", "a"], [[2, 1]]), ordered=False)
+
+
+def test_a_row_of_another_width_does_not_match():
+    assert not matches(table(["a", "b"], [[1, 2]]), runner(["a", "b"], [[1]]), ordered=False)
+
+
+# AC-007-01: numeric приходит строкой
+@pytest.mark.parametrize(
+    ("expected", "actual"),
+    [(3, "3"), (3, 3), ("3.5", "3.50"), (0, "-0"), (1000, "1000.000"), (-2, "-2")],
+)
+def test_numbers_are_compared_as_numbers(expected, actual):
+    assert matches(table(["x"], [[expected]]), runner(["x"], [[actual]]), ordered=False)
+
+
+@pytest.mark.parametrize(
+    ("expected", "actual"),
+    [(3, "4"), (3, "3.01"), ("abc", "ABC"), ("abc", " abc"), (None, "NULL"), (None, ""), (True, 1), ("1", "a1")],
+)
+def test_other_values_must_be_equal(expected, actual):
+    assert not matches(table(["x"], [[expected]]), runner(["x"], [[actual]]), ordered=False)
+
+
+def test_null_matches_null_and_text_matches_the_same_text():
+    assert matches(table(["x", "y"], [[None, "abc"]]), runner(["x", "y"], [[None, "abc"]]), ordered=False)
+
+
+def test_booleans_match_booleans():
+    assert matches(table(["x"], [[True]]), runner(["x"], [[True]]), ordered=False)
+    assert not matches(table(["x"], [[True]]), runner(["x"], [[False]]), ordered=False)
+
+
+def test_plain_column_names_are_accepted_too():
+    assert matches(table(["n"], [[1]]), {"columns": ["n"], "rows": [[1]]}, ordered=False)

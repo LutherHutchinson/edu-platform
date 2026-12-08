@@ -48,3 +48,11 @@ def _grade(submission):
     if grade is None:
         return None
     return grade.revisions.select_related("grade").get(number=grade.current_revision).to_grade_ref()
+
+
+def get_checks(actor, run):
+    raise NotImplementedError
+
+
+def judge(actor, run, results):
+    raise NotImplementedError

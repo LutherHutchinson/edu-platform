@@ -85,3 +85,20 @@ def test_a_version_of_the_task_is_read_by_the_content_role_and_the_service_only(
         assert type(err.value).__name__ == "Forbidden"
     with pytest.raises(NotFound):
         queries.get_version(env.author, uuid4())
+
+
+def test_terms_hold_the_owner_and_the_snapshot_of_the_submission():
+    env = attempt_setup()
+    snapshot = uuid4()
+    sub = submission_of(env, snapshot=snapshot)
+
+    got = queries.get_grading_terms(service(), sub.uuid)
+
+    assert (got.user, got.snapshot) == (env.student.user_uuid, snapshot)
+
+
+def test_terms_have_no_snapshot_when_the_submission_holds_none():
+    env = attempt_setup()
+    sub = submission_of(env)
+
+    assert queries.get_grading_terms(service(), sub.uuid).snapshot is None

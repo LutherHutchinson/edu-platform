@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from modules.assignments.access import require_content
 from modules.assignments.contracts import SERVICE, GradingTerms
 from modules.assignments.exceptions import Forbidden, NotFound
@@ -66,6 +68,8 @@ def get_grading_terms(actor, submission):
         row.due_at,
         policy,
         row.enrollment,
+        attempt.user_id,
+        _snapshot_of(row),
     )
 
 
@@ -75,3 +79,8 @@ def _is_service(actor):
 
 def _owns(actor, row):
     return actor.user_uuid is not None and actor.user_uuid == row.attempt.user_id
+
+
+def _snapshot_of(row):
+    art = row.artifacts.filter(kind="db_snapshot").first()
+    return UUID(art.manifest_entry["snapshot"]) if art else None

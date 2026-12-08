@@ -9,7 +9,7 @@ from django.utils import timezone
 from modules.assessment import commands as assessment
 from modules.assessment.models import Grade, GradeRevision
 from modules.assignments import commands
-from modules.assignments.models import AssignmentVersion, Attempt, Submission
+from modules.assignments.models import AssignmentVersion, Attempt, Submission, SubmissionArtifact
 from modules.courses import queries as courses
 from shared.actor import ActorContext, Role
 
@@ -20,12 +20,12 @@ def env_enrollment(env):
     return courses.enrollment_of(env.student, env.student.user_uuid, env.offering.uuid)
 
 
-def submission_of(env, late=False, accepted_at=None, policy=None, due_at=None, enrollment=True):
+def submission_of(env, late=False, accepted_at=None, policy=None, due_at=None, enrollment=True, snapshot=None):
     """Принятая отправка очередной попытки студента; предыдущая считается отправленной."""
     Attempt.objects.filter(user_id=env.student.user_uuid, status="in_progress").update(status="submitted")
     ref = commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid)
     attempt = Attempt.objects.get(uuid=ref.uuid)
-    return Submission.objects.create(
+    sub = Submission.objects.create(
         attempt=attempt,
         idempotency_key=uuid4().hex,
         payload_hash="a" * 64,
@@ -38,6 +38,11 @@ def submission_of(env, late=False, accepted_at=None, policy=None, due_at=None, e
         late_policy=policy,
         due_at=due_at,
     )
+    if snapshot is not None:
+        SubmissionArtifact.objects.create(
+            submission=sub, kind="db_snapshot", manifest_entry={"snapshot": str(snapshot)}
+        )
+    return sub
 
 
 def graded(env, final="7.00", raw="7.00", penalty="0", late=False, enrollment=None):

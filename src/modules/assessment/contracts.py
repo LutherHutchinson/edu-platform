@@ -71,3 +71,11 @@ class ResultRef:
     status: str
     criteria: tuple[CriterionResultRef, ...]
     grade: GradeRef | None
+
+
+@dataclass(frozen=True)
+class CheckRef:
+    """Скрытый запрос критерия; только для сервисной роли, эталона здесь нет."""
+
+    key: str
+    query: str
