@@ -4,11 +4,13 @@ from django.db import transaction
 from modules.audit import commands as audit
 from modules.audit.contracts import EXECUTION, SQL_SESSION, ObjectRef
 from modules.environments import queries as environments
+from modules.environments.contracts import CHECK
 from modules.execution import jobs, sessions
-from modules.execution.contracts import EXPIRED, FINAL, LOST, OPEN
+from modules.execution.contracts import ASSESSMENT, EXPIRED, FINAL, LOST, OPEN
 from modules.execution.exceptions import (
     Conflict,
     IdempotencyMismatch,
+    NotFound,
     RateLimited,
     Unavailable,
     ValidationError,
@@ -28,10 +30,13 @@ SESSION_LOSS = {"session_expired": EXPIRED, "session_unavailable": LOST, "not_fo
 def run(actor, environment, expected_generation, sql, session, idempotency_key):
     """Запись запуска и аудит одной транзакцией до вызова runner; повторной отправки нет ни при каком исходе."""
     session = _check(sql, session, idempotency_key)
+    purpose = jobs.purpose_of(actor)
+    if purpose == ASSESSMENT:
+        _require_check_copy(actor, environment, session)
     digest = jobs.payload_hash(environment, expected_generation, session, sql)
     known = ExecutionJob.objects.filter(actor_id=actor.user_uuid, idempotency_key=idempotency_key).first()
     if known:
-        return _replay(known, digest)
+        return _replay(known, digest, purpose)
     target = environments.target(actor, environment, expected_generation)
     sess = _open_session_of(actor, session, target) if session else None
     with transaction.atomic():
@@ -45,14 +50,21 @@ def run(actor, environment, expected_generation, sql, session, idempotency_key):
                 {"environment": str(environment), "generation": target.generation},
             )
     if not created:
-        return _replay(job, digest)
+        return _replay(job, digest, purpose)
     _send(job, target, sql, sess)
     return jobs.to_ref(job)
 
 
-def _replay(job, digest):
+def _require_check_copy(actor, environment, session):
+    if session is not None:
+        raise ValidationError("sessions are not available for assessment runs")
+    if environments.get(actor, environment).kind != CHECK:
+        raise NotFound("environment is not available")
+
+
+def _replay(job, digest, purpose):
     """Тот же ключ возвращает прежний запуск без проверки текущего состояния среды и сессии."""
-    if job.payload_hash != digest:
+    if job.payload_hash != digest or job.purpose != purpose:
         raise IdempotencyMismatch("idempotency key is bound to another request")
     return jobs.to_ref(job)
 

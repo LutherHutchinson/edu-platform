@@ -5,7 +5,15 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Now
 
-from modules.execution.contracts import FINAL, OPEN_STATUSES, SUCCEEDED, ExecutionRef, ResultRef
+from modules.execution.contracts import (
+    ASSESSMENT,
+    FINAL,
+    INTERACTIVE,
+    OPEN_STATUSES,
+    SUCCEEDED,
+    ExecutionRef,
+    ResultRef,
+)
 from modules.execution.exceptions import NotFound
 from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult
 
@@ -18,6 +26,11 @@ def payload_hash(environment, generation, session, sql):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def purpose_of(actor):
+    """Служба проверки работает только с запусками assessment, остальные только с интерактивными."""
+    return ASSESSMENT if actor.has_role("service") else INTERACTIVE
+
+
 def create(actor, generation_uuid, sql, key, digest, session=None):
     """Запись запуска и его единственная попытка; возвращает (запись, создана ли она этим вызовом)."""
     try:
@@ -26,6 +39,7 @@ def create(actor, generation_uuid, sql, key, digest, session=None):
                 actor_id=actor.user_uuid,
                 generation_id=generation_uuid,
                 session=session,
+                purpose=purpose_of(actor),
                 sql=sql,
                 idempotency_key=key,
                 payload_hash=digest,
@@ -92,8 +106,10 @@ def to_ref(job):
 
 
 def own(actor, execution):
-    """Запуск автора; чужой и неизвестный дают один отказ."""
-    job = ExecutionJob.objects.filter(uuid=as_uuid(execution), actor_id=actor.user_uuid).first()
+    """Запуск автора своего назначения; чужой, неизвестный и запуск проверки для студента дают один отказ."""
+    job = ExecutionJob.objects.filter(
+        uuid=as_uuid(execution), actor_id=actor.user_uuid, purpose=purpose_of(actor)
+    ).first()
     if job is None:
         raise NotFound("execution is not available")
     return job

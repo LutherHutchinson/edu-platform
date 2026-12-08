@@ -41,6 +41,7 @@ def enabled(settings, serve):
     settings.SUBMIT_WITH_DB_ENABLED = True
     settings.ASSESSMENT_ENABLED = True
     serve()
+    process.register()
 
 
 @pytest.fixture(autouse=True)
