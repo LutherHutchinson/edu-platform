@@ -1,7 +1,8 @@
 from uuid import UUID
 
+from modules.assessment.contracts import COMPLETED, CriterionResultRef, ResultRef
 from modules.assessment.exceptions import NotFound, ValidationError
-from modules.assessment.models import Grade
+from modules.assessment.models import AssessmentRun, Grade
 from modules.assignments import queries as assignments
 
 
@@ -22,4 +23,28 @@ def counted_grade(actor, enrollment, assignment):
 
 
 def get_result(actor, submission):
-    raise NotImplementedError
+    """Баллы и публичные сообщения владельцу и преподавателю области; запросов и эталона нет."""
+    assignments.get_submission(actor, submission)
+    last = AssessmentRun.objects.filter(submission=submission).order_by("-number").first()
+    if last is None:
+        return None
+    done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
+    return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), _grade(submission))
+
+
+def _criteria(run):
+    results = {r.criterion_key: r for r in run.results.all()}
+    return tuple(
+        CriterionResultRef(
+            c["key"], c["title"], results[c["key"]].passed, results[c["key"]].timed_out,
+            results[c["key"]].score, results[c["key"]].public_message,
+        )
+        for c in run.criteria_version.criteria
+    )  # fmt: skip
+
+
+def _grade(submission):
+    grade = Grade.objects.filter(submission=submission).first()
+    if grade is None:
+        return None
+    return grade.revisions.select_related("grade").get(number=grade.current_revision).to_grade_ref()

@@ -12,6 +12,8 @@ MAX_WEIGHT = Decimal(10_000)
 TITLE_LIMIT = 200
 QUERY_LIMIT = 100_000
 REASON_LIMIT = 2000
+MESSAGE_LIMIT = 2000
+FAILURE_KIND = re.compile(r"[a-z0-9_]{1,50}")
 CENT = Decimal("0.01")
 
 
@@ -120,3 +122,27 @@ def _clean(text):
     except UnicodeEncodeError:
         return False
     return True
+
+
+def check_outcomes(outcomes, keys):
+    """Исходы по критериям закреплённой версии: passed, timeout (только у проваленного) и публичное сообщение."""
+    if not isinstance(outcomes, dict) or set(outcomes) != set(keys):
+        raise ValidationError("исходы: ровно по одному на каждый критерий версии")
+    return {key: _outcome(outcomes[key]) for key in keys}
+
+
+def check_failure_kind(kind):
+    if not isinstance(kind, str) or not FAILURE_KIND.fullmatch(kind):
+        raise ValidationError("kind: строчные латинские буквы, цифры и подчёркивание, до 50 знаков")
+    return kind
+
+
+def _outcome(item):
+    if not isinstance(item, dict) or set(item) != {"passed", "timeout", "message"}:
+        raise ValidationError("исход: passed, timeout, message")
+    passed, timeout, message = item["passed"], item["timeout"], item["message"]
+    if type(passed) is not bool or type(timeout) is not bool or (passed and timeout):
+        raise ValidationError("passed и timeout: bool, превышение лимита не бывает у выполненного критерия")
+    if not isinstance(message, str) or len(message) > MESSAGE_LIMIT or not _clean(message):
+        raise ValidationError(f"message: строка до {MESSAGE_LIMIT} знаков без нулевых символов")
+    return {"passed": passed, "timeout": timeout, "message": message}
