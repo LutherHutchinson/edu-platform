@@ -1,7 +1,9 @@
 from uuid import UUID
 
-from modules.assessment.contracts import COMPLETED, CriterionResultRef, ResultRef
-from modules.assessment.exceptions import NotFound, ValidationError
+from modules.assessment.access import require_service
+from modules.assessment.comparison import matches
+from modules.assessment.contracts import ACTIVE, COMPLETED, CheckRef, CriterionResultRef, ResultRef
+from modules.assessment.exceptions import Conflict, NotFound, ValidationError
 from modules.assessment.models import AssessmentRun, Grade
 from modules.assignments import queries as assignments
 
@@ -51,8 +53,60 @@ def _grade(submission):
 
 
 def get_checks(actor, run):
-    raise NotImplementedError
+    """Скрытые запросы активного запуска для службы; эталона здесь нет."""
+    row, tests = _active(actor, run)
+    return tuple(CheckRef(c["key"], tests[c["key"]]["query"]) for c in row.criteria_version.criteria)
 
 
 def judge(actor, run, results):
-    raise NotImplementedError
+    """Исход по каждому критерию из результатов запросов; сбой инфраструктуры не оценивается."""
+    row, tests = _active(actor, run)
+    keys = [c["key"] for c in row.criteria_version.criteria]
+    if not isinstance(results, dict) or set(results) != set(keys):
+        raise ValidationError("результаты: ровно по одному на каждый критерий")
+    ordered = row.criteria_version.comparison_options.get("ordered", False)
+    return {key: _verdict(tests[key]["expected"], _result(results[key]), ordered) for key in keys}
+
+
+def _active(actor, run):
+    require_service(actor)
+    row = AssessmentRun.objects.select_related("criteria_version__test_set").filter(uuid=run).first()
+    if row is None:
+        raise NotFound("run not found")
+    if row.status not in ACTIVE:
+        raise Conflict("the run is not active")
+    return row, row.criteria_version.test_set.manifest
+
+
+def _result(item):
+    if not isinstance(item, dict) or item.get("status") not in _JUDGED:
+        raise ValidationError("результат запроса: статус succeeded, sql_error или cancelled")
+    status, code = item["status"], item.get("error_code")
+    if status == "cancelled" and code != "timeout":
+        raise ValidationError("отмена не по лимиту времени не оценивается")
+    if status == "succeeded" and not _table(item):
+        raise ValidationError("результат запроса: columns, rows, truncated")
+    return item
+
+
+def _table(item):
+    rows, cols = item.get("rows"), item.get("columns")
+    return (
+        isinstance(cols, list)
+        and isinstance(rows, list)
+        and type(item.get("truncated")) is bool
+        and all(isinstance(r, list) for r in rows)
+    )
+
+
+def _verdict(expected, item, ordered):
+    if item["status"] == "cancelled":
+        return {"passed": False, "timeout": True, "message": "Превышен лимит времени выполнения"}
+    if item["status"] == "sql_error":
+        return {"passed": False, "timeout": False, "message": "Запрос завершился ошибкой"}
+    if item["truncated"] or not matches(expected, item, ordered):
+        return {"passed": False, "timeout": False, "message": "Результат не совпал с ожидаемым"}
+    return {"passed": True, "timeout": False, "message": "Проверка пройдена"}
+
+
+_JUDGED = ("succeeded", "sql_error", "cancelled")
