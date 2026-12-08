@@ -77,7 +77,7 @@ items:
   title: Отправка с состоянием БД
   depends_on:
   - WORK-M0-009
-  status: blocked
+  status: done
   acceptance: G1-06 verified; требования из раздела WORK-POC-06 в WORK-CR-004
 - id: WORK-M1A-003
   title: Автоматическая оценка
