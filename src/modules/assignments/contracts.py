@@ -115,3 +115,4 @@ class GradingTerms:
     accepted_at: datetime
     due_at: datetime | None
     late_policy: LatePolicyRef | None
+    enrollment: UUID | None

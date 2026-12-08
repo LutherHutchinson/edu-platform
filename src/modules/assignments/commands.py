@@ -444,6 +444,7 @@ def _create_submission(actor, row, snapshot):
         idempotency_key=row.submit_key,
         payload_hash=submit.payload_hash(row, digest),
         accepted_at=row.submit_accepted_at,
+        enrollment=enrollment,
         engine=row.assignment_version.engine,
         engine_version=row.assignment_version.engine_version,
         manifest={"snapshot": str(snap.uuid), "draft_hash": digest},

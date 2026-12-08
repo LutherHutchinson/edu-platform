@@ -75,3 +75,15 @@ def _uuid(value):
     if not isinstance(value, UUID):
         raise ValidationError("идентификатор должен быть UUID")
     return value
+
+
+def start_run(actor, submission):
+    raise NotImplementedError
+
+
+def record_result(actor, run, outputs):
+    raise NotImplementedError
+
+
+def record_failure(actor, run, kind):
+    raise NotImplementedError

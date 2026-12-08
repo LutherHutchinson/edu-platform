@@ -19,3 +19,7 @@ def counted_grade(actor, enrollment, assignment):
         if best is None or rev.final_score > best.final_score:
             best = rev
     return best.to_grade_ref() if best else None
+
+
+def get_result(actor, submission):
+    raise NotImplementedError

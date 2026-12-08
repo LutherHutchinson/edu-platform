@@ -13,6 +13,7 @@ LATE_POLICY = "late_policy"
 ATTEMPT = "attempt"
 CRITERIA_VERSION = "criteria_version"
 GRADE = "grade"
+ASSESSMENT_RUN = "assessment_run"
 LECTURE = "lecture"
 ARTICLE = "article"
 

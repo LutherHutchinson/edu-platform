@@ -72,7 +72,7 @@ def clear_assessment():
     with connection.cursor() as cur:
         if "assessment_grade" in connection.introspection.table_names(cur):
             # неизменяемые таблицы триггер не даёт чистить даже владельцу
-            for table in ("graderevision", "grade", "testset", "criteriaversion"):
+            for table in ("criterionresult", "assessmentrun", "graderevision", "grade", "testset", "criteriaversion"):
                 cur.execute(f"ALTER TABLE assessment_{table} DISABLE TRIGGER USER")
                 cur.execute(f"DELETE FROM assessment_{table}")
                 cur.execute(f"ALTER TABLE assessment_{table} ENABLE TRIGGER USER")

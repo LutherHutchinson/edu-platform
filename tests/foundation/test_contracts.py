@@ -17,11 +17,6 @@ DEFERRED = {
     "save_script",
     # execution: команды появляются срезами WORK-M1A-013
     "has_open_transaction",
-    # assessment: запуски и результаты проверки в срезе 3 WORK-M1A-003
-    "start_run",
-    "record_result",
-    "record_failure",
-    "get_result",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}

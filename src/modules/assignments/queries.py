@@ -65,6 +65,7 @@ def get_grading_terms(actor, submission):
         row.accepted_at,
         row.due_at,
         policy,
+        row.enrollment,
     )
 
 

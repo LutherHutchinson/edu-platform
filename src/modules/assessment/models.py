@@ -2,7 +2,18 @@ from uuid import uuid4
 
 from django.db import models
 
-from modules.assessment.contracts import AUTO, MANUAL, SOURCES, CriteriaRef, CriterionRef, GradeRef
+from modules.assessment.contracts import (
+    AUTO,
+    MANUAL,
+    QUEUED,
+    RUN_STATUSES,
+    SOURCES,
+    TECHNICAL_FAILURE,
+    CriteriaRef,
+    CriterionRef,
+    GradeRef,
+    RunRef,
+)
 
 # ссылки на другие модули хранятся как uuid без внешних ключей, целостность держат команды
 
@@ -38,6 +49,46 @@ class TestSet(models.Model):
     manifest = models.JSONField()
 
 
+class AssessmentRun(models.Model):
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    submission = models.UUIDField()
+    number = models.PositiveIntegerField()
+    criteria_version = models.ForeignKey(CriteriaVersion, on_delete=models.PROTECT, related_name="+")
+    status = models.CharField(max_length=20, default=QUEUED)
+    execution_job = models.UUIDField(null=True)
+    failure_kind = models.CharField(max_length=50, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["submission", "number"], name="assessment_run_number"),
+            models.CheckConstraint(condition=_in("status", RUN_STATUSES), name="assessment_run_status"),
+            models.CheckConstraint(
+                condition=models.Q(status=TECHNICAL_FAILURE, failure_kind__gt="")
+                | ~models.Q(status=TECHNICAL_FAILURE) & models.Q(failure_kind=""),
+                name="assessment_run_failure_kind",
+            ),
+        ]
+
+    def to_ref(self):
+        return RunRef(self.uuid, self.submission, self.number, self.status, self.criteria_version.uuid)
+
+
+class CriterionResult(models.Model):
+    """Только добавляется; запроса и эталона здесь нет."""
+
+    run = models.ForeignKey(AssessmentRun, on_delete=models.PROTECT, related_name="results")
+    criterion_key = models.CharField(max_length=64)
+    passed = models.BooleanField()
+    timed_out = models.BooleanField(default=False)
+    score = models.DecimalField(max_digits=9, decimal_places=6)
+    public_message = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "criterion_key"], name="assessment_result_key")]
+
+
 class Grade(models.Model):
     uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -58,7 +109,8 @@ class GradeRevision(models.Model):
     number = models.PositiveIntegerField()
     source = models.CharField(max_length=8)
     run = models.UUIDField(null=True)
-    raw_score = models.DecimalField(max_digits=7, decimal_places=2)
+    # сырой балл хранится с шестью знаками: итог считается по неокруглённому значению
+    raw_score = models.DecimalField(max_digits=9, decimal_places=6)
     penalty_percent = models.DecimalField(max_digits=12, decimal_places=6)
     final_score = models.DecimalField(max_digits=7, decimal_places=2)
     reason = models.TextField(blank=True)
