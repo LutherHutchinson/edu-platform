@@ -26,7 +26,7 @@
 | TestSet | criteria_version, manifest | неизменяем; студенческим ролям и runner с решением недоступен | AC-010-05 |
 | AssessmentRun | submission, number, criteria_version, status, execution_job, failure_kind | unique submission и number; status: queued, running, completed, technical_failure | AC-010-01, 09, 13 |
 | CriterionResult | run, criterion_key, passed, score, public_message | unique run и criterion_key; без эталона и тестовых данных | AC-010-04 |
-| Grade | submission, current_revision | submission уникален | AC-010-14 |
+| Grade | submission, enrollment, assignment, current_revision | submission уникален; enrollment и assignment (uuid) нужны, чтобы найти оценки пары для зачётной; ссылки на другие модули это uuid без внешних ключей | AC-010-14 |
 | GradeRevision | grade, number, source, run, raw_score, penalty_percent, final_score, reason, author | только добавление; unique grade и number; run уникален; source: auto, manual; для manual обязательны reason и author | AC-010-03, 07, 13, 15 |
 
 Remark в M1a не создаётся: замечания нужны проекту (M1b).

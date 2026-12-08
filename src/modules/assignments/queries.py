@@ -30,3 +30,11 @@ def _reviews(actor, row):
         return courses.teaches(actor, row.attempt.user_id, row.attempt.offering_id)
     except Forbidden:
         return False
+
+
+def get_version(actor, assignment_version):
+    raise NotImplementedError
+
+
+def get_grading_terms(actor, submission):
+    raise NotImplementedError
