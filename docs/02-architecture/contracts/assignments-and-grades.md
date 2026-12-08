@@ -20,9 +20,9 @@
 ## assessment
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| publish_criteria(assignment_version, criteria, tests, options) | роль content | неизменяемые CriteriaVersion и TestSet | conflict, validation | AC-010-11, 12 |
+| publish_criteria(assignment_version, criteria, tests, options) | роль content | неизменяемые CriteriaVersion и TestSet; критерий PostgreSQL это ключ, вес, запрос проверки и эталонный результат, правила сравнения (порядок строк, дубликаты) в `options` | conflict, validation | AC-010-11, 12 |
 | start_run(submission) | сервисная роль, повторно преподаватель | AssessmentRun; на повтор доставки тот же запуск | conflict | AC-010-01, 09, 13; AC-009-03 |
-| record_result(run, outputs) | сервисная роль | CriterionResult и автоматическая ревизия; ручную ревизию не перекрывает | conflict | AC-010-01, 02, 04, 10, 12, 13, 15, 16, 17, 18, 19, 20, 22 |
+| record_result(run, outputs) | сервисная роль | `outputs` это исходы по ключам критериев закреплённой версии (`passed`, `timeout`, публичное сообщение); баллы по весам и итог по политике считает команда; CriterionResult и автоматическая ревизия; ручную ревизию не перекрывает | conflict | AC-010-01, 02, 04, 10, 12, 13, 15, 16, 17, 18, 19, 20, 22 |
 | record_failure(run, kind) | сервисная роль | technical_failure без ревизии | | AC-010-09 |
 | revise_grade(grade, final_score, reason, expected_number) | преподаватель области | ручная ревизия | forbidden, validation, version_conflict | AC-010-03, 06, 07, 08, 14 |
 | get_result(submission) | владелец, преподаватель области | баллы и публичные сообщения; тестов и эталона нет | | AC-010-04, 05; AC-002-02 |

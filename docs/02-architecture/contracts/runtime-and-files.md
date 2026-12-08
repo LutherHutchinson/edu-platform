@@ -30,7 +30,7 @@
 ## execution
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| run(environment, expected_generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
+| run(environment, expected_generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки (назначение `assessment` только над средой вида `check`) | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
 | get(execution) | автор запуска | статус и результат; при unknown сверка с runner | | AC-007-02, 06, 11 |
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
 | open_session(environment, expected_generation) | владелец | SessionRef: SQLSession с TTL | version_conflict, rate_limited, unavailable | AC-007-03, 12, 16 |
