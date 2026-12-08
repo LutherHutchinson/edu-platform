@@ -11,6 +11,8 @@ SQL_SESSION = "sql_session"
 ASSIGNMENT = "assignment"
 LATE_POLICY = "late_policy"
 ATTEMPT = "attempt"
+CRITERIA_VERSION = "criteria_version"
+GRADE = "grade"
 LECTURE = "lecture"
 ARTICLE = "article"
 

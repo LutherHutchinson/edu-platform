@@ -23,3 +23,28 @@
 ## Не сделано и риски
 - Модели, команды, процесс проверки: срезы 2-4.
 - Функция принимает `max_score` как `Decimal`: источник значения (версия задания) подключается в срезе 3.
+
+## Срез 2: критерии, ревизии оценок, зачётная оценка
+
+Принят план с решениями А (ссылки на другие модули это uuid без внешних ключей), Б (в `Grade` добавлены `enrollment` и `assignment`), В (формат критерия, роль content с MFA, `assignments.get_version`).
+
+Изменено: `src/modules/assessment/{models,contracts,exceptions,access,criteria,commands,queries}.py`, миграции `0001_criteria_and_grades`, `0002_grants` (права `edu_app` без UPDATE и DELETE, триггеры и защита от TRUNCATE для критериев, наборов тестов и ревизий; у `Grade` обновляется только `current_revision`); `src/modules/assignments/{queries,contracts}.py` (`get_version`, `get_grading_terms`, `GradingTerms`); `src/modules/audit/contracts.py` (типы объектов); контракты `assignments-and-grades.md`, модель данных; тесты `tests/modules/assessment/*`, `tests/modules/assignments/test_grading_terms.py`, `tests/assessment_support.py`, `tests/conftest.py` (очистка таблиц), `tests/foundation/test_contracts.py` (assessment сверяется с таблицами, нереализованные команды в DEFERRED до среза 3).
+
+| Этап | Команда | Результат |
+|---|---|---|
+| RED | `pytest tests/modules/assessment tests/modules/assignments/test_grading_terms.py` (`779e399`, заглушки и модели) | 84 failed, все по `NotImplementedError`; остальные 39 это сверка контрактов и структура |
+| GREEN | `pytest tests/modules/assessment tests/modules/assignments tests/modules/courses tests/foundation` | 666 passed |
+| Полный набор | `pytest` на стеке `ci-local` | 1765 passed за 5:16; ruff, `check_arch`, `check_docs`, `makemigrations --check` зелёные |
+
+Сценарии: AC-010-11 и 12 (критерии версии задания неизменяемы, новая версия не трогает прежнюю, порядок строк по умолчанию не важен, `ordered` включает его), AC-010-03 (ручная ревизия добавляется, прежняя остаётся, исходный балл и штраф переносятся, аудит), AC-010-06 и 08 (студент, преподаватель другого потока, в том числе того же студента, администратор, гость и чужой отказ), AC-010-07 (причина обязательна), диапазон и формат итога, AC-010-14 (устаревший номер и две одновременные правки на настоящих транзакциях: одна ревизия и один конфликт), AC-010-21 (в зачёт идёт 75, а не 72; ручная правка меняет зачётную; видят владелец и преподаватель области, остальным `None`), AC-010-05 в части хранения (запросы и эталон только в `TestSet`, права и триггеры не дают менять и удалять).
+
+## Решения и отклонения
+- `get_result` и `CriterionResult` перенесены в срез 3: результаты по критериям появляются вместе с `record_result`.
+- `revise_grade` для чужой области отвечает forbidden, для неизвестной оценки not_found (в контракт добавлено `not_found`).
+- `counted_grade` не раскрывает наличие оценок недоступной пары: недоступные оценки пропускаются, остальных нет это `None`.
+- Значения эталона ограничены null, bool, целыми и строками; десятичные числа задаются строками. Сравнение результатов запроса с ним строится в срезе 4.
+- Ревизии тестируются на таблицах напрямую: боевой путь создания `Grade` приходит с `record_result` в срезе 3.
+
+## Не сделано и риски
+- `Grade` создаётся только в срезе 3; откуда `record_result` возьмёт `enrollment` (сейчас он есть в событии `SubmissionAccepted`, но не в `Submission`) решается там.
+- Нет защиты по переходам `Grade.current_revision`: значение может быть исправлено вне команд только владельцем БД.

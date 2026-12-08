@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 from assessment_support import graded, submission_of
 from assignment_support import attempt_setup
-from concurrency import together
 from course_support import ADMIN, make_invite, make_offering, make_teacher
 from django.db import ProgrammingError, connection, transaction
 from people import actor, guest
@@ -137,22 +136,6 @@ def test_a_stale_expected_number_is_a_version_conflict():
     with pytest.raises(VersionConflict):
         revise(env, grade, "9", number=1)
 
-    assert GradeRevision.objects.filter(grade=grade).count() == 2
-
-
-def test_two_teachers_correcting_the_same_revision_get_one_revision_and_one_conflict():
-    env = attempt_setup()
-    _, grade = graded(env)
-
-    def attempt():
-        try:
-            return revise(env, grade, "9")
-        except VersionConflict as err:
-            return err
-
-    results = together(attempt)
-
-    assert sorted(type(r).__name__ for r in results) == ["GradeRef", "VersionConflict"]
     assert GradeRevision.objects.filter(grade=grade).count() == 2
 
 

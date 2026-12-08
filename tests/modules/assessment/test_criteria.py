@@ -204,6 +204,7 @@ def test_published_criteria_and_tests_cannot_be_changed_or_deleted(statement):
     publish_criteria(env, ref)
 
     with pytest.raises(ProgrammingError), transaction.atomic(), connection.cursor() as cur:
+        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
         cur.execute(statement)
 
     assert CriteriaVersion.objects.count() == 1
