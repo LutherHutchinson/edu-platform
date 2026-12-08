@@ -241,3 +241,7 @@ def _may_check(actor, snap):
     if actor.user_uuid is None:
         return False
     return snap.environment.workspace.owner_id == actor.user_uuid or (actor.has_role("teacher") and actor.mfa_passed)
+
+
+def drop_check_copy(actor, environment):
+    raise NotImplementedError

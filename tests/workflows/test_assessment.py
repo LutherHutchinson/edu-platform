@@ -1,0 +1,256 @@
+"""Процесс автоматической проверки на настоящем runner и кластере (WORK-M1A-003, срез 4б)."""
+
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from assessment_support import service, submission_of
+from cluster_support import clean_cluster, db_of, prov  # noqa: F401
+from submit_support import accept, accepted_events, ready_attempt, run, student_sql
+
+from modules.assessment import commands as assessment
+from modules.assessment import queries as results
+from modules.assessment.models import AssessmentRun, Grade, GradeRevision
+from modules.assignments import queries as assignments
+from modules.assignments.models import AssignmentVersion, Submission
+from modules.audit.models import AuditEvent
+from modules.environments.models import EnvironmentGeneration
+from modules.execution import queries as execution
+from modules.execution.exceptions import NotFound
+from modules.execution.models import ExecutionJob
+from modules.operations import registry, worker
+from modules.operations.models import Operation
+from workflows import assessment as process
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
+
+QUERY_MARK = "hidden-marker-91"
+REFERENCE_MARK = "ref-marker-55"
+
+HIDDEN = {
+    "count": {
+        "query": f"SELECT count(*) AS total FROM mark /* {QUERY_MARK} */",
+        "expected": {"columns": ["total"], "rows": [[1]]},
+    },
+    "has_one": {"query": "SELECT n FROM mark WHERE n = 1", "expected": {"columns": ["n"], "rows": [[1]]}},
+}
+
+
+@pytest.fixture(autouse=True)
+def enabled(settings, serve):
+    settings.SUBMIT_WITH_DB_ENABLED = True
+    settings.ASSESSMENT_ENABLED = True
+    serve()
+
+
+@pytest.fixture(autouse=True)
+def provisioning(monkeypatch):
+    """Ожидание готовности копии отдаёт управление воркеру провижининга, как это делает Celery."""
+
+    def pause(seconds):
+        for op in Operation.objects.filter(kind="environments.provision", status="queued"):
+            worker.execute(op.uuid)
+
+    monkeypatch.setattr(process, "pause", pause)
+
+
+def submitted(extra=(), hidden=None):
+    env, ref, box = ready_attempt()
+    student_sql(db_of(box), "CREATE TABLE mark (n int)", "INSERT INTO mark VALUES (1)", *extra)
+    sub = Submission.objects.get(uuid=run(accept(env, ref)).result_ref)
+    version = AssignmentVersion.objects.get(assignment__uuid=env.assignment.uuid).uuid
+    criteria = [{"key": "count", "weight": "3", "title": "Число"}, {"key": "has_one", "weight": "7", "title": "Строка"}]
+    assessment.publish_criteria(env.author, version, criteria, hidden or HIDDEN, {})
+    return env, sub
+
+
+def begin(sub):
+    payload = {"submission": str(sub.uuid), "enrollment": str(uuid4()), "assignment": str(uuid4())}
+    process.on_accepted(uuid4(), payload)
+    return Operation.objects.get(kind="assessment.check", idempotency_key=f"check:{sub.uuid}")
+
+
+def checked(**kw):
+    env, sub = submitted(**kw)
+    return env, sub, run(begin(sub))
+
+
+def max_score(sub):
+    return assignments.get_grading_terms(service(), sub.uuid).max_score
+
+
+def copy_env(sub):
+    return EnvironmentGeneration.objects.get(environment__workspace__kind="check")
+
+
+def test_the_accepted_event_starts_one_check_even_when_delivered_twice(monkeypatch):
+    env, sub = submitted()
+    event = accepted_events().get()
+    monkeypatch.setattr(registry, "_kinds", {})
+    monkeypatch.setattr(registry, "_subscribers", {})
+    monkeypatch.setattr(process, "_registered", False)
+    process.register()
+
+    for _ in range(2):
+        worker.deliver(event.event_id, event.type, event.payload)
+
+    assert Operation.objects.filter(kind="assessment.check").count() == 1
+    assert Operation.objects.get(kind="assessment.check").idempotency_key == f"check:{sub.uuid}"
+
+
+def test_nothing_starts_while_assessment_is_off(settings):
+    settings.ASSESSMENT_ENABLED = False
+    _, sub = submitted()
+
+    process.on_accepted(uuid4(), {"submission": str(sub.uuid)})
+
+    assert not Operation.objects.filter(kind="assessment.check").exists()
+
+
+# AC-010-01, 02
+def test_equal_behaviour_gets_the_full_score_from_the_real_runner():
+    env, sub, done = checked()
+
+    assert (done.status, done.result_ref) == ("succeeded", "completed")
+    got = results.get_result(env.student, sub.uuid)
+    assert got.status == "completed"
+    assert [(c.key, c.passed, c.timed_out) for c in got.criteria] == [("count", True, False), ("has_one", True, False)]
+    assert got.grade.final_score == max_score(sub)
+
+
+def test_a_failed_criterion_costs_its_weight():
+    env, sub, done = checked(extra=("INSERT INTO mark VALUES (2)",))
+
+    got = results.get_result(env.student, sub.uuid)
+    assert done.result_ref == "completed"
+    assert [(c.key, c.passed) for c in got.criteria] == [("count", False), ("has_one", True)]
+    assert got.grade.final_score == (max_score(sub) * Decimal("0.7")).quantize(Decimal("0.01"))
+
+
+# AC-010-04
+def test_an_sql_error_fails_only_its_criterion():
+    hidden = HIDDEN | {"has_one": {"query": "SELECT * FROM missing_table", "expected": {"columns": ["n"], "rows": []}}}
+
+    env, sub, done = checked(hidden=hidden)
+
+    got = results.get_result(env.student, sub.uuid)
+    assert (done.result_ref, got.status) == ("completed", "completed")
+    assert [(c.key, c.passed, c.timed_out) for c in got.criteria] == [("count", True, False), ("has_one", False, False)]
+    assert "missing_table" not in repr(got)
+
+
+# AC-010-10
+def test_a_slow_query_is_a_timeout_of_the_solution(settings):
+    settings.EXECUTION = {**settings.EXECUTION, "timeout_ms": 300}
+    hidden = HIDDEN | {"has_one": {"query": "SELECT pg_sleep(30)", "expected": {"columns": ["pg_sleep"], "rows": []}}}
+
+    env, sub, done = checked(hidden=hidden)
+
+    got = results.get_result(env.student, sub.uuid)
+    assert (done.result_ref, got.status) == ("completed", "completed")
+    assert [(c.key, c.passed, c.timed_out) for c in got.criteria] == [("count", True, False), ("has_one", False, True)]
+
+
+def test_the_check_copy_is_closed_and_its_database_dropped_after_the_result():
+    env, sub, _ = checked()
+    gen = copy_env(sub)
+
+    assert gen.environment.status == "archived"
+    drop = Operation.objects.get(kind="environments.drop", idempotency_key=f"drop:{gen.uuid}")
+    worker.execute(drop.uuid)
+    assert not prov.exists(gen.db_name)
+
+
+# AC-010-09
+def test_an_unreachable_runner_is_a_technical_failure_without_a_grade(settings):
+    env, sub = submitted()
+    settings.RUNNER_URL = "http://127.0.0.1:9"
+
+    done = run(begin(sub))
+
+    row = AssessmentRun.objects.get(submission=sub.uuid)
+    assert (done.status, done.result_ref) == ("succeeded", "technical_failure")
+    assert (row.status, row.failure_kind) == ("technical_failure", "runner_unavailable")
+    assert not Grade.objects.filter(submission=sub.uuid).exists()
+    assert copy_env(sub).environment.status == "archived"
+
+
+def test_a_submission_without_a_snapshot_is_a_technical_failure():
+    env, sub = submitted()
+    bare = submission_of(env, snapshot=None)
+
+    done = run(begin(bare))
+
+    row = AssessmentRun.objects.get(submission=bare.uuid)
+    assert (done.result_ref, row.failure_kind) == ("technical_failure", "no_snapshot")
+    assert not Grade.objects.filter(submission=bare.uuid).exists()
+
+
+# решение В: копия не успела стать готовой
+def test_a_copy_that_never_gets_ready_fails_the_delivery_and_the_last_one_records_a_failure(monkeypatch):
+    env, sub = submitted()
+    op = begin(sub)
+    monkeypatch.setattr(process, "READY_WAIT", 0.2)
+    monkeypatch.setattr(process, "pause", lambda seconds: None)
+
+    with pytest.raises(process.NotReady):
+        process.run(op.to_ref(), 1)
+    assert AssessmentRun.objects.get(submission=sub.uuid).status == "queued"
+
+    assert process.run(op.to_ref(), process.ATTEMPTS) == "technical_failure"
+    row = AssessmentRun.objects.get(submission=sub.uuid)
+    assert (row.status, row.failure_kind) == ("technical_failure", "copy_unavailable")
+
+
+# AC-010-13
+def test_a_repeated_delivery_after_the_result_changes_nothing():
+    env, sub, done = checked()
+
+    again = process.run(Operation.objects.get(uuid=done.uuid).to_ref(), 2)
+
+    assert again == "completed"
+    assert GradeRevision.objects.filter(grade__submission=sub.uuid).count() == 1
+    assert AssessmentRun.objects.filter(submission=sub.uuid).count() == 1
+
+
+def test_reconcile_finds_the_finished_run():
+    env, sub = submitted()
+    op = begin(sub)
+    assert process.reconcile(op.to_ref()).state == "not_done"
+
+    run(op)
+
+    assert process.reconcile(op.to_ref()).state == "done"
+
+
+def test_a_failed_run_is_restarted_by_the_teacher_not_by_a_new_delivery(settings):
+    env, sub = submitted()
+    settings.RUNNER_URL = "http://127.0.0.1:9"
+    run(begin(sub))
+
+    again = process.run(Operation.objects.get(kind="assessment.check").to_ref(), 2)
+
+    assert again == "technical_failure"
+    assert AssessmentRun.objects.filter(submission=sub.uuid).count() == 1
+
+
+# AC-010-05
+def test_the_student_surfaces_hold_neither_the_hidden_queries_nor_the_reference():
+    hidden = HIDDEN | {
+        "has_one": {
+            "query": "SELECT n::text AS n FROM mark",
+            "expected": {"columns": ["n"], "rows": [[REFERENCE_MARK]]},
+        }
+    }
+    env, sub, done = checked(hidden=hidden)
+
+    job = ExecutionJob.objects.get(purpose="assessment", sql__contains=QUERY_MARK)
+    with pytest.raises(NotFound):
+        execution.get(env.student, job.uuid)
+    visible = [
+        repr(results.get_result(env.student, sub.uuid)),
+        repr(list(AuditEvent.objects.values())),
+        repr(list(Operation.objects.values())),
+    ]
+    for text in visible:
+        assert QUERY_MARK not in text and REFERENCE_MARK not in text

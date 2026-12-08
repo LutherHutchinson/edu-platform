@@ -1,6 +1,7 @@
 import pytest
 from django.db import connection
 from django.test.utils import setup_databases, teardown_databases
+from runner_env import Runner
 
 
 @pytest.fixture(scope="session")
@@ -134,3 +135,29 @@ def committed(django_db_setup, django_db_blocker):
         clear_environments()
         clear_identity()
         clear_operations()
+
+
+@pytest.fixture
+def runner(tmp_path):
+    started = []
+
+    def start(**options):
+        item = Runner(tmp_path / f"registry{len(started)}.sqlite", **options)
+        started.append(item)
+        return item
+
+    yield start
+    for item in started:
+        item.stop()
+
+
+@pytest.fixture
+def serve(runner, settings):
+    """Запускает runner и направляет на него платформу."""
+
+    def start(**options):
+        srv = runner(**options)
+        settings.RUNNER_URL = srv.url
+        return srv
+
+    return start
