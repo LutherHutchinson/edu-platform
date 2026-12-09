@@ -13,6 +13,7 @@ from modules.audit.contracts import ENVIRONMENT, ObjectRef
 from modules.environments import snapshots
 from modules.environments.access import owned
 from modules.environments.contracts import (
+    ARCHIVED,
     CHECK,
     FAILED,
     KINDS,
@@ -241,3 +242,21 @@ def _may_check(actor, snap):
     if actor.user_uuid is None:
         return False
     return snap.environment.workspace.owner_id == actor.user_uuid or (actor.has_role("teacher") and actor.mfa_passed)
+
+
+def drop_check_copy(actor, environment):
+    """Закрытие проверочной копии службой: среда archived, база удаляется операцией; повтор безопасен."""
+    if not actor.has_role("service"):
+        raise NotFound("environment is not available")
+    env = owned(actor, environment)
+    if env.workspace.kind != CHECK:
+        raise NotFound("environment is not available")
+    with transaction.atomic():
+        row = Environment.objects.select_for_update().get(pk=env.pk)
+        if row.status != ARCHIVED:
+            Environment.objects.filter(pk=row.pk).update(status=ARCHIVED, version=F("version") + 1, updated_at=Now())
+            audit.record(actor, "environment.check_copy_dropped", ObjectRef(ENVIRONMENT, env.uuid), "check copy", {})
+        gen = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation)
+        key = f"drop:{gen.uuid}"
+        operations.begin(actor, DROP, key, _digest(key))
+    return Environment.objects.select_related("workspace").get(pk=env.pk).to_ref()

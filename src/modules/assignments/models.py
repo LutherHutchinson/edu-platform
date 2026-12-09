@@ -283,6 +283,8 @@ class Submission(models.Model):
     idempotency_key = models.CharField(max_length=100)
     payload_hash = models.CharField(max_length=64)
     accepted_at = models.DateTimeField()
+    # зачисление на момент приёма; пусто только у записей до WORK-M1A-003
+    enrollment = models.UUIDField(null=True)
     engine = models.CharField(max_length=50)
     engine_version = models.CharField(max_length=50)
     manifest = models.JSONField()

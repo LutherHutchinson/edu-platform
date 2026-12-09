@@ -14,19 +14,23 @@
 | fail_submit(operation, reason) | сервисная роль | попытка снова in_progress, `submit_accepted_at` и хеш черновика остаются; reason это короткий код; при сбое по вине студента (`snapshot_refused`) время запроса и хеш сбрасываются; повтор безопасен | | AC-009-09, 20 |
 | can_review(actor, submission) | модули | входит ли отправка в область преподавателя | | AC-010-03, 06; AC-012-02 |
 | get_submission(submission) | владелец, преподаватель области | DTO без скрытых данных | | AC-009-04, 08, 12; AC-002-02 |
+| get_version(assignment_version) | роль content с MFA, сервисная роль | VersionRef версии задания | not_found, forbidden | AC-010-11 |
+| get_grading_terms(submission) | владелец, преподаватель области, сервисная роль | GradingTerms: задание, версия, максимум баллов, время приёма, срок, закреплённая политика опоздания и зачисление | not_found | AC-010-03, 16, 17 |
 
 Команд изменения и удаления Submission не существует. closed, too_late, attempts_exhausted, session_open это коды conflict.
 
 ## assessment
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| publish_criteria(assignment_version, criteria, tests, options) | роль content | неизменяемые CriteriaVersion и TestSet | conflict, validation | AC-010-11, 12 |
-| start_run(submission) | сервисная роль, повторно преподаватель | AssessmentRun; на повтор доставки тот же запуск | conflict | AC-010-01, 09, 13; AC-009-03 |
-| record_result(run, outputs) | сервисная роль | CriterionResult и автоматическая ревизия; ручную ревизию не перекрывает | conflict | AC-010-01, 02, 04, 10, 12, 13, 15, 16, 17, 18, 19, 20, 22 |
-| record_failure(run, kind) | сервисная роль | technical_failure без ревизии | | AC-010-09 |
-| revise_grade(grade, final_score, reason, expected_number) | преподаватель области | ручная ревизия | forbidden, validation, version_conflict | AC-010-03, 06, 07, 08, 14 |
-| get_result(submission) | владелец, преподаватель области | баллы и публичные сообщения; тестов и эталона нет | | AC-010-04, 05; AC-002-02 |
-| counted_grade(enrollment, assignment) | владелец, преподаватель области | максимум final_score действующих ревизий | | AC-010-21 |
+| publish_criteria(assignment_version, criteria, tests, options) | роль content | неизменяемые CriteriaVersion и TestSet; критерий PostgreSQL это ключ, вес, запрос проверки и эталонный результат, правила сравнения (порядок строк, дубликаты) в `options` | conflict, validation | AC-010-11, 12 |
+| start_run(submission) | сервисная роль, повторно преподаватель | AssessmentRun со статусом queued, закреплённый за версией критериев задания отправки; сервису повтор доставки отдаёт тот же запуск; преподаватель создаёт запуск n+1 только после завершённого запуска или технического сбоя; выключатель `ASSESSMENT_ENABLED` | conflict, forbidden, not_found, unavailable | AC-010-01, 09, 13; AC-009-03 |
+| record_result(run, outputs) | сервисная роль | `outputs` это исходы по ключам критериев закреплённой версии (`passed`, `timeout`, публичное сообщение); баллы по весам и итог по политике считает команда; CriterionResult и автоматическая ревизия; ручную ревизию не перекрывает | conflict | AC-010-01, 02, 04, 10, 12, 13, 15, 16, 17, 18, 19, 20, 22 |
+| record_failure(run, kind) | сервисная роль | technical_failure без ревизии и без оценки; `kind` это короткий код; повтор безопасен; после завершённого запуска conflict | conflict, validation, not_found | AC-010-09 |
+| revise_grade(grade, final_score, reason, expected_number) | преподаватель области | ручная ревизия: итог от нуля до максимума задания с двумя знаками, причина обязательна, исходный балл и штраф переносятся из текущей ревизии; `expected_number` это номер текущей ревизии | forbidden, not_found, validation, version_conflict | AC-010-03, 06, 07, 08, 14 |
+| get_result(submission) | владелец, преподаватель области | статус последнего запуска, баллы и публичные сообщения по критериям последнего завершённого запуска и текущая оценка; тестов и эталона нет; без запусков None | not_found | AC-010-04, 05; AC-002-02 |
+| counted_grade(enrollment, assignment) | владелец, преподаватель области | максимум final_score текущих ревизий по оценкам пары, доступным актору; ничего не доступно это None | | AC-010-21 |
+| get_checks(run) | только служба | ключи и тексты скрытых проверочных запросов активного запуска; эталона нет | not_found, conflict | AC-010-04, 05 |
+| judge(run, results) | только служба | сравнивает результаты запросов с эталоном и возвращает по ключу критерия passed, timeout и общее сообщение без текста СУБД и эталона; сбой инфраструктуры не оценивается | not_found, conflict, validation_error | AC-010-02, 04, 10, 12 |
 
 assessment не зависит от courses и проверяет область преподавателя через assignments.can_review.
 

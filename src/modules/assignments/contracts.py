@@ -102,3 +102,19 @@ class SubmissionRef:
     engine: str
     engine_version: str
     artifacts: tuple[ArtifactRef, ...]
+
+
+@dataclass(frozen=True)
+class GradingTerms:
+    """Условия оценки отправки: максимум, время приёма, срок и политика, закреплённые за ней."""
+
+    submission: UUID
+    assignment: UUID
+    assignment_version: UUID
+    max_score: Decimal
+    accepted_at: datetime
+    due_at: datetime | None
+    late_policy: LatePolicyRef | None
+    enrollment: UUID | None
+    user: UUID
+    snapshot: UUID | None

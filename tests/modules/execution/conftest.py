@@ -1,25 +1,11 @@
 import pytest
 from env_support import make_template, offering, student
-from runner_env import SCRIPT, Runner, make_database
+from runner_env import SCRIPT, make_database
 
 from modules.environments import commands as environments
 from modules.environments.contracts import READY, SANDBOX
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner
-
-
-@pytest.fixture
-def runner(tmp_path):
-    started = []
-
-    def start(**options):
-        item = Runner(tmp_path / f"registry{len(started)}.sqlite", **options)
-        started.append(item)
-        return item
-
-    yield start
-    for item in started:
-        item.stop()
 
 
 @pytest.fixture
@@ -59,15 +45,3 @@ def ready():
     yield make
     for name in names:
         prov.drop(name)
-
-
-@pytest.fixture
-def serve(runner, settings):
-    """Запускает runner и направляет на него платформу."""
-
-    def start(**options):
-        srv = runner(**options)
-        settings.RUNNER_URL = srv.url
-        return srv
-
-    return start

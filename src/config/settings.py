@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "modules.environments",
     "modules.execution",
     "modules.assignments",
+    "modules.assessment",
     "modules.knowledge",
 ]
 AUTH_USER_MODEL = "identity.User"
@@ -130,6 +131,8 @@ LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")
 
 # отправка с состоянием БД выключена, пока владелец не отметил G1-06 как verified
 SUBMIT_WITH_DB_ENABLED = os.environ.get("SUBMIT_WITH_DB_ENABLED") == "1"
+# автоматическая оценка выключена, пока критерий G1-07 не verified
+ASSESSMENT_ENABLED = os.environ.get("ASSESSMENT_ENABLED") == "1"
 
 # значения из эксперимента WORK-POC-06 и не продуктовые (OQ-W17): drain и весь freeze в секундах
 SNAPSHOTS = {

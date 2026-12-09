@@ -1,6 +1,7 @@
 import pytest
 from django.db import connection
 from django.test.utils import setup_databases, teardown_databases
+from runner_env import Runner
 
 
 @pytest.fixture(scope="session")
@@ -68,6 +69,16 @@ def clear_knowledge():
                 cur.execute(f"DELETE FROM knowledge_{table}")
 
 
+def clear_assessment():
+    with connection.cursor() as cur:
+        if "assessment_grade" in connection.introspection.table_names(cur):
+            # неизменяемые таблицы триггер не даёт чистить даже владельцу
+            for table in ("criterionresult", "assessmentrun", "graderevision", "grade", "testset", "criteriaversion"):
+                cur.execute(f"ALTER TABLE assessment_{table} DISABLE TRIGGER USER")
+                cur.execute(f"DELETE FROM assessment_{table}")
+                cur.execute(f"ALTER TABLE assessment_{table} ENABLE TRIGGER USER")
+
+
 def clear_assignments():
     with connection.cursor() as cur:
         if "assignments_assignment" in connection.introspection.table_names(cur):
@@ -116,6 +127,7 @@ def committed(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
+        clear_assessment()
         clear_assignments()
         clear_knowledge()
         clear_academic()
@@ -123,3 +135,29 @@ def committed(django_db_setup, django_db_blocker):
         clear_environments()
         clear_identity()
         clear_operations()
+
+
+@pytest.fixture
+def runner(tmp_path):
+    started = []
+
+    def start(**options):
+        item = Runner(tmp_path / f"registry{len(started)}.sqlite", **options)
+        started.append(item)
+        return item
+
+    yield start
+    for item in started:
+        item.stop()
+
+
+@pytest.fixture
+def serve(runner, settings):
+    """Запускает runner и направляет на него платформу."""
+
+    def start(**options):
+        srv = runner(**options)
+        settings.RUNNER_URL = srv.url
+        return srv
+
+    return start

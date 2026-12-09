@@ -9,7 +9,7 @@
 | LatePolicyVersion | offering, assignment, number, mode, percent_per_day, max_penalty, cap_percent, set_by | неизменяема; unique offering, assignment и number; mode: deduction, cap, manual; параметры заполнены строго по mode, проценты 0–100 | AC-003-14, 15, 16 |
 | Attempt | assignment, assignment_version, user, offering, number, status, environment, submit_accepted_at, submit_content_hash, submit_operation, submit_key, submit_terms | assignment дублируется ради ограничений и совпадает с версией; unique user, offering, assignment и number; одна незавершённая на user, offering и assignment; status: in_progress, submitting, submitted; submit_key это ключ идемпотентности принятого запроса отправки, по нему повтор находит свою Operation, а другой ключ получает conflict | AC-009-02, 07, 13, 14; AC-002-08 |
 | AttemptAnswer | attempt, slot, content, revision | unique attempt и slot; сохранение только с ожидаемой revision | AC-009-05; AC-003-11 |
-| Submission | attempt, idempotency_key, payload_hash, accepted_at, engine, engine_version, manifest, deadline, due_at, cutoff_at, late_policy, is_late | неизменяема; attempt уникален; unique attempt и idempotency_key | AC-009-01, 08, 13, 14, 17 |
+| Submission | attempt, idempotency_key, payload_hash, accepted_at, enrollment, engine, engine_version, manifest, deadline, due_at, cutoff_at, late_policy, is_late | неизменяема; attempt уникален; unique attempt и idempotency_key; enrollment (uuid зачисления на момент приёма) пуст только у записей до WORK-M1A-003 | AC-009-01, 08, 13, 14, 17 |
 | SubmissionArtifact | submission, kind, manifest_entry | неизменяема; kind: code, file, db_snapshot | AC-009-12 |
 
 Отправка идёт в три шага:
@@ -24,10 +24,10 @@
 |---|---|---|---|
 | CriteriaVersion | assignment_version, criteria, comparison_options, checksum | неизменяема; одна на AssignmentVersion | AC-010-11, 12 |
 | TestSet | criteria_version, manifest | неизменяем; студенческим ролям и runner с решением недоступен | AC-010-05 |
-| AssessmentRun | submission, number, criteria_version, status, execution_job, failure_kind | unique submission и number; status: queued, running, completed, technical_failure | AC-010-01, 09, 13 |
+| AssessmentRun | submission, number, criteria_version, status, execution_job, failure_kind | unique submission и number; status: queued, running, completed, technical_failure (running в M1a не ставится) | AC-010-01, 09, 13 |
 | CriterionResult | run, criterion_key, passed, score, public_message | unique run и criterion_key; без эталона и тестовых данных | AC-010-04 |
-| Grade | submission, current_revision | submission уникален | AC-010-14 |
-| GradeRevision | grade, number, source, run, raw_score, penalty_percent, final_score, reason, author | только добавление; unique grade и number; run уникален; source: auto, manual; для manual обязательны reason и author | AC-010-03, 07, 13, 15 |
+| Grade | submission, enrollment, assignment, current_revision | submission уникален; enrollment и assignment (uuid) нужны, чтобы найти оценки пары для зачётной; ссылки на другие модули это uuid без внешних ключей | AC-010-14 |
+| GradeRevision | grade, number, source, run, raw_score, penalty_percent, final_score, reason, author | только добавление; номера растут по максимуму, текущая указана в Grade; raw_score и штраф хранятся с шестью знаками, итог считается по неокруглённому баллу; unique grade и number; run уникален; source: auto, manual; для manual обязательны reason и author | AC-010-03, 07, 13, 15 |
 
 Remark в M1a не создаётся: замечания нужны проекту (M1b).
 

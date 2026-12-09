@@ -1,0 +1,185 @@
+import logging
+import time
+from hashlib import sha256
+from uuid import UUID, uuid4
+
+from django.conf import settings
+
+from modules.assessment import commands as assessment
+from modules.assessment import queries as checks
+from modules.assessment.contracts import COMPLETED, TECHNICAL_FAILURE
+from modules.assignments import queries as assignments
+from modules.assignments.contracts import SERVICE
+from modules.environments import commands as environments
+from modules.environments import queries as env_queries
+from modules.environments.contracts import FAILED, READY
+from modules.execution import commands as execution
+from modules.execution import queries as jobs
+from modules.execution.contracts import FINAL
+from modules.operations import commands as operations
+from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from shared.actor import ActorContext, Role
+
+log = logging.getLogger(__name__)
+
+KIND = "assessment.check"
+CONSUMER = "assessment.start"
+RESTART_CONSUMER = "assessment.restart"
+EVENT = "SubmissionAccepted"
+RESTART_EVENT = "AssessmentRunRequested"
+ATTEMPTS = 3
+# секунды: копия снимка строится в кластере, запрос идёт до лимита runner
+READY_WAIT = 120
+JOB_WAIT = 60
+_registered = False
+
+
+class NotReady(Exception):
+    """Копия не стала готовой за отведённое время; следующая доставка начнёт ожидание заново."""
+
+
+class CopyFailed(Exception):
+    pass
+
+
+def pause(seconds):
+    time.sleep(seconds)
+
+
+def register():
+    """Вид операции и подписка регистрируются при старте воркера; повторный вызов ничего не делает."""
+    global _registered
+    if _registered:
+        return
+    operations.register(KIND, run, reconcile, True)
+    operations.subscribe(EVENT, CONSUMER, on_accepted)
+    operations.subscribe(RESTART_EVENT, RESTART_CONSUMER, on_restart)
+    _registered = True
+
+
+def on_accepted(event_id, payload):
+    """Операция проверки по ключу отправки: повтор события не создаёт вторую."""
+    if not settings.ASSESSMENT_ENABLED:
+        return
+    key = f"check:{payload['submission']}"
+    operations.begin(_service(), KIND, key, sha256(key.encode()).hexdigest())
+
+
+def on_restart(event_id, payload):
+    """Перезапуск преподавателем исполняется операцией со своим ключом по номеру запуска."""
+    if not settings.ASSESSMENT_ENABLED:
+        return
+    key = f"check:{payload['submission']}:{payload['number']}"
+    operations.begin(_service(), KIND, key, sha256(key.encode()).hexdigest())
+
+
+def _submission(ref):
+    return UUID(ref.key.split(":")[1])
+
+
+def run(ref, attempt=1, beat=None):
+    """Копия снимка, скрытые запросы на runner, сравнение, оценка; сбой инфраструктуры оценки не даёт."""
+    submission = _submission(ref)
+    svc = _service()
+    started = assessment.start_run(svc, submission)
+    if started.status in (COMPLETED, TECHNICAL_FAILURE):
+        return started.status
+    terms = assignments.get_grading_terms(svc, submission)
+    # копия принадлежит студенту, но видит её и пишет в неё только служба проверки
+    owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
+    if terms.snapshot is None:
+        return _fail(svc, owner, started.uuid, "no_snapshot", [])
+    made = []
+    try:
+        return _check(svc, owner, started.uuid, terms.snapshot, beat, made)
+    except CopyFailed:
+        return _fail(svc, owner, started.uuid, "copy_unavailable", made)
+    except Exception as err:
+        if attempt < ATTEMPTS:
+            raise
+        kind = "copy_unavailable" if isinstance(err, NotReady) else "internal_error"
+        log.error("assessment gave up: run=%s kind=%s error=%s", started.uuid, kind, type(err).__name__)
+        return _fail(svc, owner, started.uuid, kind, made)
+
+
+def reconcile(ref):
+    """Итог читается из запуска; запуск создаётся, если его ещё не было, и это безопасно."""
+    status = assessment.start_run(_service(), _submission(ref)).status
+    if status in (COMPLETED, TECHNICAL_FAILURE):
+        return Outcome(DONE, status)
+    return Outcome(NOT_DONE)
+
+
+def _check(svc, owner, run_uuid, snapshot, beat, made):
+    box = environments.create_check_copy(owner, snapshot, run_uuid)
+    made.append(box.uuid)
+    _wait_ready(owner, box.uuid, beat)
+    outputs = {}
+    for item in checks.get_checks(svc, run_uuid):
+        out = _query(owner, box, f"assessment:{run_uuid}:{item.key}", item.query, beat)
+        if out is None:
+            return _fail(svc, owner, run_uuid, "runner_unavailable", made)
+        outputs[item.key] = out
+    assessment.record_result(svc, run_uuid, checks.judge(svc, run_uuid, outputs))
+    _drop(owner, made)
+    return COMPLETED
+
+
+def _wait_ready(owner, box, beat):
+    end = time.monotonic() + READY_WAIT
+    while True:
+        status = env_queries.get(owner, box).status
+        if status == READY:
+            return
+        if status == FAILED:
+            raise CopyFailed
+        if time.monotonic() > end:
+            raise NotReady
+        _tick(beat, 1)
+
+
+def _query(owner, box, key, sql, beat):
+    """Результат в формате judge; None, если исход неизвестен или runner не принял запрос."""
+    job = execution.run(owner, box.uuid, box.generation, sql, None, key)
+    end = time.monotonic() + JOB_WAIT
+    while job.status not in FINAL:
+        if time.monotonic() > end:
+            return None
+        _tick(beat, 0.2)
+        job = jobs.get(owner, job.uuid)
+    if job.status == "infra_error" or job.result is None:
+        return None
+    res = job.result
+    return {
+        "status": job.status,
+        "columns": res.columns,
+        "rows": res.rows,
+        "truncated": res.truncated,
+        "error_code": res.error_code,
+    }
+
+
+def _tick(beat, seconds):
+    pause(seconds)
+    if beat is not None:
+        beat()
+
+
+def _fail(svc, owner, run_uuid, kind, made):
+    assessment.record_failure(svc, run_uuid, kind)
+    _drop(owner, made)
+    return TECHNICAL_FAILURE
+
+
+def _drop(owner, made):
+    """Закрывает копию, только если эта доставка её создавала; повтор доставки сверяется через create_check_copy."""
+    for box in made:
+        try:
+            environments.drop_check_copy(owner, box)
+        except Exception:
+            # на оценку не влияет; оставшуюся копию уберёт уборка сред
+            log.exception("failed to drop a check copy: environment=%s", box)
+
+
+def _service():
+    return ActorContext(user_uuid=None, correlation_id=uuid4(), roles=(Role(SERVICE),))

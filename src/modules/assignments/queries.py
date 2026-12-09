@@ -1,12 +1,16 @@
+from uuid import UUID
+
+from modules.assignments.access import require_content
+from modules.assignments.contracts import SERVICE, GradingTerms
 from modules.assignments.exceptions import Forbidden, NotFound
-from modules.assignments.models import Submission
+from modules.assignments.models import AssignmentVersion, Submission
 from modules.courses import queries as courses
 
 
 def get_submission(actor, submission):
     """Отправка для владельца и преподавателя области; остальным тот же отказ, что и для неизвестной."""
     row = _row(submission)
-    if actor.user_uuid is None or (actor.user_uuid != row.attempt.user_id and not _reviews(actor, row)):
+    if actor.user_uuid is None or (not _owns(actor, row) and not _reviews(actor, row)):
         raise NotFound("submission not found")
     return row.to_ref()
 
@@ -17,7 +21,13 @@ def can_review(actor, submission):
 
 
 def _row(submission):
-    row = Submission.objects.select_related("attempt").filter(uuid=submission).first()
+    row = (
+        Submission.objects.select_related(
+            "attempt", "attempt__assignment", "attempt__assignment_version", "late_policy__assignment"
+        )
+        .filter(uuid=submission)
+        .first()
+    )
     if row is None:
         raise NotFound("submission not found")
     return row
@@ -30,3 +40,47 @@ def _reviews(actor, row):
         return courses.teaches(actor, row.attempt.user_id, row.attempt.offering_id)
     except Forbidden:
         return False
+
+
+def get_version(actor, assignment_version):
+    """Версия задания для роли content с MFA и сервисной роли."""
+    if not _is_service(actor):
+        require_content(actor)
+    row = AssignmentVersion.objects.select_related("assignment").filter(uuid=assignment_version).first()
+    if row is None:
+        raise NotFound("assignment version not found")
+    return row.to_ref()
+
+
+def get_grading_terms(actor, submission):
+    """Условия оценки отправки владельцу, преподавателю области и сервису; остальным отказ как для неизвестной."""
+    row = _row(submission)
+    if not _is_service(actor) and not _owns(actor, row) and not _reviews(actor, row):
+        raise NotFound("submission not found")
+    attempt = row.attempt
+    policy = row.late_policy.to_ref() if row.late_policy else None
+    return GradingTerms(
+        row.uuid,
+        attempt.assignment.uuid,
+        attempt.assignment_version.uuid,
+        attempt.assignment_version.max_score,
+        row.accepted_at,
+        row.due_at,
+        policy,
+        row.enrollment,
+        attempt.user_id,
+        _snapshot_of(row),
+    )
+
+
+def _is_service(actor):
+    return actor.user_uuid is None and actor.has_role(SERVICE)
+
+
+def _owns(actor, row):
+    return actor.user_uuid is not None and actor.user_uuid == row.attempt.user_id
+
+
+def _snapshot_of(row):
+    art = row.artifacts.filter(kind="db_snapshot").first()
+    return UUID(art.manifest_entry["snapshot"]) if art else None

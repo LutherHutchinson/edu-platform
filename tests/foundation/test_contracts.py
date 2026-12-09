@@ -59,6 +59,7 @@ def implemented(module):
         "environments",
         "execution",
         "assignments",
+        "assessment",
         "knowledge",
     ],
 )
