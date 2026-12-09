@@ -114,6 +114,9 @@ OPERATIONS_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_REDELIVER_AFTER", "3
 OPERATIONS_HEARTBEAT_EVERY = float(os.environ.get("OPERATIONS_HEARTBEAT_EVERY", "10"))
 # событие, отправленное давно и не доставленное, уходит снова: сообщение могло пропасть вместе с Redis
 OPERATIONS_EVENT_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_EVENT_REDELIVER_AFTER", "120"))
+# вид операции -> очередь; остальные идут в очередь по умолчанию. Проверка ждёт готовности копии,
+# а провижининг копии идёт в очереди по умолчанию: общий пул дал бы тупик
+OPERATIONS_QUEUES = {"assessment.check": "assessment"}
 CELERY_BEAT_SCHEDULE = {
     "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
     "operations-relay": {"task": "operations.relay", "schedule": 5.0},
