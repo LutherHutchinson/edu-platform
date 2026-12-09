@@ -11,6 +11,7 @@ from modules.assessment.exceptions import Conflict, Forbidden, NotFound, Unavail
 from modules.assessment.models import AssessmentRun
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
+from modules.operations.models import OutboxMessage
 
 pytestmark = pytest.mark.django_db
 
@@ -132,3 +133,35 @@ def test_a_teacher_restarts_after_a_technical_failure_with_the_next_number():
     commands.record_failure(service(), first.uuid, "runner_unavailable")
 
     assert commands.start_run(env.teacher, sub.uuid).number == 2
+
+
+# AC-010-09: событие, по которому процесс исполняет перезапуск
+def test_a_teacher_restart_publishes_one_event_for_the_new_run():
+    env, _, sub = ready()
+    first = commands.start_run(service(), sub.uuid)
+    commands.record_failure(service(), first.uuid, "runner_unavailable")
+
+    second = commands.start_run(env.teacher, sub.uuid)
+
+    event = OutboxMessage.objects.get(type="AssessmentRunRequested")
+    assert event.payload["submission"] == str(sub.uuid)
+    assert (event.payload["run"], event.payload["number"]) == (str(second.uuid), 2)
+
+
+def test_service_starts_publish_nothing():
+    _, _, sub = ready()
+
+    commands.start_run(service(), sub.uuid)
+    commands.start_run(service(), sub.uuid)
+
+    assert not OutboxMessage.objects.filter(type="AssessmentRunRequested").exists()
+
+
+def test_a_refused_restart_publishes_nothing():
+    env, _, sub = ready()
+    commands.start_run(service(), sub.uuid)
+
+    with pytest.raises(Conflict):
+        commands.start_run(env.teacher, sub.uuid)
+
+    assert not OutboxMessage.objects.filter(type="AssessmentRunRequested").exists()

@@ -3,7 +3,7 @@ from decimal import Decimal as D
 from uuid import uuid4
 
 import pytest
-from assessment_support import DUE, outcomes, published, service, submission_of
+from assessment_support import DUE, hidden_tests, outcomes, published, service, submission_of
 from assignment_support import attempt_setup, content
 from course_support import ADMIN, make_offering, make_teacher
 from people import actor, guest
@@ -12,7 +12,7 @@ from modules.assessment import commands, queries
 from modules.assessment.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.assessment.models import AssessmentRun, CriterionResult, Grade, GradeRevision
 from modules.assignments import commands as assignments
-from modules.assignments.models import LatePolicyVersion
+from modules.assignments.models import AssignmentVersion, LatePolicyVersion
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
 
@@ -298,3 +298,18 @@ def test_a_submission_without_runs_has_no_result():
     sub = submission_of(env)
 
     assert queries.get_result(env.student, sub.uuid) is None
+
+
+@pytest.mark.parametrize("count", [18, 19, 24, 50])
+def test_many_equal_criteria_all_passed_give_exactly_the_maximum(count):
+    env = attempt_setup()
+    keys = [f"c{i}" for i in range(count)]
+    criteria = [{"key": k, "weight": "1", "title": k} for k in keys]
+    version = AssignmentVersion.objects.get(assignment__uuid=env.assignment.uuid).uuid
+    commands.publish_criteria(env.author, version, criteria, hidden_tests(keys), {})
+    run = commands.start_run(service(), submission_of(env).uuid)
+    done = {k: {"passed": True, "timeout": False, "message": "ок"} for k in keys}
+
+    got = commands.record_result(service(), run.uuid, done)
+
+    assert (got.raw_score, got.final_score) == (D("10"), D("10.00"))

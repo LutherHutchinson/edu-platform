@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from assessment_support import service, submission_of
 from cluster_support import clean_cluster, db_of, prov  # noqa: F401
-from submit_support import accept, accepted_events, ready_attempt, run, student_sql
+from submit_support import accept, accepted_events, fail_times, ready_attempt, run, student_sql
 
 from modules.assessment import commands as assessment
 from modules.assessment import queries as results
@@ -14,12 +14,12 @@ from modules.assessment.models import AssessmentRun, Grade, GradeRevision
 from modules.assignments import queries as assignments
 from modules.assignments.models import AssignmentVersion, Submission
 from modules.audit.models import AuditEvent
-from modules.environments.models import EnvironmentGeneration
+from modules.environments.models import Environment, EnvironmentGeneration
 from modules.execution import queries as execution
 from modules.execution.exceptions import NotFound
 from modules.execution.models import ExecutionJob
 from modules.operations import registry, worker
-from modules.operations.models import Operation
+from modules.operations.models import Operation, OutboxMessage
 from workflows import assessment as process
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
@@ -255,3 +255,36 @@ def test_the_student_surfaces_hold_neither_the_hidden_queries_nor_the_reference(
     ]
     for text in visible:
         assert QUERY_MARK not in text and REFERENCE_MARK not in text
+
+
+# AC-010-09: преподаватель повторяет проверку после технического сбоя
+def test_a_teacher_restart_after_a_failure_is_executed_by_a_new_operation(settings):
+    env, sub = submitted()
+    good = settings.RUNNER_URL
+    settings.RUNNER_URL = "http://127.0.0.1:9"
+    run(begin(sub))
+    settings.RUNNER_URL = good
+    second = assessment.start_run(env.teacher, sub.uuid)
+    event = OutboxMessage.objects.get(type="AssessmentRunRequested")
+
+    worker.deliver(event.event_id, event.type, event.payload)
+    worker.deliver(event.event_id, event.type, event.payload)
+
+    op = Operation.objects.get(kind="assessment.check", idempotency_key=f"check:{sub.uuid}:2")
+    done = run(op)
+    got = results.get_result(env.student, sub.uuid)
+    assert (done.result_ref, got.number, got.status) == ("completed", second.number, "completed")
+    assert got.grade.final_score == max_score(sub)
+    assert Operation.objects.filter(kind="assessment.check").count() == 2
+
+
+def test_a_failure_before_the_copy_exists_does_not_create_it_just_to_drop_it(monkeypatch):
+    env, sub = submitted()
+    op = begin(sub)
+
+    fail_times(monkeypatch, process.environments, "create_check_copy", 1, RuntimeError("refused"))
+
+    assert process.run(op.to_ref(), process.ATTEMPTS) == "technical_failure"
+
+    assert AssessmentRun.objects.get(submission=sub.uuid).failure_kind == "internal_error"
+    assert not Environment.objects.filter(workspace__kind="check").exists()
