@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 LATENCY = ("p95_ms", "other_p95_ms")
-KEYS = (*LATENCY, "lost_results")
+KEYS = (*LATENCY, "lost_results", "unknown_share")
 
 
 class PlanError(ValueError):
@@ -34,6 +34,8 @@ def judge(summaries, thresholds, allowed=(), other_p95=None):
         return "Inconclusive"
     if "lost_results" in thresholds and any(_lost(s, allowed) > thresholds["lost_results"] for s in summaries):
         return "Failed"
+    if "unknown_share" in thresholds and any(_unknown(s) > thresholds["unknown_share"] for s in summaries):
+        return "Failed"
     flags = [_within(s, thresholds, other_p95[n] if other_p95 else None) for n, s in enumerate(summaries)]
     if all(flags):
         return "Passed"
@@ -50,6 +52,10 @@ def save(name, data):
 
 def _lost(summary, allowed):
     return sum(n for kind, n in summary["errors"].items() if kind not in allowed)
+
+
+def _unknown(summary):
+    return summary["errors"].get("unknown", 0) / summary["count"] if summary["count"] else 0
 
 
 def _within(summary, thresholds, other):
@@ -88,6 +94,8 @@ def _thresholds(name, limits):
     for key, value in limits.items():
         if key == "lost_results" and not (_int(value) and value >= 0):
             raise PlanError(f"{name}: lost_results must be a non-negative integer")
+        if key == "unknown_share" and not (_number(value) and 0 <= value <= 1):
+            raise PlanError(f"{name}: unknown_share must be a fraction 0..1")
         if key in LATENCY and not (_number(value) and value > 0):
             raise PlanError(f"{name}: {key} must be a positive number")
 

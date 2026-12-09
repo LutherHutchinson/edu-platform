@@ -243,3 +243,26 @@ def test_results_are_not_saved_without_a_directory(tmp_path, monkeypatch):
     plan.save("limits", {"verdict": "Passed"})
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_unknown_share_over_the_limit_fails_even_when_latency_is_fine():
+    got = [summary(900, ok=80, unknown=20)] * 3
+
+    assert plan.judge(got, {"p95_ms": 2000, "unknown_share": 0.1}, allowed=("unknown",)) == "Failed"
+
+
+def test_unknown_share_within_the_limit_passes():
+    got = [summary(900, ok=95, unknown=5)] * 3
+
+    assert plan.judge(got, {"p95_ms": 2000, "unknown_share": 0.1}, allowed=("unknown",)) == "Passed"
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.5, "0.1", True])
+def test_unknown_share_must_be_a_fraction(tmp_path, value):
+    path = tmp_path / "plan.yaml"
+    path.write_text(
+        f"repeats: 3\nscenarios:\n  - id: a\n    slice: 1\n    users: 1\n    thresholds:\n      unknown_share: {value!r}\n"
+    )
+
+    with pytest.raises(plan.PlanError):
+        plan.load_plan(path)
