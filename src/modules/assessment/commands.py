@@ -22,6 +22,8 @@ from modules.assessment.scoring import final_score
 from modules.assignments import queries as assignments
 from modules.audit import commands as audit
 from modules.audit.contracts import ASSESSMENT_RUN, CRITERIA_VERSION, GRADE, ObjectRef
+from modules.operations import commands as operations
+from modules.operations.contracts import Event
 
 SIX = Decimal("0.000001")
 
@@ -81,6 +83,9 @@ def start_run(actor, submission):
             raise Conflict("a run was started concurrently") from None
         data = {"submission": str(submission), "number": run.number, "criteria_version": str(version.uuid)}
         audit.record(actor, "assessment.run_started", ObjectRef(ASSESSMENT_RUN, run.uuid), "запуск проверки", data)
+        if not service:
+            # исполнителя у перезапуска нет, его подбирает процесс проверки по событию
+            _request(actor, run)
     return run.to_ref()
 
 
@@ -162,6 +167,12 @@ def revise_grade(actor, grade, final_score, reason, expected_number):
     return rev.to_grade_ref()
 
 
+def _request(actor, run):
+    payload = {"version": 1, "occurred_at": timezone.now().isoformat(), "correlation_id": str(actor.correlation_id)}
+    payload |= {"submission": str(run.submission), "run": str(run.uuid), "number": run.number}
+    operations.publish(actor, Event("AssessmentRunRequested", payload))
+
+
 def _locked_run(run):
     row = AssessmentRun.objects.select_for_update().select_related("criteria_version").filter(uuid=run).first()
     if row is None:
@@ -173,7 +184,8 @@ def _record_auto(run, criteria, parsed, terms):
     weights = {c["key"]: Decimal(c["weight"]) for c in criteria}
     total = sum(weights.values())
     shares = {key: terms.max_score * weights[key] / total if parsed[key]["passed"] else Decimal(0) for key in weights}
-    raw = sum(shares.values())
+    # доли делятся с конечной точностью, их сумма может обогнать максимум на ничтожную величину
+    raw = min(sum(shares.values()), terms.max_score)
     score = final_score(raw, terms.max_score, terms.accepted_at, terms.due_at, terms.late_policy)
     grade = _grade_of(run.submission, terms)
     manual_current = GradeRevision.objects.filter(grade=grade, number=grade.current_revision, source=MANUAL).exists()

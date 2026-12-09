@@ -273,7 +273,7 @@ def test_a_teacher_restart_after_a_failure_is_executed_by_a_new_operation(settin
     op = Operation.objects.get(kind="assessment.check", idempotency_key=f"check:{sub.uuid}:2")
     done = run(op)
     got = results.get_result(env.student, sub.uuid)
-    assert (done.result_ref, got.number, got.status) == ("completed", second.number, "completed")
+    assert (done.result_ref, got.run_number, got.status) == ("completed", second.number, "completed")
     assert got.grade.final_score == max_score(sub)
     assert Operation.objects.filter(kind="assessment.check").count() == 2
 

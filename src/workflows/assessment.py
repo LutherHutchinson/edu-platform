@@ -24,7 +24,9 @@ log = logging.getLogger(__name__)
 
 KIND = "assessment.check"
 CONSUMER = "assessment.start"
+RESTART_CONSUMER = "assessment.restart"
 EVENT = "SubmissionAccepted"
+RESTART_EVENT = "AssessmentRunRequested"
 ATTEMPTS = 3
 # секунды: копия снимка строится в кластере, запрос идёт до лимита runner
 READY_WAIT = 120
@@ -51,6 +53,7 @@ def register():
         return
     operations.register(KIND, run, reconcile, True)
     operations.subscribe(EVENT, CONSUMER, on_accepted)
+    operations.subscribe(RESTART_EVENT, RESTART_CONSUMER, on_restart)
     _registered = True
 
 
@@ -62,9 +65,21 @@ def on_accepted(event_id, payload):
     operations.begin(_service(), KIND, key, sha256(key.encode()).hexdigest())
 
 
+def on_restart(event_id, payload):
+    """Перезапуск преподавателем исполняется операцией со своим ключом по номеру запуска."""
+    if not settings.ASSESSMENT_ENABLED:
+        return
+    key = f"check:{payload['submission']}:{payload['number']}"
+    operations.begin(_service(), KIND, key, sha256(key.encode()).hexdigest())
+
+
+def _submission(ref):
+    return UUID(ref.key.split(":")[1])
+
+
 def run(ref, attempt=1, beat=None):
     """Копия снимка, скрытые запросы на runner, сравнение, оценка; сбой инфраструктуры оценки не даёт."""
-    submission = UUID(ref.key.removeprefix("check:"))
+    submission = _submission(ref)
     svc = _service()
     started = assessment.start_run(svc, submission)
     if started.status in (COMPLETED, TECHNICAL_FAILURE):
@@ -73,38 +88,40 @@ def run(ref, attempt=1, beat=None):
     # копия принадлежит студенту, но видит её и пишет в неё только служба проверки
     owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
     if terms.snapshot is None:
-        return _fail(svc, owner, started.uuid, "no_snapshot", None)
+        return _fail(svc, owner, started.uuid, "no_snapshot", [])
+    made = []
     try:
-        return _check(svc, owner, started.uuid, terms.snapshot, beat)
+        return _check(svc, owner, started.uuid, terms.snapshot, beat, made)
     except CopyFailed:
-        return _fail(svc, owner, started.uuid, "copy_unavailable", terms.snapshot)
+        return _fail(svc, owner, started.uuid, "copy_unavailable", made)
     except Exception as err:
         if attempt < ATTEMPTS:
             raise
         kind = "copy_unavailable" if isinstance(err, NotReady) else "internal_error"
         log.error("assessment gave up: run=%s kind=%s error=%s", started.uuid, kind, type(err).__name__)
-        return _fail(svc, owner, started.uuid, kind, terms.snapshot)
+        return _fail(svc, owner, started.uuid, kind, made)
 
 
 def reconcile(ref):
     """Итог читается из запуска; запуск создаётся, если его ещё не было, и это безопасно."""
-    status = assessment.start_run(_service(), UUID(ref.key.removeprefix("check:"))).status
+    status = assessment.start_run(_service(), _submission(ref)).status
     if status in (COMPLETED, TECHNICAL_FAILURE):
         return Outcome(DONE, status)
     return Outcome(NOT_DONE)
 
 
-def _check(svc, owner, run_uuid, snapshot, beat):
+def _check(svc, owner, run_uuid, snapshot, beat, made):
     box = environments.create_check_copy(owner, snapshot, run_uuid)
+    made.append(box.uuid)
     _wait_ready(owner, box.uuid, beat)
     outputs = {}
     for item in checks.get_checks(svc, run_uuid):
         out = _query(owner, box, f"assessment:{run_uuid}:{item.key}", item.query, beat)
         if out is None:
-            return _fail(svc, owner, run_uuid, "runner_unavailable", snapshot)
+            return _fail(svc, owner, run_uuid, "runner_unavailable", made)
         outputs[item.key] = out
     assessment.record_result(svc, run_uuid, checks.judge(svc, run_uuid, outputs))
-    _drop(owner, snapshot, run_uuid)
+    _drop(owner, made)
     return COMPLETED
 
 
@@ -148,20 +165,20 @@ def _tick(beat, seconds):
         beat()
 
 
-def _fail(svc, owner, run_uuid, kind, snapshot):
+def _fail(svc, owner, run_uuid, kind, made):
     assessment.record_failure(svc, run_uuid, kind)
-    if snapshot is not None:
-        _drop(owner, snapshot, run_uuid)
+    _drop(owner, made)
     return TECHNICAL_FAILURE
 
 
-def _drop(owner, snapshot, run_uuid):
-    try:
-        box = environments.create_check_copy(owner, snapshot, run_uuid)
-        environments.drop_check_copy(owner, box.uuid)
-    except Exception:
-        # на оценку не влияет; оставшуюся копию уберёт уборка сред
-        log.exception("failed to drop a check copy: run=%s", run_uuid)
+def _drop(owner, made):
+    """Закрывает копию, только если эта доставка её создавала; повтор доставки сверяется через create_check_copy."""
+    for box in made:
+        try:
+            environments.drop_check_copy(owner, box)
+        except Exception:
+            # на оценку не влияет; оставшуюся копию уберёт уборка сред
+            log.exception("failed to drop a check copy: environment=%s", box)
 
 
 def _service():
