@@ -28,6 +28,8 @@ package = false
 testpaths = ["tests"]
 pythonpath = ["src", "tools", "tests", "runner"]
 DJANGO_SETTINGS_MODULE = "settings_test"
+markers = ["load: измерения нагрузки WORK-M1A-005, запускаются отдельно: pytest -m load"]
+addopts = "-m 'not load'"
 
 [tool.ruff]
 line-length = 120

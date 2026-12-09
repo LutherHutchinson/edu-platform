@@ -1,0 +1,47 @@
+# Пороги и профиль заданы до первого прогона и после него не меняются (WORK-M1A-005).
+# Источник: WORK-POC-15 (предварительно), PRD (60 пользователей, стресс 65 SQL-сессий).
+repeats: 3
+scenarios:
+  - id: limits
+    slice: 1
+    users: 40
+    thresholds:
+      other_p95_ms: 500
+  - id: sql_users
+    slice: 2
+    users: 60
+    thresholds:
+      p95_ms: 2000
+  - id: sql_sessions
+    slice: 2
+    users: 65
+    thresholds:
+      lost_results: 0
+  - id: submit
+    slice: 3
+    users: 20
+    thresholds:
+      lost_results: 0
+  - id: assessment
+    slice: 3
+    users: 20
+    thresholds:
+      p95_ms: 30000
+  - id: provision
+    slice: 3
+    users: 20
+    thresholds:
+      lost_results: 0
+  - id: soak
+    slice: 4
+    users: 60
+    duration_s: 3600
+    thresholds:
+      lost_results: 0
+not_applicable:
+  - id: pages
+    reason: страниц студента и преподавателя в M1a нет, есть одна служебная форма выдачи ссылки сброса
+  - id: python
+    reason: исполнение Python относится к M2
+  - id: exam
+    reason: экзамен относится к M2
