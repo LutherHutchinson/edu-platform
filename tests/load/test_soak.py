@@ -28,11 +28,12 @@ pytestmark = [pytest.mark.load, pytest.mark.usefixtures("committed")]
 PLAN = plan.load_plan(Path(__file__).parents[2] / "tools/loadtest/scenarios.yaml")
 SOAK = next(s for s in PLAN["scenarios"] if s["id"] == "soak")
 DURATION = float(os.environ.get("LOAD_SOAK_SECONDS", SOAK["duration_s"]))
-SAMPLE_S = float(os.environ.get("LOAD_SOAK_SAMPLE_S", 60))
+SAMPLE_S = float(os.environ.get("LOAD_SOAK_SAMPLE_S", SOAK["sample_s"]))
 CONTAINER = os.environ.get("LOAD_RUNNER_CONTAINER", "ci-local-runner-1")
-THINK = (0.5, 2.5)
-TX_SHARE = 0.1
-GROWTH_LIMIT = 1.3
+THINK = tuple(SOAK["think_s"])
+TX_SHARE = SOAK["tx_share"]
+GROWTH_LIMIT = SOAK["growth_limit"]
+DEGRADATION_LIMIT = SOAK["p95_degradation_limit"]
 EXPECTED = {"RateLimited", "Unavailable"}
 
 
@@ -71,9 +72,12 @@ def take(started):
     }
 
 
-def sampler(started, stop, series):
+def sampler(started, stop, series, failures):
     while not stop.wait(SAMPLE_S):
-        series.append(take(started))
+        try:
+            series.append(take(started))
+        except Exception as err:
+            failures.append(f"{type(err).__name__}: {err}")
     connections.close_all()
 
 
@@ -106,27 +110,35 @@ def user_loop(env, user, deadline, out):
             kind = "Unavailable"
         except Exception as err:
             kind = type(err).__name__
-        out.append(stats.Sample((time.perf_counter() - began) * 1000, kind))
+        out.append((time.monotonic(), stats.Sample((time.perf_counter() - began) * 1000, kind)))
         i += 1
         time.sleep(rnd.uniform(*THINK))
     connections.close_all()
 
 
 def growth(series, field):
+    """Медиана последней четверти против второй: первая четверть прогрев и в сравнение не входит."""
     values = [row[field] for row in series if row[field] is not None]
-    fifth = max(1, len(values) // 5)
-    if len(values) < 5:
+    if len(values) < 8:
         return None
-    first, last = statistics.median(values[:fifth]), statistics.median(values[-fifth:])
-    return {"first": first, "last": last, "ratio": round(last / first, 3) if first else None}
+    quarter = len(values) // 4
+    base, last = statistics.median(values[quarter : 2 * quarter]), statistics.median(values[-quarter:])
+    return {"base": base, "last": last, "ratio": round(last / base, 3) if base else None}
+
+
+def p95_by_quarter(samples):
+    """Задержка по времени прогона: деградацию не видно в общем p95."""
+    ordered = [s for _, s in sorted(samples, key=lambda item: item[0])]
+    size = len(ordered) // 4
+    return [stats.summarize(ordered[n * size : (n + 1) * size])["p95"] for n in range(4)] if size else []
 
 
 def test_sixty_users_hold_the_load_without_loss_or_growth(ready):
     users = SOAK["users"]
     envs = [ready() for _ in range(users)]
     started = time.monotonic()
-    series, stop = [take(started)], threading.Event()
-    watcher = threading.Thread(target=sampler, args=(started, stop, series))
+    series, stop, failures = [take(started)], threading.Event(), []
+    watcher = threading.Thread(target=sampler, args=(started, stop, series, failures))
     watcher.start()
     out = [[] for _ in range(users)]
     deadline = started + DURATION
@@ -139,8 +151,8 @@ def test_sixty_users_hold_the_load_without_loss_or_growth(ready):
     watcher.join()
     series.append(take(started))
 
-    samples = [s for part in out for s in part]
-    got = stats.summarize(samples)
+    timed = [item for part in out for item in part]
+    got = stats.summarize([s for _, s in timed])
     live = ExecutionJob.objects.filter(status__in=("accepted", "running")).count()
     unknown = ExecutionJob.objects.filter(status="unknown").count()
     under_load = series[1:-1]
@@ -148,20 +160,33 @@ def test_sixty_users_hold_the_load_without_loss_or_growth(ready):
         f: growth(under_load, f) for f in ("platform_connections", "runner_mem_mib", "runner_pids", "open_sessions")
     }
     grew = {f: t for f, t in trend.items() if t and t["ratio"] and t["ratio"] > GROWTH_LIMIT}
+    quarters = p95_by_quarter(timed)
+    degraded = len(quarters) == 4 and None not in quarters and quarters[3] > quarters[1] * DEGRADATION_LIMIT
+    verdict = plan.judge([got], SOAK["thresholds"], allowed=tuple(EXPECTED | {"unknown"}))
     plan.save(
         "soak",
         {
+            "verdict": verdict,
             "duration_s": DURATION,
             "summary": got,
             "unknown_jobs": unknown,
             "unfinished_jobs": live,
+            "p95_by_quarter": quarters,
+            "p95_degraded": degraded,
             "series": series,
             "growth": trend,
             "grew_over_limit": grew,
+            "sampler_failures": failures,
         },
     )
 
+    assert not failures, failures
+    assert all(row["runner_mem_mib"] is not None and row["runner_pids"] is not None for row in series), series[-1]
+    assert len(series) >= DURATION / SAMPLE_S * 0.8
     assert set(got["errors"]) <= EXPECTED | {"unknown"}, got
     assert got["ok"] > 0
     assert live == 0
     assert series[-1]["open_sessions"] == 0
+    assert verdict != "Failed", got
+    assert not grew, grew
+    assert not degraded, quarters

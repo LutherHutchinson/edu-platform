@@ -136,7 +136,7 @@ def test_the_committed_plan_is_valid_and_fixes_the_thresholds_of_the_passport():
     assert set(ids) == {"limits", "sql_users", "sql_sessions", "submit", "assessment", "provision", "soak"}
     assert got["repeats"] == 3
     assert (ids["sql_users"]["users"], ids["sql_sessions"]["users"]) == (60, 65)
-    assert ids["sql_users"]["thresholds"] == {"p95_ms": 2000}
+    assert ids["sql_users"]["thresholds"] == {"p95_ms": 2000, "unknown_share": 0.05}
     assert ids["assessment"]["thresholds"] == {"p95_ms": 30000}
     assert {n["id"] for n in got["not_applicable"]} == {"pages", "python", "exam"}
 
@@ -261,7 +261,7 @@ def test_unknown_share_within_the_limit_passes():
 def test_unknown_share_must_be_a_fraction(tmp_path, value):
     path = tmp_path / "plan.yaml"
     path.write_text(
-        f"repeats: 3\nscenarios:\n  - id: a\n    slice: 1\n    users: 1\n    thresholds:\n      unknown_share: {value!r}\n"
+        f"repeats: 3\nscenarios:\n  - id: a\n    slice: 1\n    users: 1\n    thresholds: {{unknown_share: {value!r}}}\n"
     )
 
     with pytest.raises(plan.PlanError):

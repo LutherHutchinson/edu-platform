@@ -165,7 +165,8 @@ def test_sixty_five_sessions_are_open_at_the_same_time(ready):
     assert got["count"] == STRESS and len(peak) == STRESS - got["errors"].get("Unavailable", 0)
     assert max(peak) == STRESS
     assert not SQLSession.objects.filter(status="open").exists()
-    plan.save("sql_sessions", {"run": got, "peak_open": max(peak), "open_retries": len(retries)})
+    verdict = plan.judge([got], SCENARIOS["sql_sessions"]["thresholds"], allowed=tuple(EXPECTED))
+    plan.save("sql_sessions", {"verdict": verdict, "run": got, "peak_open": max(peak), "open_retries": len(retries)})
 
 
 # AC-007-16
