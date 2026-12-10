@@ -16,6 +16,8 @@
 | can_review(actor, submission) | модули | входит ли отправка в область преподавателя | | AC-010-03, 06; AC-012-02 |
 | get_submission(submission) | владелец, преподаватель области | DTO без скрытых данных | | AC-009-04, 08, 12; AC-002-02 |
 | get_version(assignment_version) | роль content с MFA, сервисная роль | VersionRef версии задания | not_found, forbidden | AC-010-11 |
+| get_statement(offering, assignment) | студент с доступом к цели | StatementRef: условие, движок и число попыток текущей версии | not_found, forbidden | WORK-M1A-019 |
+| get_attempt(offering, assignment) | студент-владелец | AttemptView последней своей попытки с условием её версии и черновиками или пусто; закрытое задание остаётся видно | not_found, forbidden | AC-003-11 |
 | get_grading_terms(submission) | владелец, преподаватель области, сервисная роль | GradingTerms: задание, версия, максимум баллов, время приёма, срок, закреплённая политика опоздания и зачисление | not_found | AC-010-03, 16, 17 |
 
 Команд изменения и удаления Submission не существует. closed, too_late, attempts_exhausted, session_open это коды conflict.

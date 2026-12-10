@@ -6,7 +6,7 @@ import pytest
 from django.conf import settings
 from html_support import violations
 
-from modules.knowledge.render import render
+from shared.markdown import render
 
 
 def block(code, lang="sql"):
