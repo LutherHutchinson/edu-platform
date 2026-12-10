@@ -30,8 +30,8 @@
         <div class="foot">
           {% include "ui/themes.html" %}
           <div class="account">
-            {% url 'identity:events' as events_url %}
-            <a class="who" href="{{ events_url }}" title="Безопасность аккаунта"{% if request.path == events_url %} aria-current="page"{% endif %}>
+            {% url 'identity:settings' as settings_url %}
+            <a class="who" href="{{ settings_url }}" title="Настройки"{% if request.path == settings_url %} aria-current="page"{% endif %}>
               <span class="avatar">{% include "ui/avatar.html" %}</span>
               <span><b>{{ account.name }}</b><small>{{ account.role }}</small></span>
             </a>

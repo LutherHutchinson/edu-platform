@@ -66,7 +66,7 @@ def test_the_home_page_greets_by_name_and_offers_what_works():
     assert 'href="/teaching"' not in main
 
 
-@pytest.mark.parametrize("url", ["/account/events", "/courses/join"])
+@pytest.mark.parametrize("url", ["/account/settings", "/courses/join"])
 def test_inner_pages_are_not_login_cards(url):
     assert '<main class="card">' in student_page(url)
 
@@ -116,10 +116,10 @@ def test_account_security_is_explained_and_marks_password_events():
         for action in ("user.authenticated", "password.reset_used"):
             audit.record(who, action, ObjectRef(USER, user.uuid), "проверка", {})
 
-    html = get(signed_in(who), "/account/events").content.decode()
+    html = get(signed_in(who), "/account/settings").content.decode()
     rows = re.findall(r"<li( class=\"alert\")?>(.*?)</li>", re.search(r"<main.*?</main>", html, re.S).group(0), re.S)
 
-    assert "<h1>Безопасность аккаунта</h1>" in html
+    assert "<h1>Настройки</h1>" in html
     assert "ссылку для сброса пароля" in html
     assert {(bool(mark), "Пароль изменён" in text) for mark, text in rows} == {(True, True), (False, False)}
     assert not re.search(r">\s*\d{4}-\d{2}-\d{2}", html)

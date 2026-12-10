@@ -1,8 +1,10 @@
+from dataclasses import replace
 from uuid import uuid4
 
 from django.contrib.auth import login as start_session
 from django.contrib.auth import logout as end_session
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -29,6 +31,7 @@ LABELS = {
     "user.authenticated": "Вход",
     "password.reset_issued": "Выдана ссылка сброса пароля",
     "password.reset_used": "Пароль изменён по ссылке",
+    "password.changed": "Пароль изменён",
 }
 
 
@@ -117,18 +120,63 @@ def reset(request):
     return _quiet(_page(request, "reset_done"))
 
 
-@never_cache
 @require_GET
 def events(request):
+    return redirect("identity:settings")
+
+
+@never_cache
+@require_GET
+def settings_page(request):
     try:
         actor = queries.get_actor(request.session)
     except Unauthenticated:
-        return render(request, "identity/login.html", {"error": "Войдите, чтобы продолжить"}, status=401)
+        return _sign_in_again(request)
+    return _settings(request, actor, changed="changed" in request.GET)
+
+
+@sensitive_post_parameters("current", "new", "repeat", "totp")
+@never_cache
+@require_POST
+def password(request):
+    try:
+        actor = replace(queries.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+    except Unauthenticated:
+        return _sign_in_again(request)
+    new = _field(request, "new")
+    try:
+        if new != _field(request, "repeat"):
+            raise ValidationError("новые пароли не совпадают")
+        epoch = commands.change_password(actor, _field(request, "current"), new, _field(request, "totp"))
+    except Unauthenticated:
+        return _sign_in_again(request)
+    except AppError as err:
+        return _settings(request, actor, error=err)
+    # меняем только эпоху и ключ: срок сессии не должен начаться заново
+    request.session.cycle_key()
+    request.session["session_epoch"] = epoch
+    return redirect(f"{reverse('identity:settings')}?changed=1")
+
+
+def _sign_in_again(request):
+    return render(request, "identity/login.html", {"error": "Войдите, чтобы продолжить"}, status=401)
+
+
+def _settings(request, actor, error=None, changed=False):
     rows = audit.events_for(actor, ObjectRef(USER, actor.user_uuid))
     # служебные действия студенту не показываются
-    # сброс пароля выделяем: студент должен заметить, если ссылку выдали без его просьбы
-    shown = [(e.occurred_at, LABELS[e.action], e.action.startswith("password.")) for e in rows if e.action in LABELS]
-    return render(request, "identity/events.html", {"events": shown})
+    shown = [e for e in rows if e.action in LABELS]
+    passwords = [e.occurred_at for e in shown if e.action in ("password.changed", "password.reset_used")]
+    return _page(
+        request,
+        "settings",
+        error=error,
+        changed=changed,
+        user=User.objects.get(uuid=actor.user_uuid),
+        password_changed_at=passwords[-1] if passwords else None,
+        # сброс пароля выделяем: студент должен заметить, если ссылку выдали без его просьбы
+        events=[(e.occurred_at, LABELS[e.action], e.action.startswith("password.")) for e in shown],
+    )
 
 
 def _quiet(response):

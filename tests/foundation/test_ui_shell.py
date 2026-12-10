@@ -10,7 +10,7 @@ from web import get, post, signed_in
 
 pytestmark = pytest.mark.django_db
 
-JOIN, EVENTS, TEACHING, ISSUE = "/courses/join", "/account/events", "/teaching", "/password/issue"
+JOIN, EVENTS, TEACHING, ISSUE = "/courses/join", "/account/settings", "/teaching", "/password/issue"
 
 
 def menu(html):

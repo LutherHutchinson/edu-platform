@@ -100,7 +100,7 @@ def test_student_sees_issue_and_use_in_own_events():
     send(signed_in(), token, form())
     client = signed_in(actor(user=student.uuid))
 
-    res = get(client, "/account/events")
+    res = get(client, "/account/settings")
 
     text = res.content.decode()
     assert res.status_code == 200
@@ -113,8 +113,8 @@ def test_events_are_only_own_and_need_sign_in():
     student, _ = issued()
     other = make_user()
 
-    assert get(signed_in(), "/account/events").status_code == 401
-    text = get(signed_in(actor(user=other.uuid)), "/account/events").content.decode()
+    assert get(signed_in(), "/account/settings").status_code == 401
+    text = get(signed_in(actor(user=other.uuid)), "/account/settings").content.decode()
     assert "Выдана ссылка сброса пароля" not in text
     assert student.email not in text
 
@@ -133,7 +133,7 @@ def test_events_page_hides_service_actions():
     student, _ = issued()
     commands.assign_role(actor("admin", user=make_user().uuid), student.uuid, "content", None)
 
-    text = get(signed_in(actor(user=student.uuid)), "/account/events").content.decode()
+    text = get(signed_in(actor(user=student.uuid)), "/account/settings").content.decode()
 
     assert "role.assigned" not in text
     assert "Выдана ссылка сброса пароля" in text
