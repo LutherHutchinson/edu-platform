@@ -101,7 +101,7 @@ def course_page(actor, offering, tab=None):
     """Лекции и практики потока; tab сужает список, незнакомый не фильтрует."""
     now = timezone.now()
     schedule = courses.offering_schedule(actor, offering)
-    practices = _practices(actor, schedule, now)
+    practices = _course_practices(actor, schedule, now)
     ahead = [i for i in practices if i["due_at"] and i["due_at"] > now and not i["is_closed"]]
     next_up = min(ahead, key=lambda item: item["due_at"], default=None)
     return {
@@ -215,6 +215,16 @@ def _lectures(actor, schedule, now):
 
 def _practices(actor, schedule, now):
     return [item for item in _with_deadlines(actor, schedule, now) if _is_current(item, now)]
+
+
+def _course_practices(actor, schedule, now):
+    """К текущим добавляет закрытые с начатой попыткой: их можно читать."""
+    items = _with_deadlines(actor, schedule, now)
+    for item in items:
+        item["has_attempt"] = item["is_closed"] and bool(
+            assignments.get_attempt(actor, schedule.offering.uuid, item["uuid"])
+        )
+    return [item for item in items if item["has_attempt"] or _is_current(item, now)]
 
 
 def _is_current(item, now):

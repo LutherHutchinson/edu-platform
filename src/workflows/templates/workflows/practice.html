@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:course' offering %}">← К курсу</a></p>{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block alerts %}{% if error %}<p role="alert">{{ error }}</p>{% endif %}{% endblock %}
+{% block content %}
+<p class="place">
+  {% if not is_open %}<span class="badge mute">Доступ закрыт</span>
+  {% elif not attempt %}<span class="badge mute">Не начато</span>
+  {% elif attempt.ref.status == "in_progress" %}<span class="badge soon">В работе</span>
+  {% else %}<span class="badge ok">Отправлено</span>{% endif %}
+  {% if due_at %}<span class="due"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"/></svg>срок {{ due_at|date:"j E, H:i T" }}</span>{% endif %}
+</p>
+<div class="columns practice">
+  <div class="stack-column">
+    <section class="panel">
+      <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><h2>Условие</h2></header>
+      <div class="lesson statement">{{ html|safe }}</div>
+    </section>
+    {% if attempt %}
+      <section class="panel">
+        <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><h2>Ваше решение</h2></header>
+        <div class="panel-body">
+          {% if draft %}<p class="draft"><span class="badge mute">Черновик</span> Сохранён {{ draft.saved_at|date:"j E, H:i T" }}</p>{% endif %}
+          {% if database == "ready" or not editable %}
+            {% include "workflows/practice_editor.html" %}
+          {% else %}
+            {% include "workflows/practice_state.html" %}
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+  <aside>
+    <section class="panel">
+      <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><h2>Статус работы</h2></header>
+      <div class="panel-body">
+        <dl class="status">
+          <dt>Статус</dt>
+          <dd>{% if not is_open %}Доступ закрыт{% elif not attempt %}Не начато{% elif attempt.ref.status == "in_progress" %}В работе{% else %}Отправлено{% endif %}</dd>
+          {% if due_at %}<dt>Срок</dt><dd>{{ due_at|date:"j E, H:i T" }}</dd>{% endif %}
+          <dt>Попытки</dt>
+          <dd>{{ used }} из {{ max_attempts }} использовано</dd>
+        </dl>
+        {% if can_start %}
+          <form method="post" action="{% url 'workflows:practice_start' offering assignment %}">
+            {% csrf_token %}
+            <button type="submit">{% if attempt %}Начать новую попытку{% else %}Начать{% endif %}</button>
+          </form>
+        {% endif %}
+        <p class="hint">Отправка работы на проверку пока не включена.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block after %}
+<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyEnabled": false}'>
+<script src="{% static 'js/htmx.min.js' %}" defer></script>
+<script src="{% static 'js/practice.js' %}" defer></script>
+{% endblock %}

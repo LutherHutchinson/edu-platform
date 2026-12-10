@@ -86,6 +86,33 @@ class AnswerRef:
 
 
 @dataclass(frozen=True)
+class StatementRef:
+    """Условие версии для студента: без критериев и тестов."""
+
+    assignment_uuid: UUID
+    version: int
+    statement: str
+    engine: str
+    engine_version: str
+    max_attempts: int
+
+
+@dataclass(frozen=True)
+class DraftRef:
+    slot: str
+    content: str
+    revision: int
+    saved_at: datetime
+
+
+@dataclass(frozen=True)
+class AttemptView:
+    ref: AttemptRef
+    statement: StatementRef
+    drafts: dict  # слот: DraftRef
+
+
+@dataclass(frozen=True)
 class ArtifactRef:
     kind: str
     entry: dict

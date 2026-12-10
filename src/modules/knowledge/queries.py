@@ -6,8 +6,8 @@ from django.db.models import F
 from modules.knowledge.contracts import ArticleCard, MaterialView
 from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
-from modules.knowledge.render import excerpt, render
 from shared.headings import heading
+from shared.markdown import excerpt, render
 
 MARKS = re.compile(r"`|\*\*|__")
 

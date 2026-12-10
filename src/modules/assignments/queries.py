@@ -1,12 +1,15 @@
 from uuid import UUID
 
 from django.db.models import F
+from django.utils import timezone
 
 from modules.assignments.access import require_content
-from modules.assignments.contracts import SERVICE, GradingTerms
+from modules.assignments.contracts import SERVICE, AttemptView, DraftRef, GradingTerms, StatementRef
 from modules.assignments.exceptions import Forbidden, NotFound
-from modules.assignments.models import AssignmentVersion, Submission
+from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
+from modules.courses.contracts import Target
+from modules.courses.exceptions import NotFound as CourseNotFound
 from shared.headings import heading
 
 
@@ -53,6 +56,54 @@ def get_version(actor, assignment_version):
     if row is None:
         raise NotFound("assignment version not found")
     return row.to_ref()
+
+
+def get_statement(actor, offering, assignment):
+    """Условие текущей версии, пока задание открыто студенту."""
+    course = _student_course(actor, offering)
+    try:
+        courses.check_access(actor, actor.user_uuid, offering, Target("assignment", assignment), timezone.now())
+    except CourseNotFound:
+        raise NotFound("not found") from None
+    version = AssignmentVersion.objects.select_related("assignment").filter(
+        assignment__uuid=assignment, assignment__course__uuid=course, number=F("assignment__current_version")
+    )
+    version = version.first()
+    if version is None:
+        raise NotFound("not found")
+    return _statement(version)
+
+
+def get_attempt(actor, offering, assignment):
+    """Последняя своя попытка с черновиками или None; закрытое задание остаётся видно."""
+    _student_course(actor, offering)
+    mine = Attempt.objects.select_related("assignment", "assignment_version__assignment")
+    row = mine.filter(user_id=actor.user_uuid, offering_id=offering, assignment__uuid=assignment)
+    row = row.order_by("-number").first()
+    if row is None:
+        return None
+    drafts = {a.slot: DraftRef(a.slot, a.content, a.revision, a.updated_at) for a in row.answers.all()}
+    return AttemptView(row.to_ref(), _statement(row.assignment_version), drafts)
+
+
+def _student_course(actor, offering):
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    try:
+        return courses.course_of(actor, offering)
+    except CourseNotFound:
+        raise NotFound("not found") from None
+
+
+def _statement(version):
+    return StatementRef(
+        version.assignment.uuid,
+        version.number,
+        version.statement,
+        version.engine,
+        version.engine_version,
+        version.max_attempts,
+    )
 
 
 def assignment_titles(actor, course, uuids):

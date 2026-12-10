@@ -3,7 +3,7 @@ import re
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
 
-from modules.knowledge.highlight import highlight
+from shared.highlight import highlight
 
 SCHEME = re.compile(r"^([a-z][a-z0-9+.-]*):")
 SAFE_SCHEMES = {"http", "https", "mailto"}
