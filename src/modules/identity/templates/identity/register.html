@@ -9,7 +9,7 @@
 {% else %}
   <form class="stack" method="post" action="{% url 'identity:register' %}">
     {% csrf_token %}
-    <label>Email <input type="email" name="email" autocomplete="email" required></label>
+    <label>Электронная почта <input type="email" name="email" autocomplete="email" required></label>
     <label>ФИО <input type="text" name="full_name" autocomplete="name" required></label>
     <label>Пароль <input type="password" name="password" autocomplete="new-password" required></label>
     <button class="primary" type="submit">Зарегистрироваться</button>

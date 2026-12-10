@@ -9,7 +9,7 @@
 {% else %}
   <form class="stack" method="post" action="{% url 'workflows:issue' %}">
     {% csrf_token %}
-    <label>Email студента <input type="email" name="email" required></label>
+    <label>Почта студента <input type="email" name="email" required></label>
     <button class="primary" type="submit">Выдать ссылку</button>
   </form>
 {% endif %}

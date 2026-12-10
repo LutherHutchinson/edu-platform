@@ -13,7 +13,7 @@
   {% endif %}
   <form class="stack" method="post" action="{% url 'identity:totp_confirm' %}">
     {% csrf_token %}
-    <label>Email <input type="email" name="email" autocomplete="username" required></label>
+    <label>Электронная почта <input type="email" name="email" autocomplete="username" required></label>
     <label>Пароль <input type="password" name="password" autocomplete="current-password" required></label>
     <label>Код <input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code" required></label>
     <button class="primary" type="submit">Подтвердить</button>

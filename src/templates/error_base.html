@@ -6,7 +6,8 @@
   <title>{% block title %}{% endblock %} · ITим</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
-<body>
+<body class="guest">
+  <div class="corner">{% include "ui/logo.html" %}</div>
   <main class="card auth">
     <h1>{% block heading %}{% endblock %}</h1>
     <p class="lead">{% block text %}{% endblock %}</p>
