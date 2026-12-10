@@ -1,0 +1,59 @@
+# Пороги и профиль заданы до первого прогона и после него не меняются (WORK-M1A-005).
+# Исключение: unknown_share и профиль soak добавлены 2026-12-09 после независимого ревью срезов 1-3 и до часового
+# прогона soak; к срезам 2-3 они применены постфактум, это отмечено в отчёте.
+# Источник: WORK-POC-15 (предварительно), PRD (60 пользователей, стресс 65 SQL-сессий).
+repeats: 3
+scenarios:
+  - id: limits
+    slice: 1
+    users: 40
+    thresholds:
+      other_p95_ms: 500
+  - id: sql_users
+    slice: 2
+    users: 60
+    thresholds:
+      p95_ms: 2000
+      unknown_share: 0.05
+  - id: sql_sessions
+    slice: 2
+    users: 65
+    thresholds:
+      lost_results: 0
+      unknown_share: 0.05
+  - id: submit
+    slice: 3
+    users: 20
+    thresholds:
+      lost_results: 0
+  - id: assessment
+    slice: 3
+    users: 20
+    thresholds:
+      p95_ms: 30000
+  - id: provision
+    slice: 3
+    users: 20
+    thresholds:
+      lost_results: 0
+  - id: soak
+    slice: 4
+    users: 60
+    duration_s: 3600
+    # пауза между вызовами и доля транзакций; одновременность ниже числа пользователей из-за паузы
+    think_s: [0.5, 2.5]
+    tx_share: 0.1
+    sample_s: 60
+    # рост медианы последней четверти против второй (первая это прогрев) и деградация p95 по четвертям
+    growth_limit: 1.3
+    p95_degradation_limit: 1.5
+    thresholds:
+      lost_results: 0
+      unknown_share: 0.05
+not_applicable:
+  - id: pages
+    reason: страниц студента и преподавателя в M1a нет, есть одна служебная форма выдачи ссылки сброса
+  - id: python
+    reason: исполнение Python относится к M2
+  - id: exam
+    reason: экзамен относится к M2

@@ -83,7 +83,7 @@ items:
   title: Автоматическая оценка
   depends_on:
   - WORK-M0-009
-  status: blocked
+  status: done
   acceptance: G1-07 verified на корпусе из 100 решений
 - id: WORK-M1A-004
   title: Асинхронные академические операции
