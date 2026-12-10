@@ -1,0 +1,38 @@
+{% if revision %}<input type="hidden" name="revision" value="{{ revision }}" hx-swap-oob="true" id="revision">{% endif %}
+{% if key %}<input type="hidden" name="key" value="{{ key }}" hx-swap-oob="true" id="key">{% endif %}
+{% if error %}
+  <p role="alert">{{ error }}</p>
+{% elif saved %}
+  <p role="status">Черновик сохранён</p>
+{% elif execution.status == "accepted" or execution.status == "running" %}
+  <div hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-trigger="load delay:1s" hx-swap="outerHTML">
+    <p role="status">Запрос выполняется</p>
+  </div>
+{% elif execution.status == "succeeded" %}
+  {% if execution.result.columns %}
+    <div class="table-scroll">
+      <table class="result">
+        <thead><tr>{% for column in execution.result.columns %}<th>{{ column.name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>{% for value in row %}<td>{% if value is None %}<span class="null">NULL</span>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p role="status">Строк: {{ execution.result.row_count }}</p>
+  {% else %}
+    <p role="status">Запрос выполнен, затронуто строк: {{ execution.result.row_count }}</p>
+  {% endif %}
+  {% if execution.result.truncated %}<p role="alert">Показаны не все строки: результат больше предела.</p>{% endif %}
+{% elif execution.status == "sql_error" %}
+  <p role="alert">Ошибка в запросе</p>
+  <pre class="sql-error">{{ execution.result.error_message }}</pre>
+{% elif execution.status == "cancelled" %}
+  <p role="alert">Запрос отменён</p>
+{% elif execution.status == "unknown" %}
+  <p role="alert">Исход запроса неизвестен: связь с учебным сервером прервалась. Повторно он не запускается.</p>
+  <button type="button" class="quiet" hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-target="#result">Проверить ещё раз</button>
+{% else %}
+  <p role="alert">Учебный сервер не принял запрос. Это не ошибка в запросе, попробуйте позже.</p>
+{% endif %}

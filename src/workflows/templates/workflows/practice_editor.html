@@ -1,0 +1,16 @@
+<form id="solution" class="editor" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="revision" value="{{ draft.revision|default_if_none:'' }}" id="revision">
+  <input type="hidden" name="key" value="{{ run_key }}" id="key">
+  <label for="sql">SQL-запрос</label>
+  <textarea id="sql" name="sql" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"{% if not editable %} readonly{% endif %}>
+{{ draft.content }}</textarea>
+  {% if editable %}
+    <p class="actions" hx-include="#solution" hx-sync="this:drop" hx-disabled-elt="find button">
+      <button type="button" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-target="#result">Выполнить</button>
+      <button type="button" class="quiet" hx-post="{% url 'workflows:practice_draft' offering assignment %}" hx-target="#result">Сохранить черновик</button>
+    </p>
+    <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>
+  {% endif %}
+</form>
+<div id="result" aria-live="polite"></div>

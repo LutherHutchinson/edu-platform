@@ -14,4 +14,11 @@ urlpatterns = [
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>", views.practice, name="practice"),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/start", views.start, name="practice_start"),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/state", views.state, name="practice_state"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>/draft", views.draft, name="practice_draft"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>/run", views.run, name="practice_run"),
+    path(
+        "my/courses/<uuid:offering>/practices/<uuid:assignment>/result/<uuid:execution>",
+        views.result,
+        name="practice_result",
+    ),
 ]

@@ -108,7 +108,7 @@ def test_the_state_fragment_reloads_the_page_when_the_database_is_ready(env):
     assert "load delay:2s" in waiting.content.decode() and "HX-Refresh" not in waiting
     assert "<html" not in waiting.content.decode()
     assert ready["HX-Refresh"] == "true"
-    assert "База готова" in page(env)[1]
+    assert 'id="solution"' in page(env)[1]
 
 
 def test_a_failed_database_is_said_and_not_polled(env):

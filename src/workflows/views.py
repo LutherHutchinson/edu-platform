@@ -1,5 +1,6 @@
 from dataclasses import replace
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
@@ -16,6 +17,13 @@ from workflows import practice as practices
 START_REFUSALS = {
     "closed": "Доступ к заданию закрыт",
     "attempts_exhausted": "Попытки закончились",
+}
+RUN_REFUSALS = {
+    "closed": "Доступ к заданию закрыт",
+    "conflict": "Эта попытка уже отправлена или база пока не готова. Обновите страницу.",
+    "version_conflict": "Черновик изменён в другой вкладке. Обновите страницу, чтобы не потерять изменения.",
+    "rate_limited": "Сейчас выполняется слишком много запросов. Попробуйте через несколько секунд.",
+    "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
 }
 ERRORS = {
     "unauthenticated": (401, "Войдите, чтобы продолжить"),
@@ -112,11 +120,82 @@ def state(request, offering, assignment):
         database = practices.database_state(accounts.get_actor(request.session), offering, assignment)
     except AppError as err:
         if err.code == "unauthenticated":
-            # обычный редирект htmx вставил бы страницу входа внутрь блока
-            return HttpResponse(status=204, headers={"HX-Redirect": reverse("identity:login")})
+            return _sign_in_fragment()
         raise Http404 from err
     context = {"database": database, "offering": offering, "assignment": assignment}
     response = render(request, "workflows/practice_state.html", context)
     if database != "preparing":
         response["HX-Refresh"] = "true"
     return response
+
+
+def _sign_in_fragment():
+    # обычный редирект htmx вставил бы страницу входа внутрь блока
+    return HttpResponse(status=204, headers={"HX-Redirect": reverse("identity:login")})
+
+
+def _fragment(request, build):
+    """Ожидаемый отказ приходит обычным ответом: htmx не вставляет ответы 4xx."""
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        context = build(actor)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        if err.code in ("not_found", "forbidden"):
+            raise Http404 from err
+        context = {"error": RUN_REFUSALS.get(err.code, "Не получилось выполнить действие, проверьте запрос")}
+    return render(request, "workflows/practice_result.html", context)
+
+
+def _sql(request):
+    return request.POST.get("sql", "").replace("\r\n", "\n")
+
+
+def _revision(request):
+    value = request.POST.get("revision", "")
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
+@require_POST
+def draft(request, offering, assignment):
+    def build(actor):
+        revision = practices.save_draft(actor, offering, assignment, _sql(request), _revision(request))
+        return {"saved": True, "revision": revision}
+
+    return _fragment(request, build)
+
+
+@require_POST
+def run(request, offering, assignment):
+    def build(actor):
+        sql, revision = _sql(request), _revision(request)
+        revision = practices.save_draft(actor, offering, assignment, sql, revision)
+        # ревизия и новый ключ нужны форме и после отказа запуска
+        context = {"revision": revision, "key": uuid4()}
+        if not sql.strip():
+            return context | {"error": "Введите запрос"}
+        try:
+            ref = practices.run_sql(actor, offering, assignment, sql, request.POST.get("key", ""))
+        except AppError as err:
+            if err.code not in RUN_REFUSALS:
+                raise
+            return context | {"error": RUN_REFUSALS[err.code]}
+        return context | _result_context(offering, assignment, ref)
+
+    return _fragment(request, build)
+
+
+@require_GET
+def result(request, offering, assignment, execution):
+    def build(actor):
+        return _result_context(offering, assignment, practices.result(actor, execution))
+
+    return _fragment(request, build)
+
+
+def _result_context(offering, assignment, ref):
+    context = {"offering": offering, "assignment": assignment, "execution": ref}
+    if ref.result:
+        context["rows"] = practices.table(ref)
+    return context

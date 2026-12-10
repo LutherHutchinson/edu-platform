@@ -18,7 +18,13 @@
     {% if attempt %}
       <section class="panel">
         <header class="panel-head"><h2>Ваше решение</h2></header>
-        <div class="note-body">{% include "workflows/practice_state.html" %}</div>
+        <div class="note-body">
+          {% if database == "ready" or not editable %}
+            {% include "workflows/practice_editor.html" %}
+          {% else %}
+            {% include "workflows/practice_state.html" %}
+          {% endif %}
+        </div>
       </section>
     {% endif %}
   </div>
@@ -41,4 +47,5 @@
 {% block after %}
 <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyEnabled": false}'>
 <script src="{% static 'js/htmx.min.js' %}" defer></script>
+<script src="{% static 'js/practice.js' %}" defer></script>
 {% endblock %}
