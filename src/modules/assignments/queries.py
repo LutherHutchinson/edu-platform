@@ -82,7 +82,7 @@ def get_attempt(actor, offering, assignment):
     row = row.order_by("-number").first()
     if row is None:
         return None
-    drafts = {a.slot: DraftRef(a.slot, a.content, a.revision) for a in row.answers.all()}
+    drafts = {a.slot: DraftRef(a.slot, a.content, a.revision, a.updated_at) for a in row.answers.all()}
     return AttemptView(row.to_ref(), _statement(row.assignment_version), drafts)
 
 

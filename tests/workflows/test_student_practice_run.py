@@ -67,6 +67,7 @@ def test_the_ready_page_has_an_editor_with_the_draft(env):
     html = get(signed_in(env.student), url(env)).content.decode()
 
     assert "SELECT 1 -- &lt;/textarea&gt;&lt;script&gt;" in html
+    assert "Черновик" in html and "Сохранён " in html and "В работе" in html
     assert f'hx-post="{url(env, "/run")}"' in html and f'hx-post="{url(env, "/draft")}"' in html
     assert re.search(r'name="revision" value="1"', html)
     assert re.search(r'name="key" value="[0-9a-f-]{36}"', html)

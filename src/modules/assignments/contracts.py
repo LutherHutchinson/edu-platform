@@ -102,6 +102,7 @@ class DraftRef:
     slot: str
     content: str
     revision: int
+    saved_at: datetime
 
 
 @dataclass(frozen=True)

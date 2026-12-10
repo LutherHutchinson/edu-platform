@@ -6,9 +6,9 @@
   <textarea id="sql" name="sql" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"{% if not editable %} readonly{% endif %}>
 {{ draft.content }}</textarea>
   {% if editable %}
-    <p class="actions" hx-include="#solution" hx-sync="this:drop" hx-disabled-elt="find button">
-      <button type="button" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-target="#result">Выполнить</button>
-      <button type="button" class="quiet" hx-post="{% url 'workflows:practice_draft' offering assignment %}" hx-target="#result">Сохранить черновик</button>
+    <p class="actions" hx-include="#solution" hx-sync="this:drop">
+      <button type="button" class="soft" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-target="#result" hx-disabled-elt="this"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Выполнить</button>
+      <button type="button" class="quiet" hx-post="{% url 'workflows:practice_draft' offering assignment %}" hx-target="#result" hx-disabled-elt="this">Сохранить черновик</button>
     </p>
     <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>
   {% endif %}

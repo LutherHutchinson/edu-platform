@@ -2160,8 +2160,11 @@ body.special {
   }
 }
 
-.statement {
-  padding: 16px 20px;
+/* внутри карточки своя рамка тексту не нужна */
+.panel .statement {
+  border: 0;
+  border-radius: 0;
+  font-size: 14.5px;
 }
 
 .place .due {
@@ -2171,6 +2174,7 @@ body.special {
 
 .editor textarea {
   width: 100%;
+  max-width: none;
   font: 13.5px/1.65 "JetBrains Mono", ui-monospace, monospace;
   resize: vertical;
 }
@@ -2201,4 +2205,106 @@ body.special {
 .sql-error {
   overflow: auto;
   white-space: pre-wrap;
+}
+
+.columns.practice {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.practice .panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.practice .panel-body p {
+  margin: 0;
+}
+
+.place .due {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.place .due svg {
+  width: 14px;
+  height: 14px;
+}
+
+.status {
+  display: grid;
+  grid-template-columns: minmax(90px, 40%) 1fr;
+  margin: 0;
+}
+
+.status dt,
+.status dd {
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bd);
+}
+
+.status dt {
+  color: var(--mu);
+  font-size: 13px;
+}
+
+.practice .draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--mu);
+  font-size: 13px;
+}
+
+.editor textarea {
+  background: var(--sub);
+  border-radius: 6px;
+}
+
+.editor .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10px;
+  margin: 12px 0 0;
+}
+
+.editor button.quiet {
+  background: var(--surf);
+  color: var(--tx);
+  border-color: var(--bd);
+}
+
+.editor button.soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--acs);
+  color: var(--act);
+  border-color: var(--acs);
+}
+
+.editor button.soft svg {
+  width: 15px;
+  height: 15px;
+}
+
+.practice form button {
+  width: auto;
+}
+
+.practice aside form button {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .columns.practice {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
