@@ -91,3 +91,7 @@ RED 9 failed, GREEN вместе с соседними 1039 passed; ruff, `check
 По запросу владельца: блоки `sql`, `postgresql`, `postgres`, `sqlite` в лекциях и статьях подсвечиваются на сервере. Новая зависимость Pygments (согласована), используется только разбор на токены; классов пять, остальной текст экранируется. Белый список разметки в `tests/html_support.py` расширен на `span` с этими классами.
 
 RED 4 failed; после правок `pytest tests/modules/knowledge tests/foundation` 240 passed; ruff, `check_arch` зелёные. Контраст цветов на фоне блока во всех темах не ниже 5,9:1. В браузере: статья в светлой и тёмной темах.
+
+## Переключатель темы
+
+По замечанию владельца приведён к макету `ThemeSwitch`: три значка в общей капсуле внизу меню (у гостя в углу), названия остаются для диктора и в подсказке; смена темы с мягким переходом (`@view-transition`, без JavaScript, выключается при «уменьшить движение»). `pytest tests/foundation tests/workflows tests/modules/identity tests/modules/courses`: 704 passed.

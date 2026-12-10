@@ -77,3 +77,21 @@ def test_the_focus_ring_takes_the_theme_accent():
 
 def test_motion_stops_when_the_system_asks():
     assert "@media (prefers-reduced-motion: reduce)" in stylesheet()
+
+
+def test_the_theme_switch_is_three_icons_with_spoken_names():
+    for html in (Client().get("/login").content.decode(), student_page()):
+        form = re.search(r'<form[^>]*action="/theme".*?</form>', html, re.S).group(0)
+        buttons = re.findall(r"<button .*?</button>", form, re.S)
+        assert len(buttons) == 3
+        assert all('<svg viewBox="0 0 24 24" aria-hidden="true">' in b for b in buttons)
+        names = [re.search(r'<span class="sr">(.*?)</span>', b).group(1) for b in buttons]
+        assert names == ["Светлая", "Промежуточная", "Тёмная"]
+        assert all(f'title="{name}"' in b for name, b in zip(names, buttons, strict=True))
+
+
+def test_the_theme_changes_with_a_fade_unless_motion_is_reduced():
+    css = stylesheet()
+
+    assert "@view-transition" in css
+    assert "::view-transition-group(*)" in css

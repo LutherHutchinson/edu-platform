@@ -86,10 +86,12 @@ code, pre {
 }
 
 .themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: inline-flex;
+  gap: 2px;
   margin: 0;
+  padding: 3px;
+  background: var(--surf);
+  border-radius: 999px;
 }
 
 .card {
@@ -147,19 +149,6 @@ button, a {
   font: 600 14px/1.3 Inter, system-ui, sans-serif;
   text-decoration: none;
   cursor: pointer;
-}
-
-.themes button {
-  background: transparent;
-  color: var(--mu);
-  border-color: var(--bd);
-  font-size: 12.5px;
-  padding: 5px 10px;
-}
-
-.themes button[aria-pressed="true"] {
-  background: var(--acs);
-  color: var(--act);
 }
 
 :focus-visible {
@@ -608,13 +597,51 @@ pre .c { color: var(--syn-com); font-style: italic; }
 }
 
 .foot .themes {
-  flex-direction: column;
+  align-self: flex-end;
+  background: var(--sub);
 }
 
-.foot .themes button {
-  min-height: 32px;
-  border-radius: 8px;
-  border-color: transparent;
+.foot > form:last-child {
+  padding-top: 8px;
+  border-top: 1px solid var(--bd);
+}
+
+/* дальше .side button, иначе кнопки темы растянутся на всю ширину меню */
+.themes button, .side .themes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--mu);
+  border: 0;
+  border-radius: 999px;
+}
+
+.themes button[aria-pressed="true"], .side .themes button[aria-pressed="true"] {
+  background: var(--ac);
+  color: #FFFFFF;
+}
+
+.themes svg {
+  width: 16px;
+  height: 16px;
+}
+
+.themes .half {
+  fill: currentColor;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .burger, .side .close {
@@ -678,5 +705,16 @@ pre .c { color: var(--syn-com); font-style: italic; }
 @media (prefers-reduced-motion: reduce) {
   .backdrop span {
     animation: none;
+  }
+}
+
+/* смена темы это перезагрузка страницы, переход сглаживает её без JavaScript */
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
   }
 }
