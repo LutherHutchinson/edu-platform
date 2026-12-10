@@ -112,6 +112,8 @@ DATABASES = {
         "NAME": os.environ.get("POSTGRES_DB", "edu"),
         **db_credentials(os.environ.get("DJANGO_DB_ROLE", "app")),
         "OPTIONS": {"connect_timeout": 3, **db_pool(os.environ.get("POSTGRES_POOL_MAX"))},
+        # пул проверяет соединение перед выдачей, иначе после перезапуска базы отдаёт мёртвое
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 

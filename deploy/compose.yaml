@@ -67,7 +67,8 @@ services:
     build: ../runner
     restart: unless-stopped
     mem_limit: 512m
-    pids_limit: 256
+    # потоки тоже считаются: до трёх на выполняющийся запрос
+    pids_limit: 512
     networks:
       - learning
     healthcheck:

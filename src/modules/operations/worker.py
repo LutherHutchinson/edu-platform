@@ -6,7 +6,7 @@ from threading import Event, Thread
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models.functions import Now
 from django.utils import timezone
 
@@ -109,6 +109,11 @@ def _beating(who, operation, attempt):
                     commands.heartbeat(who, operation, attempt)
                 except AppError:
                     return
+                except DatabaseError as err:
+                    log.warning("heartbeat skipped: operation=%s error=%s", operation, type(err).__name__)
+                finally:
+                    # между тактами соединение не нужно, в пуле оно нужнее обработчикам
+                    connection.close()
         finally:
             connection.close()
 
