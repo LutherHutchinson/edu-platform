@@ -109,7 +109,7 @@ def issue_password_reset(actor, user):
         # блокировка строки пользователя не даёт двум выдачам оставить два действующих токена
         User.objects.select_for_update().get(pk=target.pk)
         now = timezone.now()
-        PasswordResetToken.objects.filter(user=target, used_at=None, expires_at__gt=now).update(expires_at=now)
+        _expire_resets(target)
         token = secrets.token_urlsafe(32)
         row = PasswordResetToken.objects.create(
             user=target,
@@ -194,6 +194,39 @@ def confirm_totp(actor, email, password, totp):
         _audit(actor, "totp.confirmed", user, "подтверждение устройства")
 
 
+def change_password(actor, current, new, totp):
+    """Меняет свой пароль и закрывает другие сессии; возвращает новую эпоху для текущей."""
+    user = User.objects.filter(
+        uuid=actor.user_uuid, session_epoch=actor.session_epoch, status=User.Status.ACTIVE
+    ).first()
+    if user is None:
+        raise Unauthenticated("session is no longer valid")
+    _check_new_password(user, new)
+    # счётчики общие со входом: из открытой сессии нельзя подбирать пароль в обход лимита
+    attempts = _reserve_login(actor, user.email)
+    if not (isinstance(current, str) and len(current) <= MAX_PASSWORD and user.check_password(current)):
+        raise ValidationError("неверный пароль или код")
+    if new == current:
+        _refund(attempts)
+        raise ValidationError("новый пароль совпадает с текущим")
+    with transaction.atomic():
+        if user.is_staff_account and not _accept_totp(user, totp):
+            raise ValidationError("неверный пароль или код")
+        # эпоха в условии: из двух одновременных смен пройдёт одна
+        changed = User.objects.filter(pk=user.pk, session_epoch=actor.session_epoch, status=User.Status.ACTIVE).update(
+            password=make_password(new),
+            session_epoch=F("session_epoch") + 1,
+            updated_at=Now(),
+            version=F("version") + 1,
+        )
+        if not changed:
+            raise Conflict("password was changed in another session")
+        _expire_resets(user)
+        _refund(attempts)
+        _audit(actor, "password.changed", user, "смена пароля из настроек")
+    return actor.session_epoch + 1
+
+
 def reserve_attempts(actor, wanted):
     """Занимает по попытке в счётчиках (kind, value, limit) другого модуля; вызывать вне его транзакции."""
     wanted = list(wanted)
@@ -208,6 +241,11 @@ def refund_attempts(actor, attempts):
 
 def _is_counter(kind, value, limit):
     return bool(MODULE_KIND.fullmatch(kind) and isinstance(value, str) and value and limit > 0)
+
+
+def _expire_resets(user):
+    now = timezone.now()
+    PasswordResetToken.objects.filter(user=user, used_at=None, expires_at__gt=now).update(expires_at=now)
 
 
 def _token_hash(token):

@@ -9,6 +9,7 @@
 | assign_role / revoke_role(user, role, scope) | admin | отзыв действует со следующего запроса | conflict | AC-001-06, 14 |
 | issue_password_reset(user) | teacher с MFA обычной учётной записи, admin с MFA сотруднику; область преподавателя проверяет workflow | токен показывается один раз; прежние неиспользованные токены пользователя закрываются | forbidden, not_found | AC-001-17, 20 |
 | reset_password(token, password) | гость | меняет пароль, увеличивает session_epoch; неизвестный, просроченный, использованный токен и токен заблокированного пользователя дают один conflict | validation, conflict | AC-001-08, 17, 22 |
+| change_password(current, new, totp) | вошедший пользователь, только свой пароль | новая эпоха сессии; другие сессии и ссылки сброса перестают действовать; сотруднику нужен TOTP; лимит общий со входом | unauthenticated, validation, conflict, rate_limited | WORK-M1A-024 |
 | find_account(email) | teacher или admin с MFA | UUID учётной записи; прямого веб-доступа нет, используется workflow | forbidden, not_found | AC-001-20 |
 | get_actor(session) | система | ActorContext | unauthenticated | AC-001-14 |
 | find_user(email) | admin с MFA | UUID пользователя | forbidden, not_found | |
