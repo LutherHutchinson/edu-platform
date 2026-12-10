@@ -1,0 +1,79 @@
+"""Композиция по макету (WORK-M1A-017, срез 4)."""
+
+import re
+
+import pytest
+from django.conf import settings
+from django.test import Client
+from people import actor, make_user
+from web import get, signed_in
+
+pytestmark = pytest.mark.django_db
+
+LOGO = 'class="logo"'
+
+
+def student_page(url="/login"):
+    user = make_user("Анна Сергеева")
+    return get(signed_in(actor(user=user.uuid)), url).content.decode()
+
+
+def menu(html):
+    return re.search(r'<nav id="menu".*?</nav>', html, re.S).group(0)
+
+
+def test_there_is_no_header_bar_and_the_logo_is_on_every_page():
+    for html in (Client().get("/login").content.decode(), student_page()):
+        assert "<header" not in html
+        assert LOGO in html
+
+
+def test_every_menu_item_has_an_icon_and_the_theme_switch_lives_in_the_menu():
+    nav = menu(student_page())
+
+    items = re.findall(r"<a [^>]*>.*?</a>", nav, re.S)
+    assert items
+    assert all("<svg" in item and 'aria-hidden="true"' in item for item in items)
+    assert 'action="/theme"' in nav
+
+
+def test_a_guest_page_has_the_backdrop_footer_and_theme_switch():
+    html = Client().get("/login").content.decode()
+
+    assert '<div class="backdrop" aria-hidden="true">' in html
+    assert "SELECT *" in html
+    assert "учебная платформа для IT-дисциплин" in html
+    assert 'action="/theme"' in html
+    assert "Нет аккаунта?" in html.split("</main>")[1]
+    assert "Электронная почта" in html
+
+
+def test_a_signed_in_user_has_no_backdrop():
+    assert 'class="backdrop"' not in student_page()
+
+
+def test_the_home_page_greets_by_name_and_offers_what_works():
+    html = student_page()
+    main = html[html.index("<main") : html.index("</main>")]
+
+    assert "Добрый день, <span>Анна Сергеева</span>" in main
+    assert "Вход" not in main
+    assert 'class="tile" href="/courses/join"' in main
+    assert 'href="/teaching"' not in main
+
+
+@pytest.mark.parametrize("url", ["/account/events", "/courses/join"])
+def test_inner_pages_are_not_login_cards(url):
+    assert '<main class="card">' in student_page(url)
+
+
+def stylesheet():
+    return (settings.STATICFILES_DIRS[0] / "css" / "app.css").read_text(encoding="utf-8")
+
+
+def test_the_focus_ring_takes_the_theme_accent():
+    assert "outline: 3px solid var(--act);" in stylesheet()
+
+
+def test_motion_stops_when_the_system_asks():
+    assert "@media (prefers-reduced-motion: reduce)" in stylesheet()

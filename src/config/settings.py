@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django.contrib.staticfiles",
     "modules.audit",
     "modules.identity",
     "modules.academic_structure",
@@ -71,12 +72,21 @@ STAFF_IDLE_TIMEOUT = int(os.environ.get("STAFF_IDLE_TIMEOUT", "1800"))
 STAFF_SESSION_LIMIT = int(os.environ.get("STAFF_SESSION_LIMIT", "43200"))
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+STATIC_URL = "/static/"
+STATICFILES_DIRS = [Path(__file__).resolve().parents[1] / "static"]
 # workflows не Django-приложение, поэтому его шаблоны подключены каталогом
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [Path(__file__).resolve().parents[1] / "workflows" / "templates"],
+        "DIRS": [Path(__file__).resolve().parents[1] / name for name in ("templates", "workflows/templates")],
         "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "config.theme.context",
+                "config.menu.context",
+            ],
+        },
     }
 ]
 MIDDLEWARE = [

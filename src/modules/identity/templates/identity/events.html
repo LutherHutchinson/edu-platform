@@ -5,5 +5,5 @@
 <ul>
   {% for when, label in events %}<li>{{ when|date:"Y-m-d H:i" }} {{ label }}</li>{% empty %}<li>Событий нет</li>{% endfor %}
 </ul>
-<p><a href="{% url 'identity:login' %}">Назад</a></p>
+<p><a class="quiet" href="{% url 'identity:login' %}">Назад</a></p>
 {% endblock %}

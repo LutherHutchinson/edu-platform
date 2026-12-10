@@ -1,12 +1,15 @@
 {% extends "identity/base.html" %}
 {% block title %}Новый пароль{% endblock %}
 {% block heading %}Новый пароль{% endblock %}
+{% block main_class %} auth{% endblock %}
 {% block content %}
-<form method="post" action="{% url 'identity:reset' %}">
+<p class="lead">Придумайте новый пароль.</p>
+<form class="stack" method="post" action="{% url 'identity:reset' %}">
   {% csrf_token %}
   <input type="hidden" name="token" value="{{ token }}">
-  <p><label>Пароль <input type="password" name="password" autocomplete="new-password" required></label></p>
-  <p><label>Пароль ещё раз <input type="password" name="password2" autocomplete="new-password" required></label></p>
-  <p><button type="submit">Сохранить</button></p>
+  <label>Пароль <input type="password" name="password" autocomplete="new-password" required></label>
+  <label>Пароль ещё раз <input type="password" name="password2" autocomplete="new-password" required></label>
+  <button class="primary" type="submit">Сохранить</button>
 </form>
+<p class="actions"><a class="quiet" href="{% url 'identity:login' %}">Назад ко входу</a></p>
 {% endblock %}

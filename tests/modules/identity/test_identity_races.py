@@ -1,3 +1,4 @@
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
@@ -34,10 +35,15 @@ def results(outcomes):
 
 
 def test_threads_use_separate_connections():
+    held = threading.Barrier(2, timeout=10)
+
     def backend(_):
         with transaction.atomic(), connection.cursor() as cur:
             cur.execute("SELECT pg_backend_pid()")
-            return str(cur.fetchone()[0])
+            pid = str(cur.fetchone()[0])
+            # без этого пул может отдать второму потоку уже возвращённое соединение
+            held.wait()
+            return pid
 
     assert len(set(race(backend))) == 2
 

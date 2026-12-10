@@ -1,6 +1,7 @@
 {% extends "identity/base.html" %}
 {% block title %}Пароль изменён{% endblock %}
 {% block heading %}Пароль изменён{% endblock %}
+{% block main_class %} auth{% endblock %}
 {% block content %}
-<p>Все прежние входы отменены. <a href="{% url 'identity:login' %}">Войти с новым паролем</a></p>
+<p>Все прежние входы отменены. <a class="quiet" href="{% url 'identity:login' %}">Войти с новым паролем</a></p>
 {% endblock %}

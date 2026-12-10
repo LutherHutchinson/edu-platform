@@ -228,13 +228,15 @@ def test_url_offering_must_own_the_object(action):
     assert JoinRequest.objects.get(uuid=request.uuid).status == "pending"
 
 
-# F-AVL-15
+# F-AVL-15; ссылка преподавателя только преподавателю по WORK-M1A-017
 def test_login_page_links_to_course_pages_when_signed_in():
-    student = make_student()
+    teacher = make_teacher(make_offering())
 
-    res = get(signed_in(student), "/login").content.decode()
+    res = get(signed_in(make_student()), "/login").content.decode()
+    teacher_page = get(signed_in(teacher), "/login").content.decode()
     guest_page = get(signed_in(), "/login").content.decode()
 
     assert 'href="/courses/join"' in res
-    assert 'href="/teaching"' in res
+    assert 'href="/teaching"' not in res
+    assert 'href="/teaching"' in teacher_page
     assert "/courses/join" not in guest_page

@@ -1,22 +1,16 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ссылка сброса пароля</title>
-</head>
-<body>
-  <h1>Ссылка сброса пароля</h1>
-  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  {% if link %}
-    <p>Передайте ссылку студенту, повторно она не покажется. Действует до {{ expires_at|date:"Y-m-d H:i" }} UTC.</p>
-    <p><code>{{ link }}</code></p>
-  {% else %}
-    <form method="post" action="{% url 'workflows:issue' %}">
-      {% csrf_token %}
-      <p><label>Email студента <input type="email" name="email" required></label></p>
-      <p><button type="submit">Выдать ссылку</button></p>
-    </form>
-  {% endif %}
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}Ссылка сброса пароля{% endblock %}
+{% block heading %}Ссылка сброса пароля{% endblock %}
+{% block content %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if link %}
+  <p>Передайте ссылку студенту, повторно она не покажется. Действует до {{ expires_at|date:"Y-m-d H:i" }} UTC.</p>
+  <p><code>{{ link }}</code></p>
+{% else %}
+  <form class="stack" method="post" action="{% url 'workflows:issue' %}">
+    {% csrf_token %}
+    <label>Почта студента <input type="email" name="email" required></label>
+    <button class="primary" type="submit">Выдать ссылку</button>
+  </form>
+{% endif %}
+{% endblock %}

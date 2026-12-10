@@ -4,8 +4,8 @@
 {% block content %}
 <p role="alert">{{ error }}</p>
 {% if code == "unauthenticated" %}
-  <p><a href="{% url 'identity:login' %}">Войти</a></p>
+  <p><a class="quiet" href="{% url 'identity:login' %}">Войти</a></p>
 {% else %}
-  <p><a href="{% url back %}">Назад</a></p>
+  <p><a class="quiet" href="{% url back %}">Назад</a></p>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,9 @@
+{% if request.method == "GET" %}
+<form method="post" action="{% url 'theme' %}" class="themes" aria-label="Тема оформления">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% for key, label in themes %}
+    <button type="submit" name="theme" value="{{ key }}" aria-pressed="{% if key == theme %}true{% else %}false{% endif %}">{{ label }}</button>
+  {% endfor %}
+</form>
+{% endif %}

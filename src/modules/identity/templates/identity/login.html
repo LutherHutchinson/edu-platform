@@ -1,23 +1,28 @@
 {% extends "identity/base.html" %}
-{% block title %}Вход{% endblock %}
-{% block heading %}Вход{% endblock %}
+{% block title %}{% if user %}Главная{% else %}Вход{% endif %}{% endblock %}
+{% block heading %}{% if user %}Добрый день, <span>{{ user.full_name }}</span>{% else %}Вход{% endif %}{% endblock %}
+{% block main_class %}{% if not user %} auth{% endif %}{% endblock %}
 {% block content %}
 {% if user %}
-  <p>Вы вошли как {{ user.email }}</p>
-  <form method="post" action="{% url 'identity:logout' %}">
-    {% csrf_token %}
-    <button type="submit">Выйти</button>
-  </form>
-  <p><a href="{% url 'courses:join' %}">Вступить в курс</a> <a href="{% url 'courses:teaching' %}">Мои потоки</a></p>
-  <p><a href="{% url 'identity:events' %}">События учётной записи</a> <a href="{% url 'workflows:issue' %}">Выдать ссылку сброса пароля</a></p>
+  <p class="lead">Вы вошли как {{ user.email }}</p>
+  <div class="tiles">
+    {% for label, url, current, icon in menu %}
+      {% if not current %}<a class="tile" href="{{ url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>{% endif %}
+    {% endfor %}
+  </div>
 {% else %}
-  <form method="post" action="{% url 'identity:login' %}">
+  <p class="lead">Продолжайте с того места, где остановились.</p>
+  <form class="stack" method="post" action="{% url 'identity:login' %}">
     {% csrf_token %}
-    <p><label>Email <input type="email" name="email" autocomplete="username" required></label></p>
-    <p><label>Пароль <input type="password" name="password" autocomplete="current-password" required></label></p>
-    <p><label>Код (для сотрудников) <input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code"></label></p>
-    <p><button type="submit">Войти</button></p>
+    <label>Электронная почта <input type="email" name="email" autocomplete="username" required></label>
+    <label>Пароль <input type="password" name="password" autocomplete="current-password" required></label>
+    <label>Код (для сотрудников) <input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code"></label>
+    <button class="primary" type="submit">→ Войти</button>
   </form>
-  <p><a href="{% url 'identity:register' %}">Регистрация</a> <a href="{% url 'identity:totp' %}">Привязать устройство</a></p>
+  <p class="note">Забыли пароль? Ссылку для нового пароля выдаёт преподаватель.</p>
+  <p class="actions"><a class="quiet" href="{% url 'identity:totp' %}">Привязать устройство</a></p>
 {% endif %}
+{% endblock %}
+{% block after %}
+{% if not user %}<p class="outside">Нет аккаунта? <a class="quiet" href="{% url 'identity:register' %}">+ Создать аккаунт</a></p>{% endif %}
 {% endblock %}

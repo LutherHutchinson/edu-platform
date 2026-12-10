@@ -1,0 +1,48 @@
+{% load static %}<!doctype html>
+<html lang="ru" data-theme="{{ theme|default:'light' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · ITим</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="{% if menu %}app{% else %}guest{% endif %}">
+  {% if menu %}
+    <div class="topline">
+      <button type="button" class="burger" popovertarget="menu">Меню</button>
+      {% include "ui/logo.html" %}
+    </div>
+  {% else %}
+    {% include "ui/backdrop.html" %}
+    <div class="corner">
+      {% include "ui/logo.html" %}
+      {% include "ui/themes.html" %}
+    </div>
+  {% endif %}
+  <div class="layout">
+    {% if menu %}
+      <nav id="menu" class="side" aria-label="Разделы" popover>
+        {% include "ui/logo.html" %}
+        <button type="button" class="close" popovertarget="menu" popovertargetaction="hide">Закрыть</button>
+        {% for label, url, current, icon in menu %}
+          <a href="{{ url }}"{% if current %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>
+        {% endfor %}
+        <div class="foot">
+          {% include "ui/themes.html" %}
+          <form method="post" action="{% url 'identity:logout' %}">
+            {% csrf_token %}
+            <button type="submit">Выйти</button>
+          </form>
+        </div>
+      </nav>
+    {% endif %}
+    <main class="card{% block main_class %}{% endblock %}">
+      <h1>{% block heading %}{% endblock %}</h1>
+      {% block alerts %}{% endblock %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% block after %}{% endblock %}
+  {% if not menu %}<footer>ITим · учебная платформа для IT-дисциплин</footer>{% endif %}
+</body>
+</html>
