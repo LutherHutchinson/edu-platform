@@ -1,5 +1,7 @@
-"""Справочник (WORK-M1A-018, срез 3): статьи видны всем зачисленным без расписания."""
+"""Справочник (WORK-M1A-018, WORK-M1A-023): статьи видны всем зачисленным без расписания."""
 
+import re
+from urllib.parse import urlencode
 from uuid import uuid4
 
 import pytest
@@ -28,7 +30,7 @@ def test_an_enrolled_student_reads_the_reference_without_a_schedule(student):
     page = get(signed_in(student), f"{LIST}/{item.uuid}").content.decode()
 
     assert f'href="{LIST}/{item.uuid}"' in index
-    assert "GROUP BY" in index and "Группирует" not in index
+    assert "GROUP BY" in index and "Группирует строки." in index
     assert page.count("<h1>") == 1
     assert "<h1>GROUP BY</h1>" in page
     assert "Группирует строки." in page
@@ -72,3 +74,91 @@ def test_staff_are_denied_and_a_guest_goes_to_sign_in():
 
 def test_the_menu_leads_to_the_reference(student):
     assert f'href="{LIST}"' in get(signed_in(student), "/login").content.decode()
+
+
+def article(title, subject=None, topic=None, body="Пояснение."):
+    return new_article(markdown=f"# {title}\n\n{body}", subject=subject, topic=topic)
+
+
+def shown(student, **params):
+    query = f"?{urlencode(params)}" if params else ""
+    return get(signed_in(student), f"{LIST}{query}").content.decode()
+
+
+def cards(html):
+    return re.findall(r"<h3>(.*?)</h3>", html)
+
+
+def menu(html, label):
+    """Пункты переключателя: (название, выбран ли)."""
+    nav = re.search(rf'<nav[^>]*aria-label="{label}"[^>]*>(.*?)</nav>', html, re.S).group(1)
+    found = re.findall(r"<a ([^>]*)>(.*?)</a>", nav, re.S)
+    return [(" ".join(re.sub(r"<.*?>", " ", text).split()), "aria-current" in attrs) for attrs, text in found]
+
+
+def test_subjects_with_articles_become_a_switch_and_nameless_go_last(student):
+    article("Без места")
+    article("print", "Python", "Вывод")
+    article("SELECT", "SQL", "Основы")
+    article("input", "Python", "Ввод")
+
+    html = shown(student)
+
+    assert menu(html, "Предметы") == [("Python", True), ("SQL", False), ("Прочее", False)]
+    assert sorted(cards(html)) == ["input", "print"]
+    assert cards(shown(student, subject="SQL")) == ["SELECT"]
+    assert cards(shown(student, subject="")) == ["Без места"]
+
+
+def test_topics_of_the_subject_are_counted_and_filter_the_cards(student):
+    article("SUM", "SQL", "Агрегация")
+    article("AVG", "SQL", "Агрегация")
+    article("SELECT", "SQL", "Основы")
+    article("прочее", "SQL")
+    article("print", "Python", "Вывод")
+
+    everything = shown(student, subject="SQL")
+    one = shown(student, subject="SQL", topic="Агрегация")
+
+    assert menu(everything, "Темы") == [
+        ("Все темы 4", True),
+        ("Агрегация 2", False),
+        ("Основы 1", False),
+        ("Без темы 1", False),
+    ]
+    assert cards(everything) == ["AVG", "SUM", "SELECT", "прочее"]
+    assert menu(one, "Темы")[1] == ("Агрегация 2", True)
+    assert cards(one) == ["AVG", "SUM"]
+    assert cards(shown(student, subject="SQL", topic="")) == ["прочее"]
+
+
+def test_an_unknown_subject_or_topic_shows_what_there_is(student):
+    article("SELECT", "SQL", "Основы")
+
+    assert cards(shown(student, subject="Cobol")) == ["SELECT"]
+    assert cards(shown(student, subject="SQL", topic="Нет такой")) == ["SELECT"]
+
+
+def test_a_card_shows_the_example_and_leads_to_neighbours(student):
+    body = "Складывает значения.\n\n```sql\nSELECT SUM(x) FROM t;\n```\n\nДальше только в статье."
+    total = article("SUM", "SQL", "Агрегация", body)
+    average = article("AVG", "SQL", "Агрегация")
+    article("SELECT", "SQL", "Основы")
+
+    html = shown(student, subject="SQL", topic="Агрегация")
+    card = next(part for part in html.split("<article")[1:] if "<h3>SUM</h3>" in part)
+
+    assert "Складывает значения." in card and '<span class="k">SELECT</span>' in card
+    assert "Дальше только в статье" not in html
+    assert f'href="{LIST}/{total.uuid}"' in card
+    assert "См. также" in card and f'href="{LIST}/{average.uuid}"' in card
+    assert "SELECT</a>" not in card
+
+
+def test_subject_and_topic_names_are_shown_as_text(student):
+    article("X", "<b>S</b>", '"><img src=x>')
+
+    html = shown(student)
+
+    assert "<b>S</b>" not in html and "<img src=x>" not in html
+    assert "&lt;b&gt;S&lt;/b&gt;" in html

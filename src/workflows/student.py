@@ -11,6 +11,9 @@ from modules.knowledge import queries as knowledge
 from workflows import materials
 
 DEADLINES = 5
+RELATED = 5
+NO_SUBJECT = "Прочее"
+NO_TOPIC = "Без темы"
 FIRST_HEADING = re.compile(r"\A<h[1-6]>.*?</h[1-6]>\n?", re.S)
 
 
@@ -65,10 +68,35 @@ def lecture_page(actor, offering, lecture):
     }
 
 
-def reference(actor):
+def reference(actor, subject=None, topic=None):
+    """Статьи выбранного предмета по темам; незнакомый предмет или тема не фильтруют."""
     materials.require_enrollment(actor)
-    titles = knowledge.article_titles(actor)
-    return {"articles": sorted(titles.items(), key=lambda item: item[1].casefold())}
+    cards = knowledge.article_cards(actor)
+    subjects = _by_name(cards, "subject")
+    if not subjects:
+        return {"groups": []}
+    subject = subject if subject in subjects else next(iter(subjects))
+    topics = _by_name(subjects[subject], "topic")
+    topic = topic if topic in topics else None
+    return {
+        "subject": subject,
+        "subjects": [(name, name or NO_SUBJECT, name == subject) for name in subjects],
+        "topics": [(None, "Все темы", len(subjects[subject]), topic is None)]
+        + [(name, name or NO_TOPIC, len(found), name == topic) for name, found in topics.items()],
+        "groups": [(name or NO_TOPIC, _with_related(found)) for name, found in topics.items() if topic in (None, name)],
+    }
+
+
+def _by_name(cards, field):
+    """Карточки по предмету или теме по алфавиту, безымянные в конце."""
+    found = {}
+    for card in cards:
+        found.setdefault(getattr(card, field), []).append(card)
+    return {name: found[name] for name in sorted(found, key=lambda name: (not name, name.casefold()))}
+
+
+def _with_related(cards):
+    return [(card, [other for other in cards if other.uuid != card.uuid][:RELATED]) for card in cards]
 
 
 def article_page(actor, article):

@@ -638,10 +638,6 @@ footer {
   list-style: none;
 }
 
-.cards.small {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-}
-
 .cards li {
   display: flex;
   flex-direction: column;
@@ -669,6 +665,122 @@ footer {
 a.soft {
   background: var(--acs);
   color: var(--act);
+}
+
+.subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.subjects a {
+  padding: 8px 18px;
+  background: var(--surf);
+  color: var(--tx);
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.subjects a[aria-current] {
+  background: var(--ac);
+  color: #FFFFFF;
+  border-color: var(--ac);
+}
+
+.shelf {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.topics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.topics a {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  background: transparent;
+  color: var(--tx);
+  border-radius: 10px;
+}
+
+.topics a[aria-current] {
+  background: var(--acs);
+  color: var(--act);
+}
+
+.topics span {
+  color: var(--mu);
+}
+
+.shelf .rule:first-child {
+  margin-top: 0;
+}
+
+.ref {
+  margin-bottom: 12px;
+  padding: 18px 20px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+}
+
+.ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ref h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ref pre {
+  overflow-x: auto;
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  background: var(--sub);
+  border-radius: 10px;
+  overflow-wrap: normal;
+}
+
+.ref p {
+  margin: 12px 0 0;
+}
+
+.see-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--mu);
+  font-size: 13px;
+}
+
+.see-also a {
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+  .shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topics {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 
 .tiles {

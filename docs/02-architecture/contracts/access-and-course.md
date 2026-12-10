@@ -70,7 +70,6 @@
 | get_lecture(lecture) | вошедший пользователь, только через workflow доступа | MaterialView: безопасный HTML текущей версии, строится при чтении; без записи и событий | forbidden, validation, not_found | AC-004-01, 02, 04, 07 |
 | get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника с названием, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |
 | lecture_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных лекций курса: первый заголовок Markdown, без него slug; текст не отдаётся | forbidden | WORK-M1A-018 |
-| article_titles() | вошедший пользователь, только через workflow доступа | названия всех опубликованных статей справочника, без текста | forbidden | WORK-M1A-018 |
 | article_cards() | вошедший пользователь, только через workflow доступа | ArticleCard всех опубликованных статей по алфавиту: название, предмет, тема, HTML первого абзаца и первого блока кода | forbidden | WORK-CR-007 |
 
 Чтение материала не публикует событий прогресса и не меняет оценки.

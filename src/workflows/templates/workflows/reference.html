@@ -3,12 +3,39 @@
 {% block heading %}Справочник{% endblock %}
 {% block content %}
 <p class="lead">Короткие статьи по темам курса. Доступен всегда, даже если занятие закрыто.</p>
-{% if articles %}
-  <ul class="cards small">
-    {% for uuid, title in articles %}
-      <li><b>{{ title }}</b> <a class="soft" href="{% url 'workflows:article' uuid %}" aria-label="Читать статью «{{ title }}»">Читать</a></li>
+{% if groups %}
+  <nav class="subjects" aria-label="Предметы">
+    {% for value, label, current in subjects %}
+      <a href="?subject={{ value|urlencode }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
-  </ul>
+  </nav>
+  <div class="shelf">
+    <nav class="topics" aria-label="Темы">
+      {% for value, label, count, current in topics %}
+        <a href="?subject={{ subject|urlencode }}{% if value is not None %}&amp;topic={{ value|urlencode }}{% endif %}"{% if current %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
+      {% endfor %}
+    </nav>
+    <div>
+      {% for label, entries in groups %}
+        <h2 class="rule">{{ label }}</h2>
+        {% for card, related in entries %}
+          <article class="ref">
+            <div class="ref-head">
+              <h3>{{ card.title }}</h3>
+              <a class="soft" href="{% url 'workflows:article' card.uuid %}" aria-label="Читать статью «{{ card.title }}»">Статья</a>
+            </div>
+            {{ card.example_html|safe }}
+            {{ card.summary_html|safe }}
+            {% if related %}
+              <p class="see-also">См. также
+                {% for other in related %}<a class="quiet" href="{% url 'workflows:article' other.uuid %}">{{ other.title }}</a>{% endfor %}
+              </p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </div>
 {% else %}
   <p>Статей пока нет.</p>
 {% endif %}

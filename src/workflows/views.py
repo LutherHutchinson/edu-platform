@@ -66,7 +66,8 @@ def lecture(request, offering, lecture):
 
 @require_GET
 def reference(request):
-    return _student_page(request, "workflows/reference.html", student.reference)
+    subject, topic = request.GET.get("subject"), request.GET.get("topic")
+    return _student_page(request, "workflows/reference.html", lambda actor: student.reference(actor, subject, topic))
 
 
 @require_GET

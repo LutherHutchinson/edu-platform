@@ -28,14 +28,6 @@ def lecture_titles(actor, course, uuids):
     return _titles(rows.values_list("lecture__uuid", "markdown", "lecture__slug"))
 
 
-def article_titles(actor):
-    """{uuid: название} всех опубликованных статей; зачисление проверяет workflow."""
-    if actor.user_uuid is None:
-        raise Forbidden("sign in first")
-    rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
-    return _titles(rows.values_list("article__uuid", "markdown", "article__slug"))
-
-
 def article_cards(actor):
     """Карточки опубликованных статей по алфавиту названий; зачисление проверяет workflow."""
     if actor.user_uuid is None:
