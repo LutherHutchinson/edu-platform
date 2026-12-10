@@ -1548,8 +1548,49 @@ pre .c { color: var(--syn-com); font-style: italic; }
   height: 36px;
 }
 
-.account > div {
+.side .account a.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  padding: 4px;
+  border-radius: 10px;
+  color: var(--tx);
+}
+
+.side .account a.who:hover, .side .account a.who[aria-current] {
+  background: var(--acs);
+}
+
+.who > span:last-child {
+  min-width: 0;
+}
+
+.log li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--bd);
+}
+
+.log {
+  max-width: 560px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log time {
+  min-width: 190px;
+  color: var(--mu);
+}
+
+.log .alert b {
+  padding: 1px 10px;
+  background: var(--soon-bg);
+  color: var(--soon);
+  border-radius: 999px;
 }
 
 .account b {

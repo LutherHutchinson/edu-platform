@@ -1,9 +1,13 @@
 {% extends "identity/base.html" %}
-{% block title %}События учётной записи{% endblock %}
-{% block heading %}События учётной записи{% endblock %}
+{% block title %}Безопасность аккаунта{% endblock %}
+{% block heading %}Безопасность аккаунта{% endblock %}
 {% block content %}
-<ul>
-  {% for when, label in events %}<li>{{ when|date:"Y-m-d H:i" }} {{ label }}</li>{% empty %}<li>Событий нет</li>{% endfor %}
+<p class="lead">Здесь видно, когда входили в учётную запись и выдавали ли ссылку для сброса пароля. Если вы её не просили, сообщите преподавателю.</p>
+<ul class="log">
+  {% for when, label, alert in events %}
+    <li{% if alert %} class="alert"{% endif %}><time datetime="{{ when|date:"c" }}">{{ when|date:"j E, H:i T" }}</time> <b>{{ label }}</b></li>
+  {% empty %}
+    <li>Событий нет</li>
+  {% endfor %}
 </ul>
-<p><a class="quiet" href="{% url 'identity:login' %}">Назад</a></p>
 {% endblock %}

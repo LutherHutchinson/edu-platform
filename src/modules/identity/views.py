@@ -126,7 +126,8 @@ def events(request):
         return render(request, "identity/login.html", {"error": "Войдите, чтобы продолжить"}, status=401)
     rows = audit.events_for(actor, ObjectRef(USER, actor.user_uuid))
     # служебные действия студенту не показываются
-    shown = [(e.occurred_at, LABELS[e.action]) for e in rows if e.action in LABELS]
+    # сброс пароля выделяем: студент должен заметить, если ссылку выдали без его просьбы
+    shown = [(e.occurred_at, LABELS[e.action], e.action.startswith("password.")) for e in rows if e.action in LABELS]
     return render(request, "identity/events.html", {"events": shown})
 
 

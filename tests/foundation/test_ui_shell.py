@@ -123,3 +123,11 @@ def test_the_phone_menu_can_be_closed_by_a_button():
     html = get(signed_in(actor(user=make_user().uuid)), "/login").content.decode()
 
     assert 'popovertargetaction="hide"' in menu(html)
+
+
+def test_account_security_opens_from_the_account_block_not_from_the_list():
+    side = menu(get(signed_in(actor(user=make_user().uuid)), "/login").content.decode())
+
+    account = side[side.index('class="account"') :]
+    assert f'href="{EVENTS}"' in account
+    assert side.count(f'href="{EVENTS}"') == 1

@@ -30,8 +30,11 @@
         <div class="foot">
           {% include "ui/themes.html" %}
           <div class="account">
-            <span class="avatar">{% include "ui/avatar.html" %}</span>
-            <div><b>{{ account.name }}</b><small>{{ account.role }}</small></div>
+            {% url 'identity:events' as events_url %}
+            <a class="who" href="{{ events_url }}" title="Безопасность аккаунта"{% if request.path == events_url %} aria-current="page"{% endif %}>
+              <span class="avatar">{% include "ui/avatar.html" %}</span>
+              <span><b>{{ account.name }}</b><small>{{ account.role }}</small></span>
+            </a>
             <form method="post" action="{% url 'identity:logout' %}">
               {% csrf_token %}
               <button type="submit" aria-label="Выйти" title="Выйти"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button>

@@ -4,9 +4,13 @@ import re
 
 import pytest
 from django.conf import settings
+from django.db import transaction
 from django.test import Client
 from people import actor, make_user
 from web import get, signed_in
+
+from modules.audit import commands as audit
+from modules.audit.contracts import USER, ObjectRef
 
 pytestmark = pytest.mark.django_db
 
@@ -103,3 +107,19 @@ def test_the_side_menu_ends_with_the_account():
     account = re.search(r'<div class="account">.*?</div>\s*</div>', side, re.S).group(0)
     assert "<b>" in account and 'aria-label="Выйти"' in account
     assert side.index('class="themes"') < side.index('class="account"')
+
+
+def test_account_security_is_explained_and_marks_password_events():
+    user = make_user()
+    who = actor(user=user.uuid)
+    with transaction.atomic():
+        for action in ("user.authenticated", "password.reset_used"):
+            audit.record(who, action, ObjectRef(USER, user.uuid), "проверка", {})
+
+    html = get(signed_in(who), "/account/events").content.decode()
+    rows = re.findall(r"<li( class=\"alert\")?>(.*?)</li>", re.search(r"<main.*?</main>", html, re.S).group(0), re.S)
+
+    assert "<h1>Безопасность аккаунта</h1>" in html
+    assert "ссылку для сброса пароля" in html
+    assert {(bool(mark), "Пароль изменён" in text) for mark, text in rows} == {(True, True), (False, False)}
+    assert not re.search(r">\s*\d{4}-\d{2}-\d{2}", html)

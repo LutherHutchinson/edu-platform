@@ -12,7 +12,6 @@ REFERENCE = "M6 3h12v18l-6-4-6 4z"
 JOIN = "M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12M11.5 6.5v5M9 9h5"
 TEACHING = "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
 KEY = "M7 14a4 4 0 1 1 3.5-2l9 9M16 18l2 2M13 15l2 2"
-EVENTS = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"
 
 
 def context(request):
@@ -49,6 +48,5 @@ def _links(request):
         items.append(("Мои потоки", "courses:teaching", TEACHING))
     if teacher or (actor.mfa_passed and actor.is_admin):
         items.append(("Сброс пароля", "workflows:issue", KEY))
-    items.append(("События", "identity:events", EVENTS))
     links = [(label, reverse(name), icon) for label, name, icon in items]
     return [(label, url, request.path == url, icon) for label, url, icon in links]
