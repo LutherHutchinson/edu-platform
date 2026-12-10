@@ -85,6 +85,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "config.theme.context",
                 "config.menu.context",
+                "config.home.context",
             ],
         },
     }

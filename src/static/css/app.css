@@ -472,6 +472,10 @@ a.course small {
   flex: 1 1 220px;
 }
 
+.items li.now {
+  background: var(--acs);
+}
+
 .items small {
   flex-basis: 100%;
   color: var(--mu);

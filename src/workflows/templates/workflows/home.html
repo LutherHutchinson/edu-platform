@@ -1,0 +1,22 @@
+<h2>Ближайшие сроки</h2>
+{% if home.deadlines %}
+  <ul class="items">
+    {% for item in home.deadlines %}
+      <li{% if forloop.first %} class="now"{% endif %}>
+        <b>{{ item.title }}</b>
+        <a class="quiet" href="{% url 'workflows:course' item.offering.uuid %}">К курсу</a>
+        <small>{{ item.offering.course_title }} · до {{ item.due_at|date:"j E, H:i T" }}</small>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Ближайших сроков нет.</p>
+{% endif %}
+<h2>Мои курсы</h2>
+<div class="tiles">
+  {% for offering in home.offerings %}
+    <a class="tile course" href="{% url 'workflows:course' offering.uuid %}">
+      <span><b>{{ offering.course_title }}</b><small>{{ offering.title }}</small></span>
+    </a>
+  {% endfor %}
+</div>

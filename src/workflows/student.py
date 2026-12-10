@@ -9,11 +9,26 @@ from modules.courses import queries as courses
 from modules.knowledge import queries as knowledge
 from workflows import materials
 
+DEADLINES = 5
 FIRST_HEADING = re.compile(r"\A<h[1-6]>.*?</h[1-6]>\n?", re.S)
 
 
 def course_list(actor):
     return {"offerings": courses.my_offerings(actor)}
+
+
+def home(actor):
+    """Курсы студента и пять ближайших сроков по всем потокам."""
+    now = timezone.now()
+    offerings = courses.my_offerings(actor)
+    deadlines = [
+        item | {"offering": offering}
+        for offering in offerings
+        for item in course_page(actor, offering.uuid)["practices"]
+        if item["due_at"] and item["due_at"] > now
+    ]
+    deadlines.sort(key=lambda item: item["due_at"])
+    return {"offerings": offerings, "deadlines": deadlines[:DEADLINES]}
 
 
 def course_page(actor, offering):
