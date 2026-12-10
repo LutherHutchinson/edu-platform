@@ -3,12 +3,15 @@
 import json
 from uuid import uuid4
 
+from django.conf import settings
 from django.utils import timezone
 
+from modules.assessment import queries as assessment
+from modules.assessment.contracts import ACTIVE, TECHNICAL_FAILURE
 from modules.assignments import commands as attempts
 from modules.assignments import queries as assignments
-from modules.assignments.contracts import IN_PROGRESS, SUBMITTED
-from modules.assignments.exceptions import Closed, Conflict, VersionConflict
+from modules.assignments.contracts import IN_PROGRESS, SUBMITTED, SUBMITTING
+from modules.assignments.exceptions import Closed, Conflict, Unavailable, VersionConflict
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
@@ -49,6 +52,9 @@ def practice_page(actor, offering, assignment):
         "database": database,
         "tables": _tables(actor, attempt) if database == "ready" else {},
         "run_key": uuid4(),
+        "submit_key": uuid4(),
+        "submission_enabled": submission_enabled(),
+        "submission": _submission(actor, offering, assignment, attempt) if attempt else None,
     }
 
 
@@ -88,6 +94,48 @@ def result(actor, offering, assignment, execution):
     # отчисленный и чужой адрес получают not_found
     _own_attempt(actor, offering, assignment)
     return execution_results.get(actor, execution)
+
+
+def submission_enabled():
+    return settings.SUBMIT_WITH_DB_ENABLED and settings.ASSESSMENT_ENABLED
+
+
+def submit(actor, offering, assignment, attempt_uuid, sql, revision, key):
+    attempt = _own_attempt(actor, offering, assignment)
+    if attempt.ref.uuid != attempt_uuid:
+        raise Conflict("attempt has changed")
+    if not submission_enabled():
+        raise Unavailable("submission is not enabled")
+    attempts.submit_answer(actor, attempt_uuid, SLOT, sql, revision, key)
+
+
+def submission_status(actor, offering, assignment):
+    attempt = _own_attempt(actor, offering, assignment)
+    return _submission(actor, offering, assignment, attempt)
+
+
+def _submission(actor, offering, assignment, attempt):
+    status = attempt.ref.status
+    ref = assignments.get_attempt_submission(actor, attempt.ref.uuid)
+    result = assessment.get_result(actor, ref.submission) if ref.submission else None
+    enrollment = courses.enrollment_of(actor, actor.user_uuid, offering)
+    grade = assessment.counted_grade(actor, enrollment, assignment) if enrollment else None
+    waiting = (
+        ref.submission is not None
+        and result is None
+        and settings.ASSESSMENT_ENABLED
+        and assessment.has_published_criteria(actor, ref.submission)
+    )
+    return {
+        "sending": status == SUBMITTING and not ref.submission and not ref.failed,
+        "sent": ref.submission is not None,
+        "failed": ref.failed,
+        "waiting": waiting,
+        "checking": result is not None and result.status in ACTIVE,
+        "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
+        "result": result,
+        "counted_grade": grade,
+    }
 
 
 def table(ref):

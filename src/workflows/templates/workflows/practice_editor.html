@@ -3,6 +3,10 @@
   {% csrf_token %}
   <input type="hidden" name="revision" value="{{ draft.revision|default_if_none:'' }}" id="revision">
   <input type="hidden" name="key" value="{{ run_key }}" id="key">
+  {% if editable and submission_enabled %}
+    <input type="hidden" name="attempt" value="{{ attempt.ref.uuid }}">
+    <input type="hidden" name="submit_key" value="{{ submit_key }}">
+  {% endif %}
   <label for="sql">SQL-запрос</label>
   <textarea id="sql" name="sql" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"{% if not editable %} readonly{% endif %}>
 {{ draft.content }}</textarea>
@@ -10,6 +14,9 @@
     <p class="actions" hx-include="#solution" hx-sync="this:drop">
       <button type="button" class="soft" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-target="#result" hx-disabled-elt="this"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Выполнить</button>
       <button type="button" class="quiet" hx-post="{% url 'workflows:practice_draft' offering assignment %}" hx-target="#result" hx-disabled-elt="this">Сохранить черновик</button>
+      {% if submission_enabled %}
+        <button type="button" hx-post="{% url 'workflows:practice_submit' offering assignment %}" hx-target="#result" hx-disabled-elt="this">Отправить на проверку</button>
+      {% endif %}
     </p>
     <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>
   {% endif %}

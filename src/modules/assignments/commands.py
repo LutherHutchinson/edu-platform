@@ -330,6 +330,28 @@ def _first_answer(attempt, slot, content):
     return AttemptAnswer.objects.create(attempt=attempt, slot=slot, content=content).to_ref()
 
 
+def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_key):
+    """Сохраняет ответ из формы и принимает отправку в одной транзакции."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    _uuid(attempt)
+    _check_answer(slot, content, expected_revision)
+    with transaction.atomic():
+        row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
+        if row is None:
+            raise NotFound("attempt not found")
+        answer = row.answers.filter(slot=slot).first()
+        if row.status == IN_PROGRESS:
+            if (answer.revision if answer else None) != expected_revision:
+                raise VersionConflict("draft was changed")
+            if answer is None or answer.content != content:
+                save_answer(actor, attempt, slot, content, expected_revision)
+        elif row.submit_key == idempotency_key and (answer is None or answer.content != content):
+            raise IdempotencyMismatch("key is already used with another draft")
+        revision, _ = submit.draft(row)
+        return accept_submit(actor, attempt, revision, idempotency_key)
+
+
 def accept_submit(actor, attempt, expected_revision, idempotency_key):
     """Принимает запрос отправки: проверки и время запроса под блокировкой попытки, затем Operation."""
     if actor.user_uuid is None:

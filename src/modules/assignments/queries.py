@@ -4,7 +4,15 @@ from django.db.models import F
 from django.utils import timezone
 
 from modules.assignments.access import require_content
-from modules.assignments.contracts import SERVICE, AttemptView, DraftRef, GradingTerms, StatementRef
+from modules.assignments.contracts import (
+    IN_PROGRESS,
+    SERVICE,
+    AttemptSubmission,
+    AttemptView,
+    DraftRef,
+    GradingTerms,
+    StatementRef,
+)
 from modules.assignments.exceptions import Forbidden, NotFound
 from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
@@ -84,6 +92,17 @@ def get_attempt(actor, offering, assignment):
         return None
     drafts = {a.slot: DraftRef(a.slot, a.content, a.revision, a.updated_at) for a in row.answers.all()}
     return AttemptView(row.to_ref(), _statement(row.assignment_version), drafts)
+
+
+def get_attempt_submission(actor, attempt):
+    """Идентификатор отправки и признак сбоя для владельца попытки."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    row = Attempt.objects.select_related("submission").filter(uuid=attempt, user_id=actor.user_uuid).first()
+    if row is None:
+        raise NotFound("attempt not found")
+    submission = row.submission.uuid if hasattr(row, "submission") else None
+    return AttemptSubmission(submission, row.status == IN_PROGRESS and row.submit_operation is not None)
 
 
 def _student_course(actor, offering):

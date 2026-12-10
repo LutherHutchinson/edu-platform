@@ -1,6 +1,6 @@
 from dataclasses import replace
 from urllib.parse import urlencode
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
@@ -26,6 +26,16 @@ RUN_REFUSALS = {
     "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
 }
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
+SUBMIT_REFUSALS = {
+    "closed": START_REFUSALS["closed"],
+    "attempts_exhausted": START_REFUSALS["attempts_exhausted"],
+    "conflict": "Состояние попытки изменилось. Обновите страницу.",
+    "version_conflict": RUN_REFUSALS["version_conflict"],
+    "idempotency_mismatch": "Содержимое отправки изменилось. Обновите страницу.",
+    "too_late": "Срок приёма работы прошёл.",
+    "session_open": "Завершите транзакцию SQL перед отправкой.",
+    "unavailable": "Отправка работы на проверку пока не включена.",
+}
 ERRORS = {
     "unauthenticated": (401, "Войдите, чтобы продолжить"),
     "forbidden": (403, "Действие запрещено"),
@@ -196,6 +206,48 @@ def result(request, offering, assignment, execution):
         return _result_context(offering, assignment, practices.result(actor, offering, assignment, execution))
 
     return _fragment(request, build)
+
+
+@require_POST
+def submit(request, offering, assignment):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        attempt = UUID(request.POST.get("attempt", ""))
+        revision = _revision(request)
+        if request.POST.get("revision") and not revision:
+            raise ValueError("invalid revision")
+        practices.submit(
+            actor, offering, assignment, attempt, _sql(request), revision, request.POST.get("submit_key", "")
+        )
+    except ValueError:
+        error = BAD_REQUEST
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        if err.code in ("not_found", "forbidden"):
+            raise Http404 from err
+        error = SUBMIT_REFUSALS.get(err.code, BAD_REQUEST)
+    else:
+        return HttpResponse(headers={"HX-Refresh": "true"})
+    return render(request, "workflows/practice_result.html", {"error": error})
+
+
+@require_GET
+def submission(request, offering, assignment):
+    try:
+        status = practices.submission_status(accounts.get_actor(request.session), offering, assignment)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        raise Http404 from err
+    response = render(
+        request,
+        "workflows/practice_submission.html",
+        {"submission": status, "offering": offering, "assignment": assignment},
+    )
+    if request.GET.get("sending") == "1" and not status["sending"]:
+        response["HX-Refresh"] = "true"
+    return response
 
 
 def _result_context(offering, assignment, ref):

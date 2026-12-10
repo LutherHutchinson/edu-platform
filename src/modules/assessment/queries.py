@@ -4,7 +4,7 @@ from modules.assessment.access import require_service
 from modules.assessment.comparison import matches
 from modules.assessment.contracts import ACTIVE, COMPLETED, CheckRef, CriterionResultRef, ResultRef
 from modules.assessment.exceptions import Conflict, NotFound, ValidationError
-from modules.assessment.models import AssessmentRun, Grade
+from modules.assessment.models import AssessmentRun, CriteriaVersion, Grade
 from modules.assignments import queries as assignments
 
 
@@ -32,6 +32,12 @@ def get_result(actor, submission):
         return None
     done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
     return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), _grade(submission))
+
+
+def has_published_criteria(actor, submission):
+    """Есть ли критерии для версии задания, закреплённой за доступной актору отправкой."""
+    terms = assignments.get_grading_terms(actor, submission)
+    return CriteriaVersion.objects.filter(assignment_version=terms.assignment_version).exists()
 
 
 def _criteria(run):

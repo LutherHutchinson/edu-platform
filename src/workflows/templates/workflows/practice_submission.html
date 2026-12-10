@@ -1,0 +1,35 @@
+<div id="submission-status" aria-live="polite"
+  {% if submission.sending or submission.waiting or submission.checking %}
+    hx-get="{% url 'workflows:practice_submission' offering assignment %}{% if submission.sending %}?sending=1{% endif %}"
+    hx-trigger="every 2s" hx-swap="outerHTML"
+  {% endif %}>
+  {% if submission.sending %}
+    <p>Отправляется</p>
+  {% elif submission.failed %}
+    <p>Работу не удалось отправить. Можно повторить отправку.</p>
+  {% elif submission.sent %}
+    {% if submission.waiting or submission.result.status == "queued" %}
+      <p>Ожидает проверки</p>
+    {% elif submission.checking %}
+      <p>Проверяется</p>
+    {% elif submission.check_failed %}
+      <p>Технический сбой проверки</p>
+    {% elif submission.result %}
+      <p>Проверка завершена</p>
+    {% else %}
+      <p>Проверка пока недоступна</p>
+    {% endif %}
+    {% if submission.result.grade %}<p>Оценка за попытку: {{ submission.result.grade.final_score }}</p>{% endif %}
+    {% if submission.result.criteria %}
+      <ul>
+        {% for criterion in submission.result.criteria %}
+          <li>
+            {{ criterion.title }}: {% if criterion.timed_out %}превышено время{% elif criterion.passed %}выполнен{% else %}не выполнен{% endif %}
+            {% if criterion.public_message %}<br>{{ criterion.public_message }}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+  {% if submission.counted_grade %}<p>Зачётная оценка: {{ submission.counted_grade.final_score }}</p>{% endif %}
+</div>
