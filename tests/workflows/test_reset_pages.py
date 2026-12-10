@@ -48,7 +48,9 @@ def test_refusals_look_the_same():
         res = post(signed_in(who), "/password/issue", {"email": email})
         assert res.status_code == 404
         assert "Учётная запись недоступна" in res.content.decode()
-        pages.add(CSRF.sub("", res.content.decode()))
+        # в меню своя почта вошедшего, она к отказу не относится
+        own = User.objects.get(uuid=who.user_uuid).email
+        pages.add(CSRF.sub("", res.content.decode()).replace(own, ""))
 
     assert len(pages) == 1
     assert not PasswordResetToken.objects.exists()

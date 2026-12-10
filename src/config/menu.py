@@ -28,7 +28,7 @@ def _account(request):
     except Unauthenticated:
         return None
     role = "Преподаватель" if actor.has_role("teacher") else "Администратор" if actor.is_admin else "Студент"
-    return {"name": identity.own_name(actor), "role": role}
+    return {"name": identity.own_name(actor), "email": identity.own_email(actor), "role": role}
 
 
 def _links(request):

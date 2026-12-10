@@ -11,6 +11,7 @@ from web import get, post, signed_in
 pytestmark = pytest.mark.django_db
 
 JOIN, EVENTS, TEACHING, ISSUE = "/courses/join", "/account/settings", "/teaching", "/password/issue"
+PROFILE = "/account/settings#profile"
 
 
 def menu(html):
@@ -29,11 +30,11 @@ def test_a_guest_has_no_menu():
 
 
 def test_a_student_menu_has_no_staff_items():
-    assert links() == {"/login", "/my/courses", "/reference", JOIN, EVENTS}
+    assert links() == {"/login", "/my/courses", "/reference", JOIN, EVENTS, PROFILE}
 
 
 def test_a_teacher_with_the_second_factor_sees_the_staff_items():
-    assert links("teacher", mfa=True) == {"/login", EVENTS, TEACHING, ISSUE}
+    assert links("teacher", mfa=True) == {"/login", EVENTS, PROFILE, TEACHING, ISSUE}
 
 
 def test_issuing_a_link_is_not_offered_without_the_second_factor():

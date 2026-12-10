@@ -5,6 +5,7 @@
 |---|---|---|---|---|
 | register(email, password, full_name) | гость | всегда одинаковый ответ, в том числе для занятого email | validation, rate_limited | AC-001-01, 06, 07 |
 | own_name() | вошедший пользователь | своё имя для меню | forbidden | WORK-M1A-023 |
+| own_email() | вошедший пользователь | своя почта для меню аккаунта | forbidden | WORK-M1A-024 |
 | authenticate(email, password, totp) | гость | сессия; сотруднику нужен TOTP | unauthenticated, rate_limited | AC-001-10, 11 |
 | assign_role / revoke_role(user, role, scope) | admin | отзыв действует со следующего запроса | conflict | AC-001-06, 14 |
 | issue_password_reset(user) | teacher с MFA обычной учётной записи, admin с MFA сотруднику; область преподавателя проверяет workflow | токен показывается один раз; прежние неиспользованные токены пользователя закрываются | forbidden, not_found | AC-001-17, 20 |

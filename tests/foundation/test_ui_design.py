@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from course_support import enroll, make_offering, make_teacher
 from django.conf import settings
 from django.db import transaction
 from django.test import Client
@@ -104,9 +105,33 @@ def test_the_theme_changes_with_a_fade_unless_motion_is_reduced():
 def test_the_side_menu_ends_with_the_account():
     side = re.search(r'<nav id="menu".*?</nav>', student_page(), re.S).group(0)
 
-    account = re.search(r'<div class="account">.*?</div>\s*</div>', side, re.S).group(0)
-    assert "<b>" in account and 'aria-label="Выйти"' in account
+    button = re.search(r'<button[^>]*class="who"[^>]*>.*?</button>', side, re.S).group(0)
+    assert 'popovertarget="account-menu"' in button
+    assert "Анна Сергеева" in button and "Студент" in button
     assert side.index('class="themes"') < side.index('class="account"')
+
+
+def test_the_account_menu_holds_the_profile_links_and_logout():
+    user = make_user("Анна Сергеева")
+    html = get(signed_in(actor(user=user.uuid)), "/login").content.decode()
+
+    popup = html[html.index('id="account-menu"') : html.index("</nav>")]
+
+    assert "Анна Сергеева" in popup and user.email in popup
+    assert 'href="/account/settings#profile"' in popup
+    assert 'href="/account/settings"' in popup
+    assert 'action="/logout"' in popup and "Выйти" in popup
+
+
+def test_the_account_shows_the_group_of_an_enrolled_student():
+    offering = make_offering()
+    who = enroll(offering, make_teacher(offering))
+
+    side = menu(get(signed_in(who), "/login").content.decode())
+
+    button = re.search(r'<button[^>]*class="who"[^>]*>.*?</button>', side, re.S).group(0)
+    assert "Студент" not in button
+    assert 'class="badge info"' in side
 
 
 def test_account_security_is_explained_and_marks_password_events():
