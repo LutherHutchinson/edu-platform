@@ -25,4 +25,5 @@ class MaterialView:
     course_uuid: UUID | None
     slug: str
     number: int
+    title: str
     html: str

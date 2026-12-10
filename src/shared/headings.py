@@ -1,10 +1,14 @@
-import re
+from markdown_it import MarkdownIt
 
-HEADING = re.compile(r"#{1,6}[ \t]+(.+?)[ \t#]*$")
+_md = MarkdownIt("commonmark")
 
 
 def heading(markdown, default):
-    """Заголовок из первой непустой строки Markdown, без него default."""
-    first = next((line.strip() for line in markdown.splitlines() if line.strip()), "")
-    found = HEADING.match(first)
-    return found.group(1) if found else default
+    """Текст заголовка, с которого начинается Markdown, без разметки; без заголовка default."""
+    # дальше первого абзаца заголовок быть не может, а весь текст разбирать долго
+    tokens = _md.parse(markdown.lstrip().split("\n\n", 1)[0])
+    if not tokens or tokens[0].type != "heading_open":
+        return default
+    parts = tokens[1].children
+    text = "".join(" " if part.type == "softbreak" else part.content for part in parts)
+    return text.strip() or default

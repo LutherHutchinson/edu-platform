@@ -4,8 +4,8 @@
     {% for item in home.deadlines %}
       <li{% if forloop.first %} class="now"{% endif %}>
         <b>{{ item.title }}</b>
-        <a class="quiet" href="{% url 'workflows:course' item.offering.uuid %}">К курсу</a>
-        <small>{{ item.offering.course_title }} · до {{ item.due_at|date:"j E, H:i T" }}</small>
+        <a class="quiet" href="{% url 'workflows:course' item.offering.uuid %}" aria-label="К курсу: {{ item.title }}">К курсу</a>
+        <small>{{ item.offering.course_title }} · до {{ item.due_at|date:"j E, H:i T" }}{% if item.is_closed %} · доступ закрыт{% elif item.access_until %} · доступ до {{ item.access_until|date:"j E, H:i T" }}{% endif %}</small>
       </li>
     {% endfor %}
   </ul>

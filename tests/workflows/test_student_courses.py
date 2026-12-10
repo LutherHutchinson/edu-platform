@@ -5,8 +5,10 @@ from datetime import timedelta
 import pytest
 from assignment_support import content, make_course, new_assignment, open_assignment, publish
 from course_support import enroll, interval, make_offering, make_teacher
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
-from knowledge_support import new_lecture
+from knowledge_support import new_article, new_lecture
 from people import actor, make_user
 from web import get, signed_in
 
@@ -137,3 +139,88 @@ def test_the_menu_leads_to_the_courses(stage):
 
     assert f'href="{LIST}"' in get(signed_in(student), "/login").content.decode()
     assert f'href="{LIST}"' not in get(signed_in(teacher), "/login").content.decode()
+
+
+def deadline(teacher, offering, task, days):
+    scope = DeadlineScope(offering.uuid, offering.group_uuids[0])
+    due = timezone.now() + timedelta(days=days)
+    courses.set_deadline(teacher, scope, task.uuid, due, None, "срок", None)
+
+
+def practice(stage, title, window, days):
+    course, offering, teacher, _ = stage
+    author = content()
+    task = new_assignment(author, course)
+    publish(author, task, statement=f"# {title}")
+    open_assignment(teacher, offering, task, window=window)
+    deadline(teacher, offering, task, days)
+    return task
+
+
+def test_access_closing_before_the_deadline_is_said(stage):
+    _, offering, _, student = stage
+    window = (timezone.now() - timedelta(days=1), timezone.now() + timedelta(days=2))
+    practice(stage, "Короткое окно", window, days=7)
+
+    assert "доступ до" in page(student, offering).content.decode()
+
+
+def test_a_closed_practice_with_a_future_deadline_stays_listed(stage):
+    _, offering, _, student = stage
+    past = (timezone.now() - timedelta(days=3), timezone.now() - timedelta(days=1))
+    practice(stage, "Уже закрыта", past, days=5)
+    practice(stage, "Давно прошла", past, days=-2)
+
+    html = page(student, offering).content.decode()
+    home = get(signed_in(student), "/login").content.decode()
+
+    assert "Уже закрыта" in html and "Закрыта" in html
+    assert "Давно прошла" not in html
+    assert "Уже закрыта" in home and "доступ закрыт" in home
+
+
+@pytest.mark.parametrize(
+    ("markdown", "title"),
+    [
+        ("# Язык C#", "Язык C#"),
+        ("Название\n===\n\nТекст", "Название"),
+        ("## SQL `SELECT` и **JOIN**", "SQL SELECT и JOIN"),
+    ],
+)
+def test_a_title_is_read_as_markdown(stage, markdown, title):
+    course, offering, teacher, student = stage
+    item = new_lecture(course=course.uuid, markdown=markdown)
+    open_target(teacher, offering, "lecture", item.uuid)
+
+    assert f"<b>{title}</b>" in page(student, offering).content.decode()
+
+
+def test_open_buttons_name_their_material(stage):
+    course, offering, teacher, student = stage
+    open_target(teacher, offering, "lecture", lecture(course, "Выборка").uuid)
+
+    assert 'aria-label="Открыть лекцию «Выборка»"' in page(student, offering).content.decode()
+
+
+@pytest.mark.parametrize("url", ["/login", "/my/courses/{offering}", "/reference"])
+def test_queries_do_not_grow_with_the_number_of_materials(stage, url):
+    course, offering, teacher, student = stage
+    client = signed_in(student)
+    url = url.format(offering=offering.uuid)
+
+    def add():
+        open_target(teacher, offering, "lecture", lecture(course, "Лекция").uuid)
+        practice(stage, "Практика", None, days=3)
+        new_article()
+
+    def count():
+        with CaptureQueriesContext(connection) as seen:
+            assert get(client, url).status_code == 200
+        return len(seen)
+
+    add()
+    one = count()
+    add()
+    add()
+
+    assert count() == one

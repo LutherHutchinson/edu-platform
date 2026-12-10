@@ -46,7 +46,8 @@
 | pending_requests(offering) | преподаватель области | заявки своей области с ФИО и email | | |
 | my_requests() | студент | свои заявки и зачисления | unauthenticated | |
 | my_offerings() | студент | потоки с активным зачислением: название потока и курса, даты | unauthenticated, forbidden | WORK-M1A-018 |
-| offering_schedule(offering, at) | зачисленный студент | поток и цели его текущей группы, не закрытые к `at`, с датами открытия и закрытия; остальным один not_found | forbidden, not_found | WORK-M1A-018 |
+| offering_schedule(offering) | зачисленный студент | поток и все цели его текущей группы с датами открытия и закрытия; остальным один not_found | unauthenticated, forbidden, validation, not_found | WORK-M1A-018 |
+| effective_deadlines(user, offering, assignments) | модули от имени самого студента | effective_deadline для списка заданий одним запросом; задания без срока пропущены | forbidden, validation | WORK-M1A-018 |
 | create_invite(offering, group, expires_at, max_uses) | преподаватель области | код, показывается один раз | validation | AC-001-12 |
 | disable_invite(invite) | преподаватель области | прежние зачисления сохраняются | | AC-001-04, 12 |
 | request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
@@ -59,13 +60,15 @@
 | enrollment_of(user, offering) | модули от имени самого студента | uuid активного зачисления студента в потоке или None; нужен событию SubmissionAccepted; user должен совпадать с актором (forbidden) | forbidden, validation | AC-009-03 |
 | teaches(user, offering) | workflows; teacher с MFA | да, если у студента есть активное зачисление на поток преподавателя и текущая группа студента в области преподавателя (назначение на весь поток покрывает любую группу); offering можно не указывать, тогда учитывается любой поток преподавателя; с offering только зачисление в этом потоке, так отправку смотрит преподаватель её потока | forbidden | AC-002-03, 05; AC-001-19, 20 |
 
+Правило доступности с целью `article` принимается, но на чтение статей не влияет (решение WORK-M1A-018).
+
 ## knowledge
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | load_lecture(course, slug, markdown, attachments, checksum) | роль content с MFA | новая неизменяемая версия лекции курса, переключение current атомарно; attachments пока только пустой список | validation, forbidden | AC-004-01, 03, 05, 08, 09 |
 | load_article(slug, markdown, checksum) | роль content с MFA | новая неизменяемая версия статьи справочника | validation, forbidden | AC-004-02, 03, 05, 08, 09 |
 | get_lecture(lecture) | вошедший пользователь, только через workflow доступа | MaterialView: безопасный HTML текущей версии, строится при чтении; без записи и событий | forbidden, validation, not_found | AC-004-01, 02, 04, 07 |
-| get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |
+| get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника с названием, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |
 | lecture_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных лекций курса: первый заголовок Markdown, без него slug; текст не отдаётся | forbidden | WORK-M1A-018 |
 | article_titles() | вошедший пользователь, только через workflow доступа | названия всех опубликованных статей справочника, без текста | forbidden | WORK-M1A-018 |
 

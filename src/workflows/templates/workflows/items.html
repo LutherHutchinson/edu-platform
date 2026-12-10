@@ -4,15 +4,17 @@
     {% for item in items %}
       <li{% if not item.is_open %} class="locked"{% endif %}>
         <b>{{ item.title }}</b>
-        {% if item.is_open %}
+        {% if item.is_closed %}
+          <span class="state">Закрыта</span>
+        {% elif item.is_open %}
           <span class="state">Доступно</span>
         {% else %}
           <span class="state">Откроется {{ item.opens_at|date:"j E, H:i T" }}</span>
         {% endif %}
         {% if lecture_links and item.is_open %}
-          <a class="quiet" href="{% url 'workflows:lecture' offering.uuid item.uuid %}">Открыть</a>
+          <a class="quiet" href="{% url 'workflows:lecture' offering.uuid item.uuid %}" aria-label="Открыть лекцию «{{ item.title }}»">Открыть</a>
         {% endif %}
-        {% if item.due_at %}<small>срок {{ item.due_at|date:"j E, H:i T" }}</small>{% endif %}
+        {% if item.due_at %}<small>срок {{ item.due_at|date:"j E, H:i T" }}{% if item.access_until %}, доступ до {{ item.access_until|date:"j E, H:i T" }}{% endif %}</small>{% endif %}
       </li>
     {% endfor %}
   </ul>

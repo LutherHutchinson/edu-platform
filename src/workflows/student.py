@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from modules.assignments import queries as assignments
 from modules.courses import queries as courses
+from modules.courses.exceptions import NotFound
 from modules.knowledge import queries as knowledge
 from workflows import materials
 
@@ -24,7 +25,7 @@ def home(actor):
     deadlines = [
         item | {"offering": offering}
         for offering in offerings
-        for item in course_page(actor, offering.uuid)["practices"]
+        for item in _practices(actor, courses.offering_schedule(actor, offering.uuid), now)
         if item["due_at"] and item["due_at"] > now
     ]
     deadlines.sort(key=lambda item: item["due_at"])
@@ -32,25 +33,27 @@ def home(actor):
 
 
 def course_page(actor, offering):
-    """Открытые и ещё не открытые лекции и практики потока."""
+    """Лекции и практики потока."""
     now = timezone.now()
-    schedule = courses.offering_schedule(actor, offering, now)
-    lectures = _items(actor, schedule, "lecture", knowledge.lecture_titles, now)
-    practices = _items(actor, schedule, "assignment", assignments.assignment_titles, now)
-    for item in practices:
-        deadline = courses.effective_deadline(actor, actor.user_uuid, offering, item["uuid"])
-        item["due_at"] = deadline and deadline.due_at
-    return {"offering": schedule.offering, "lectures": lectures, "practices": practices}
+    schedule = courses.offering_schedule(actor, offering)
+    return {
+        "offering": schedule.offering,
+        "lectures": _lectures(actor, schedule, now),
+        "practices": _practices(actor, schedule, now),
+    }
 
 
 def lecture_page(actor, offering, lecture):
     """Открытая лекция и соседние по порядку открытия."""
     view = materials.open_lecture(actor, offering, lecture)
-    lectures = course_page(actor, offering)["lectures"]
-    here = next(i for i, item in enumerate(lectures) if item["uuid"] == lecture)
+    lectures = _lectures(actor, courses.offering_schedule(actor, offering), timezone.now())
+    # окно могло закрыться или смениться группа между двумя чтениями
+    here = next((i for i, item in enumerate(lectures) if item["uuid"] == lecture), None)
+    if here is None:
+        raise NotFound("not found")
     return {
         "offering": offering,
-        "title": lectures[here]["title"],
+        "title": view.title,
         # заголовок уже стоит в шапке страницы
         "html": FIRST_HEADING.sub("", view.html),
         "previous": lectures[here - 1] if here else None,
@@ -66,8 +69,27 @@ def reference(actor):
 
 def article_page(actor, article):
     view = materials.open_article(actor, article)
-    title = knowledge.article_titles(actor)[article]
-    return {"title": title, "html": FIRST_HEADING.sub("", view.html)}
+    return {"title": view.title, "html": FIRST_HEADING.sub("", view.html)}
+
+
+def _lectures(actor, schedule, now):
+    items = _items(actor, schedule, "lecture", knowledge.lecture_titles, now)
+    return [item for item in items if item["closes_at"] > now]
+
+
+def _practices(actor, schedule, now):
+    """Закрытая практика остаётся в списке, пока по ней не прошёл срок, например личное продление."""
+    items = _items(actor, schedule, "assignment", assignments.assignment_titles, now)
+    uuids = [item["uuid"] for item in items]
+    deadlines = courses.effective_deadlines(actor, actor.user_uuid, schedule.offering.uuid, uuids)
+    for item in items:
+        due = deadlines.get(item["uuid"])
+        item["due_at"] = due and due.due_at
+        item["is_closed"] = item["closes_at"] <= now
+        # доступ закрывается раньше срока, студенту важна эта дата
+        short = due and not item["is_closed"] and item["closes_at"] < due.due_at
+        item["access_until"] = item["closes_at"] if short else None
+    return [item for item in items if not item["is_closed"] or (item["due_at"] and item["due_at"] > now)]
 
 
 def _items(actor, schedule, kind, titles_of, now):
@@ -75,7 +97,13 @@ def _items(actor, schedule, kind, titles_of, now):
     titles = titles_of(actor, schedule.offering.course_uuid, [t.target.uuid for t in rows])
     # правило на неопубликованный или чужой для курса материал не показываем
     return [
-        {"uuid": t.target.uuid, "title": titles[t.target.uuid], "opens_at": t.opens_at, "is_open": t.opens_at <= now}
+        {
+            "uuid": t.target.uuid,
+            "title": titles[t.target.uuid],
+            "opens_at": t.opens_at,
+            "closes_at": t.closes_at,
+            "is_open": t.opens_at <= now < t.closes_at,
+        }
         for t in rows
         if t.target.uuid in titles
     ]

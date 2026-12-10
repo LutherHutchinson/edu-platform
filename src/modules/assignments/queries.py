@@ -1,9 +1,11 @@
 from uuid import UUID
 
+from django.db.models import F
+
 from modules.assignments.access import require_content
 from modules.assignments.contracts import SERVICE, GradingTerms
 from modules.assignments.exceptions import Forbidden, NotFound
-from modules.assignments.models import Assignment, AssignmentVersion, Submission
+from modules.assignments.models import AssignmentVersion, Submission
 from modules.courses import queries as courses
 from shared.headings import heading
 
@@ -57,11 +59,11 @@ def assignment_titles(actor, course, uuids):
     """{uuid: название} опубликованных заданий курса, без условия; доступ по расписанию проверяет workflow."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
-    titles = {}
-    for row in Assignment.objects.filter(uuid__in=uuids, course__uuid=course, current_version__isnull=False):
-        version = row.versions.get(number=row.current_version)
-        titles[row.uuid] = heading(version.statement, row.slug)
-    return titles
+    rows = AssignmentVersion.objects.filter(
+        assignment__uuid__in=uuids, assignment__course__uuid=course, number=F("assignment__current_version")
+    )
+    rows = rows.values_list("assignment__uuid", "statement", "assignment__slug")
+    return {uuid: heading(statement, slug) for uuid, statement, slug in rows}
 
 
 def get_grading_terms(actor, submission):

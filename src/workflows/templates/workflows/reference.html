@@ -6,7 +6,7 @@
 {% if articles %}
   <ul class="items">
     {% for uuid, title in articles %}
-      <li><b>{{ title }}</b> <a class="quiet" href="{% url 'workflows:article' uuid %}">Читать</a></li>
+      <li><b>{{ title }}</b> <a class="quiet" href="{% url 'workflows:article' uuid %}" aria-label="Читать статью «{{ title }}»">Читать</a></li>
     {% endfor %}
   </ul>
 {% else %}

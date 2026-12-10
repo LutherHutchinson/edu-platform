@@ -1,8 +1,10 @@
 from uuid import UUID
 
+from django.db.models import F
+
 from modules.knowledge.contracts import MaterialView
 from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
-from modules.knowledge.models import Lecture, ReferenceArticle
+from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 from modules.knowledge.render import render
 from shared.headings import heading
 
@@ -20,22 +22,22 @@ def lecture_titles(actor, course, uuids):
     """{uuid: название} опубликованных лекций курса, без текста; доступ по расписанию проверяет workflow."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
-    titles = {}
-    for row in Lecture.objects.filter(uuid__in=uuids, course_uuid=course, current_version__isnull=False):
-        version = row.versions.get(number=row.current_version)
-        titles[row.uuid] = heading(version.markdown, row.slug)
-    return titles
+    rows = LectureVersion.objects.filter(
+        lecture__uuid__in=uuids, lecture__course_uuid=course, number=F("lecture__current_version")
+    )
+    return _titles(rows.values_list("lecture__uuid", "markdown", "lecture__slug"))
 
 
 def article_titles(actor):
     """{uuid: название} всех опубликованных статей; зачисление проверяет workflow."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
-    titles = {}
-    for row in ReferenceArticle.objects.filter(current_version__isnull=False):
-        version = row.versions.get(number=row.current_version)
-        titles[row.uuid] = heading(version.markdown, row.slug)
-    return titles
+    rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
+    return _titles(rows.values_list("article__uuid", "markdown", "article__slug"))
+
+
+def _titles(rows):
+    return {uuid: heading(markdown, slug) for uuid, markdown, slug in rows}
 
 
 def _view(actor, model, uuid, lecture_course):
@@ -48,4 +50,5 @@ def _view(actor, model, uuid, lecture_course):
     if not version:
         raise NotFound("not found")
     course = row.course_uuid if lecture_course else None
-    return MaterialView(row.uuid, course, row.slug, version.number, render(version.markdown))
+    title = heading(version.markdown, row.slug)
+    return MaterialView(row.uuid, course, row.slug, version.number, title, render(version.markdown))
