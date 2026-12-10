@@ -25,6 +25,7 @@ RUN_REFUSALS = {
     "rate_limited": "Сейчас выполняется слишком много запросов. Попробуйте через несколько секунд.",
     "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
 }
+BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 ERRORS = {
     "unauthenticated": (401, "Войдите, чтобы продолжить"),
     "forbidden": (403, "Действие запрещено"),
@@ -144,7 +145,7 @@ def _fragment(request, build):
             return _sign_in_fragment()
         if err.code in ("not_found", "forbidden"):
             raise Http404 from err
-        context = {"error": RUN_REFUSALS.get(err.code, "Не получилось выполнить действие, проверьте запрос")}
+        context = {"error": RUN_REFUSALS.get(err.code, BAD_REQUEST)}
     return render(request, "workflows/practice_result.html", context)
 
 
@@ -154,7 +155,8 @@ def _sql(request):
 
 def _revision(request):
     value = request.POST.get("revision", "")
-    return int(value) if value.isascii() and value.isdigit() else None
+    # int() падает на тысячах цифр
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 9 else None
 
 
 @require_POST
@@ -178,9 +180,11 @@ def run(request, offering, assignment):
         try:
             ref = practices.run_sql(actor, offering, assignment, sql, request.POST.get("key", ""))
         except AppError as err:
-            if err.code not in RUN_REFUSALS:
+            if err.code in ("unauthenticated", "forbidden", "not_found"):
                 raise
-            return context | {"error": RUN_REFUSALS[err.code]}
+            # черновик уже сохранён, а version_conflict здесь значит смену поколения базы
+            refusals = RUN_REFUSALS | {"version_conflict": "База задания обновилась. Обновите страницу."}
+            return context | {"error": refusals.get(err.code, BAD_REQUEST)}
         return context | _result_context(offering, assignment, ref)
 
     return _fragment(request, build)
@@ -189,7 +193,7 @@ def run(request, offering, assignment):
 @require_GET
 def result(request, offering, assignment, execution):
     def build(actor):
-        return _result_context(offering, assignment, practices.result(actor, execution))
+        return _result_context(offering, assignment, practices.result(actor, offering, assignment, execution))
 
     return _fragment(request, build)
 

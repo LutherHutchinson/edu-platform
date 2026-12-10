@@ -14,12 +14,13 @@ from modules.assignments import commands as attempts
 from modules.assignments.models import Attempt, AttemptAnswer
 from modules.courses import commands as courses
 from modules.courses.contracts import Target
+from modules.courses.models import Enrollment
 from modules.environments.contracts import READY
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner
 from modules.execution import commands as execution
 from modules.execution.contracts import ExecutionRef
-from modules.execution.exceptions import RateLimited
+from modules.execution.exceptions import RateLimited, VersionConflict
 from modules.execution.models import ExecutionJob
 
 pytestmark = pytest.mark.django_db
@@ -221,3 +222,85 @@ def test_a_guest_or_a_stranger_cannot_run(env):
     assert guest["HX-Redirect"] == "/login"
     assert stranger.status_code == 404
     assert not ExecutionJob.objects.exists() and not drafts()
+
+
+def test_a_too_long_query_keeps_the_form_usable(env):
+    html = run(env, "SELECT 1 --" + "x" * 100_000)
+
+    assert "Не получилось" in html
+    assert 'name="revision" value="1" hx-swap-oob="true"' in html and 'id="key"' in html
+    assert not ExecutionJob.objects.exists()
+
+
+def test_a_changed_database_is_not_called_a_changed_draft(env, monkeypatch):
+    def moved(*args):
+        raise VersionConflict("generation is not current")
+
+    monkeypatch.setattr(execution, "run", moved)
+    html = run(env, "SELECT 1")
+
+    assert "База задания обновилась" in html and "другой вкладке" not in html
+
+
+def test_fractions_keep_the_database_notation(env, serve):
+    serve()
+
+    html = run(env, "SELECT 1.5::float8 AS f, 2.50::numeric AS n")
+
+    assert "<td>1.5</td>" in html and "<td>2.50</td>" in html
+
+
+def test_a_timeout_is_not_called_a_cancel(env, serve, settings):
+    serve()
+    settings.EXECUTION = {**settings.EXECUTION, "timeout_ms": 200}
+
+    html = run(env, "SELECT pg_sleep(3)")
+
+    assert "лимит времени" in html and "Запрос отменён" not in html
+
+
+def test_a_nul_inside_a_result_does_not_break_the_page(env, serve):
+    serve()
+
+    html = run(env, "SELECT '\"\\u0000\"'::json AS j")
+
+    assert "<th>j</th>" in html and "Строк: 1" in html
+
+
+def test_a_result_belongs_to_the_attempt_in_the_url(env, serve):
+    serve()
+    run(env, "SELECT 1")
+    job = ExecutionJob.objects.get().uuid
+    elsewhere = f"/my/courses/{uuid4()}/practices/{uuid4()}/result/{job}"
+
+    assert get(signed_in(env.student), elsewhere).status_code == 404
+    Enrollment.objects.filter(user_id=env.student.user_uuid).update(status="withdrawn")
+    assert get(signed_in(env.student), url(env, f"/result/{job}")).status_code == 404
+
+
+@pytest.mark.parametrize("tail", ["/draft", "/run"])
+def test_an_expelled_student_writes_nothing(env, tail):
+    Enrollment.objects.filter(user_id=env.student.user_uuid).update(status="withdrawn")
+
+    res = post(signed_in(env.student), url(env, tail), {"sql": "SELECT 1", "revision": "", "key": "k"})
+
+    assert res.status_code == 404
+    assert drafts() == [] and not ExecutionJob.objects.exists()
+
+
+def test_a_draft_needs_a_csrf_token(env):
+    client = signed_in(env.student, enforce_csrf_checks=True)
+
+    assert post(client, url(env, "/draft"), {"sql": "SELECT 1"}).status_code == 403
+    assert drafts() == []
+
+
+def test_a_forged_revision_is_not_a_server_error(env):
+    assert "другой вкладке" not in send(env, "/draft", "SELECT 1", revision="9" * 5000)
+    assert drafts() == [("SELECT 1", 1)]
+
+
+def test_a_running_query_keeps_being_polled(env, monkeypatch):
+    monkeypatch.setattr(execution, "run", lambda *args: ExecutionRef(uuid4(), "running", None))
+
+    assert 'hx-trigger="every 1s"' in run(env, "SELECT 1")

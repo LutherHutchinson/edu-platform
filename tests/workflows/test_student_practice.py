@@ -105,7 +105,7 @@ def test_the_state_fragment_reloads_the_page_when_the_database_is_ready(env):
     set_environment("ready")
     ready = get(client, url(env, "/state"))
 
-    assert "load delay:2s" in waiting.content.decode() and "HX-Refresh" not in waiting
+    assert "every 2s" in waiting.content.decode() and "HX-Refresh" not in waiting
     assert "<html" not in waiting.content.decode()
     assert ready["HX-Refresh"] == "true"
     assert 'id="solution"' in page(env)[1]
@@ -178,3 +178,17 @@ def test_a_lecture_page_links_to_the_practice(env):
     html = get(signed_in(env.student), page_url).content.decode()
 
     assert f'href="{url(env)}"' in html
+
+
+def test_the_course_page_keeps_a_link_to_a_started_closed_practice(env):
+    link = f'href="{url(env)}"'
+    start(env)
+    scope = DeadlineScope(env.offering.uuid, env.offering.group_uuids[0])
+    courses.set_deadline(
+        env.teacher, scope, env.assignment.uuid, timezone.now() - timedelta(hours=1), None, "срок", None
+    )
+    close(env)
+
+    html = get(signed_in(env.student), f"/my/courses/{env.offering.uuid}").content.decode()
+
+    assert link in html and "Закрыта" in html

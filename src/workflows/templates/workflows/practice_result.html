@@ -5,7 +5,7 @@
 {% elif saved %}
   <p role="status">Черновик сохранён</p>
 {% elif execution.status == "accepted" or execution.status == "running" %}
-  <div hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-trigger="load delay:1s" hx-swap="outerHTML">
+  <div hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-trigger="every 1s" hx-swap="outerHTML">
     <p role="status">Запрос выполняется</p>
   </div>
 {% elif execution.status == "succeeded" %}
@@ -29,7 +29,11 @@
   <p role="alert">Ошибка в запросе</p>
   <pre class="sql-error">{{ execution.result.error_message }}</pre>
 {% elif execution.status == "cancelled" %}
-  <p role="alert">Запрос отменён</p>
+  {% if execution.result.error_code == "timeout" %}
+    <p role="alert">Запрос превысил лимит времени и остановлен</p>
+  {% else %}
+    <p role="alert">Запрос отменён</p>
+  {% endif %}
 {% elif execution.status == "unknown" %}
   <p role="alert">Исход запроса неизвестен: связь с учебным сервером прервалась. Повторно он не запускается.</p>
   <button type="button" class="quiet" hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-target="#result">Проверить ещё раз</button>

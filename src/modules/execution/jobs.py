@@ -88,10 +88,21 @@ def _result(status, body, code, message):
         "columns": body.get("columns", []) if ok else [],
         "row_count": body.get("row_count", 0) if ok else 0,
         "truncated": body.get("truncated", False) if ok else False,
-        "preview": body.get("rows", []) if ok else [],
+        "preview": _storable(body.get("rows", [])) if ok else [],
         "error_code": code,
         "error_message": message,
     }
+
+
+def _storable(value):
+    # jsonb не принимает NUL, а тип json в учебной базе его пропускает
+    if isinstance(value, str):
+        return value.replace("\x00", "\ufffd")
+    if isinstance(value, list):
+        return [_storable(item) for item in value]
+    if isinstance(value, dict):
+        return {_storable(key): _storable(item) for key, item in value.items()}
+    return value
 
 
 def to_ref(job):

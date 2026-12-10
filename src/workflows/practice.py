@@ -77,7 +77,9 @@ def run_sql(actor, offering, assignment, sql, key):
     return executions.run(actor, env.uuid, env.generation, sql, None, key)
 
 
-def result(actor, execution):
+def result(actor, offering, assignment, execution):
+    # отчисленный и чужой адрес получают not_found
+    _own_attempt(actor, offering, assignment)
     return execution_results.get(actor, execution)
 
 
@@ -87,6 +89,9 @@ def table(ref):
 
 
 def _cell(value):
+    # иначе шаблон выведет дробь с запятой
+    if isinstance(value, float):
+        return str(value)
     if isinstance(value, bool | dict | list):
         return json.dumps(value, ensure_ascii=False)
     return value
