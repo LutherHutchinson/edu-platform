@@ -1638,42 +1638,12 @@ pre .c { color: var(--syn-com); font-style: italic; }
   color: var(--warn);
 }
 
-.settings {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
-  max-width: 1000px;
-  margin-top: 22px;
-}
-
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  position: sticky;
-  top: 16px;
-}
-
-.app .settings-nav a {
-  padding: 9px 12px;
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  color: var(--tx);
-  font-size: 14px;
-}
-
-.app .settings-nav a:hover {
-  background: var(--acs);
-  color: var(--act);
-}
-
 .sections {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  min-width: 0;
+  max-width: 760px;
+  margin-top: 22px;
 }
 
 .panel-body {
@@ -1946,18 +1916,5 @@ pre .c { color: var(--syn-com); font-style: italic; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
     animation: none !important;
-  }
-}
-
-@media (max-width: 760px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-
-  .settings-nav {
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
   }
 }
