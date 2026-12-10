@@ -710,6 +710,27 @@ button.copy {
   font-size: 12px;
 }
 
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.place a {
+  padding: 5px 14px;
+  font-size: 13px;
+}
+
+.lesson .snippet {
+  margin: 16px 0;
+}
+
+.lesson .snippet pre {
+  margin: 0;
+  background: none;
+}
+
 .subjects {
   display: flex;
   flex-wrap: wrap;

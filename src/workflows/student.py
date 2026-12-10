@@ -115,8 +115,19 @@ def _with_related(cards):
 
 
 def article_page(actor, article):
+    """Статья с её местом в справочнике и соседями по теме."""
     view = materials.open_article(actor, article)
-    return {"title": view.title, "html": FIRST_HEADING.sub("", view.html)}
+    cards = knowledge.article_cards(actor)
+    here = next(card for card in cards if card.uuid == article)
+    return {
+        "title": view.title,
+        "html": FIRST_HEADING.sub("", view.html),
+        "subject": here.subject,
+        "subject_label": here.subject or NO_SUBJECT,
+        "topic": here.topic,
+        "topic_label": here.topic or NO_TOPIC,
+        "related": [c for c in cards if (c.subject, c.topic) == (here.subject, here.topic) and c.uuid != article],
+    }
 
 
 def _counted(item, now):

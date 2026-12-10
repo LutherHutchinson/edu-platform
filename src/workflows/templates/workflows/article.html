@@ -1,7 +1,19 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{{ title }}{% endblock %}
 {% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:reference' %}">← Все статьи</a></p>{% endblock %}
 {% block heading %}{{ title }}{% endblock %}
 {% block content %}
-<article class="lesson">{{ html|safe }}</article>
+<nav class="place" aria-label="Раздел статьи">
+  <a class="soft" href="{% url 'workflows:reference' %}?subject={{ subject|urlencode }}">{{ subject_label }}</a>
+  <a class="quiet" href="{% url 'workflows:reference' %}?subject={{ subject|urlencode }}&amp;topic={{ topic|urlencode }}">{{ topic_label }}</a>
+</nav>
+<article class="lesson" data-copy>{{ html|safe }}</article>
+{% if related %}
+  <h2 class="rule">Ещё по теме</h2>
+  <p class="see-also">
+    {% for other in related %}<a class="quiet" href="{% url 'workflows:article' other.uuid %}">{{ other.title }}</a>{% endfor %}
+  </p>
+{% endif %}
+<script src="{% static 'js/copy.js' %}" defer></script>
 {% endblock %}

@@ -1,7 +1,7 @@
 """Справочник (WORK-M1A-018, WORK-M1A-023): статьи видны всем зачисленным без расписания."""
 
 import re
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 import pytest
@@ -219,3 +219,43 @@ def test_the_reference_offers_to_copy_examples(student):
 
     assert "data-copy" in html
     assert '<script src="/static/js/copy.js" defer></script>' in html
+
+
+def opened(student, item):
+    return get(signed_in(student), f"{LIST}/{item.uuid}").content.decode()
+
+
+def test_an_article_shows_its_place_and_neighbours_of_the_topic(student):
+    total = article("SUM", "SQL", "Агрегация данных")
+    average = article("AVG", "SQL", "Агрегация данных")
+    other = article("SELECT", "SQL", "Основы")
+    elsewhere = article("len", "Python", "Агрегация данных")
+
+    html = opened(student, total)
+
+    subject = urlencode({"subject": "SQL"})
+    topic = urlencode({"subject": "SQL", "topic": "Агрегация данных"}, quote_via=quote).replace("&", "&amp;")
+    assert f'href="{LIST}?{subject}"' in html and f'href="{LIST}?{topic}"' in html
+    assert "Ещё по теме" in html and f'href="{LIST}/{average.uuid}"' in html
+    for hidden in (total, other, elsewhere):
+        assert f'href="{LIST}/{hidden.uuid}"' not in html
+
+
+def test_a_lonely_article_has_no_neighbours_block(student):
+    html = opened(student, article("SELECT"))
+
+    assert "Прочее" in html and "Без темы" in html
+    assert "Ещё по теме" not in html
+
+
+def test_examples_of_an_article_can_be_copied(student):
+    html = opened(student, article("SELECT", "SQL", "Основы", "```sql\nSELECT 1;\n```"))
+
+    assert re.search(r'<article class="lesson" data-copy>', html)
+    assert '<script src="/static/js/copy.js" defer></script>' in html
+
+
+def test_names_on_the_article_page_are_shown_as_text(student):
+    html = opened(student, article("X", "<b>S</b>", '"><img src=x>'))
+
+    assert "<b>S</b>" not in html and "<img src=x>" not in html
