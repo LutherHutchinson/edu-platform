@@ -175,3 +175,9 @@ items:
   - WORK-M1A-018
   status: ready
   acceptance: Паспорт WORK-M1A-023 - предмет и тема статьи, карточки, поиск, копирование; WORK-CR-007
+- id: WORK-M1A-024
+  title: Настройки учётной записи и смена пароля
+  depends_on:
+  - WORK-M1A-023
+  status: ready
+  acceptance: Паспорт WORK-M1A-024 - смена пароля по текущему, закрытие других сессий, страница настроек; WORK-CR-008
