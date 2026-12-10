@@ -1,0 +1,15 @@
+<section class="panel">
+  <header class="panel-head">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+    <h2>Что делать сейчас</h2>
+  </header>
+  {% if next_up %}
+    <div class="note-body">
+      <b>{{ next_up.title }}</b>
+      <p>срок {{ next_up.due_at|date:"j E, H:i T" }}</p>
+      <p class="countdown-line">осталось: {{ next_up.days_left }} {{ next_up.days_word }}</p>
+    </div>
+  {% else %}
+    <p class="none">Ближайших сроков по курсу нет.</p>
+  {% endif %}
+</section>

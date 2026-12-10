@@ -1,4 +1,12 @@
 {% extends "error_base.html" %}
 {% block title %}Нет доступа{% endblock %}
-{% block heading %}Нет доступа{% endblock %}
-{% block text %}У вашей учётной записи нет прав на эту страницу.{% endblock %}
+{% block art %}<div class="art">{% include "errors/lock.svg.html" %}</div>{% endblock %}
+{% block heading %}Сюда вход закрыт{% endblock %}
+{% block text %}У вашей учётной записи нет доступа к этому разделу. Это не ошибка аккаунта: он работает как обычно.{% endblock %}
+{% block more %}
+<section class="why">
+  <h2>Почему так</h2>
+  <p>Раздел открыт не всем ролям. Его название и данные в нём мы не показываем.</p>
+</section>
+<p class="near">Если вам должны были выдать доступ, напишите преподавателю или администратору.</p>
+{% endblock %}

@@ -1,26 +1,33 @@
 {% extends "courses/base.html" %}
-{% block title %}Вступление в курс{% endblock %}
-{% block heading %}Вступление в курс{% endblock %}
+{% block title %}Вступить в курс{% endblock %}
+{% block heading %}Вступить в курс{% endblock %}
 {% block content %}
-{% if sent %}<p role="status">Код принят</p>{% endif %}
+<p class="lead">Код приглашения выдаёт преподаватель. После заявки он подтверждает зачисление.</p>
+{% if sent %}<p class="place" role="status"><span class="badge ok">Код принят</span></p>{% endif %}
 <form class="stack" method="post" action="{% url 'courses:join' %}">
   {% csrf_token %}
   <label>Код от преподавателя <input type="text" name="code" autocomplete="off" maxlength="100" required></label>
   <button class="primary" type="submit">Подать заявку</button>
 </form>
-<h2>Мои заявки</h2>
-<ul>
-  {% for r, group in rows %}
-    <li>
-      {{ r.offering_title }}, группа {{ group.code }}:
-      {% if r.enrollment_status == "active" %}зачислен
-      {% elif r.status == "pending" %}ждёт решения преподавателя
-      {% elif r.status == "rejected" %}отклонена
-      {% else %}подтверждена
+<div class="rule"><h2>Мои заявки</h2></div>
+{% for r, group in rows %}
+  <section class="course-card">
+    <div class="course-title">
+      <span class="course-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12"/></svg></span>
+      <div>
+        <b>{{ r.offering_title }}</b>
+        <small>группа {{ group.code }}</small>
+      </div>
+    </div>
+    <div class="course-actions">
+      {% if r.enrollment_status == "active" %}<span class="badge ok">зачислен</span>
+      {% elif r.status == "pending" %}<span class="badge soon">ждёт решения преподавателя</span>
+      {% elif r.status == "rejected" %}<span class="badge mute">отклонена</span>
+      {% else %}<span class="badge info">подтверждена</span>
       {% endif %}
-    </li>
-  {% empty %}
-    <li>Заявок нет</li>
-  {% endfor %}
-</ul>
+    </div>
+  </section>
+{% empty %}
+  <p>Заявок пока нет.</p>
+{% endfor %}
 {% endblock %}

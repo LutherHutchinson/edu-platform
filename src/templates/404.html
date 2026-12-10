@@ -1,4 +1,13 @@
 {% extends "error_base.html" %}
 {% block title %}Страница не найдена{% endblock %}
-{% block heading %}Страница не найдена{% endblock %}
-{% block text %}Проверьте адрес или вернитесь на главную.{% endblock %}
+{% block art %}<div class="art digits" role="img" aria-label="Ошибка 404"><b>4</b>{% include "errors/lens.svg.html" %}<b>4</b></div>{% endblock %}
+{% block heading %}Мы потеряли эту страницу{% endblock %}
+{% block text %}Ссылка устарела или в адресе опечатка. Проверьте адрес или вернитесь на главную.{% endblock %}
+{% block more %}
+<div class="console" aria-hidden="true">
+  <header><i></i><i></i><i></i><span>itim ~ маршрутизатор</span></header>
+  <p><em>$</em> открыть этот адрес</p>
+  <p class="bad">✗ 404: такой страницы нет</p>
+</div>
+<p class="near">Возможно, вам сюда: <a href="/my/courses">Мои курсы</a> <a href="/reference">Справочник</a> <a href="/account/settings">Настройки</a></p>
+{% endblock %}

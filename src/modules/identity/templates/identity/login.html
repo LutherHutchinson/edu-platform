@@ -1,15 +1,20 @@
 {% extends "identity/base.html" %}
 {% block title %}{% if user %}Главная{% else %}Вход{% endif %}{% endblock %}
 {% block heading %}{% if user %}Добрый день, <span>{{ user.full_name }}</span>{% else %}Вход{% endif %}{% endblock %}
-{% block main_class %}{% if not user %} auth{% endif %}{% endblock %}
+{% block main_class %}{% if not user %} auth{% else %} home{% endif %}{% endblock %}
 {% block content %}
 {% if user %}
-  <p class="lead">Вы вошли как {{ user.email }}</p>
-  <div class="tiles">
-    {% for label, url, current, icon in menu %}
-      {% if not current %}<a class="tile" href="{{ url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>{% endif %}
-    {% endfor %}
-  </div>
+  <p class="lead">{% if home.rows %}{% now "l, j E" %}{% else %}Вы вошли как {{ user.email }}{% endif %}</p>
+  {% if home.rows %}
+    {% include "workflows/home.html" %}
+  {% else %}
+    {% if home %}<p>Курсов пока нет. Введите код приглашения, который выдал преподаватель.</p>{% endif %}
+    <div class="tiles">
+      {% for label, url, current, icon in menu %}
+        {% if not current %}<a class="tile" href="{{ url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>{% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
 {% else %}
   <p class="lead">Продолжайте с того места, где остановились.</p>
   <form class="stack" method="post" action="{% url 'identity:login' %}">

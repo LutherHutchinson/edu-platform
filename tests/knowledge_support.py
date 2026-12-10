@@ -20,5 +20,5 @@ def new_lecture(who=None, course=None, slug=None, markdown="# Заголовок
 
 
 def new_article(who=None, slug=None, markdown="# Статья", **kw):
-    checksum = kw.get("checksum", digest(markdown))
-    return commands.load_article(who or content(), slug or uuid4().hex[:10], markdown, checksum)
+    checksum = kw.pop("checksum", digest(markdown))
+    return commands.load_article(who or content(), slug or uuid4().hex[:10], markdown, checksum, **kw)

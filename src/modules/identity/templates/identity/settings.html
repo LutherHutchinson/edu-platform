@@ -1,0 +1,54 @@
+{% extends "identity/base.html" %}
+{% block title %}Настройки{% endblock %}
+{% block heading %}Настройки{% endblock %}
+{% block content %}
+<p class="lead">Безопасность и внешний вид.</p>
+{% if changed %}<p class="place" role="status"><span class="badge ok">Пароль изменён, другие входы закрыты</span></p>{% endif %}
+<div class="sections">
+  <section class="panel" id="security">
+    <header class="panel-head"><h2>Безопасность</h2></header>
+    <div class="panel-body">
+      <details class="password"{% if error %} open{% endif %}>
+        <summary>
+          <span><b>Пароль</b><small>{% if password_changed_at %}Изменён {{ password_changed_at|date:"j E, H:i T" }}{% else %}Не менялся{% endif %}</small></span>
+          <span>Сменить пароль</span>
+        </summary>
+        <form class="stack" method="post" action="{% url 'identity:password' %}">
+          {% csrf_token %}
+          <label>Текущий пароль <input type="password" name="current" autocomplete="current-password" required></label>
+          <label>Новый пароль <input type="password" name="new" autocomplete="new-password" required></label>
+          <label>Новый пароль ещё раз <input type="password" name="repeat" autocomplete="new-password" required></label>
+          {% if user.is_staff_account %}<label>Код TOTP <input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code" required></label>{% endif %}
+          <button class="primary" type="submit">Изменить пароль</button>
+        </form>
+      </details>
+      <b>Входы и смены пароля</b>
+      <small>Если вы не просили ссылку для сброса пароля, а она здесь есть, сообщите преподавателю.</small>
+      <ul class="log">
+        {% for when, label, alert in events %}
+          <li{% if alert %} class="alert"{% endif %}><time datetime="{{ when|date:"c" }}">{{ when|date:"j E, H:i T" }}</time> <b>{{ label }}</b></li>
+        {% empty %}
+          <li>Событий нет</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% if request.method == "GET" %}
+    <section class="panel" id="appearance">
+      <header class="panel-head"><h2>Оформление</h2></header>
+      <form class="panel-body" method="post" action="{% url 'theme' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'identity:settings' %}">
+        <div class="appearance">
+          {% for key, label in themes %}
+            <button type="submit" name="theme" value="{{ key }}" aria-pressed="{% if key == theme %}true{% else %}false{% endif %}">
+              <b>{{ label }}</b>
+              <small>{% if key == "light" %}Белый фон, синий акцент{% elif key == "mid" %}Мягкий серо-синий{% else %}Для вечера и тёмных комнат{% endif %}</small>
+            </button>
+          {% endfor %}
+        </div>
+      </form>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

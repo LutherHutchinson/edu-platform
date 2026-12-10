@@ -3,9 +3,11 @@ from urllib.parse import urlsplit
 
 ALLOWED_TAGS = {
     "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "code", "pre", "em", "strong", "a", "blockquote",
-    "hr", "br", "table", "thead", "tbody", "tr", "th", "td",
+    "hr", "br", "table", "thead", "tbody", "tr", "th", "td", "span",
 }  # fmt: skip
 ALLOWED_ATTRS = {"href", "title", "start", "class"}
+# span только от подсветки SQL
+SPAN_CLASSES = {"k", "nf", "s", "m", "c"}
 
 
 class _Collector(HTMLParser):
@@ -15,6 +17,11 @@ class _Collector(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         self.tags.add(tag)
+        # у span свой список классов, остальные атрибуты проверяются общим порядком
+        if tag == "span" and [name for name, _ in attrs] == ["class"] and attrs[0][1] in SPAN_CLASSES:
+            return
+        if tag == "span":
+            self.tags.add("span without a highlight class")
         self.attrs += attrs
 
     handle_startendtag = handle_starttag

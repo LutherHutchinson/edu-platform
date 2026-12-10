@@ -1,8 +1,19 @@
 from uuid import UUID
 
+from django.db.models import Q
+
 from modules.academic_structure import queries as academic
 from modules.courses.access import area, check_aware, check_target, require_student, require_teacher
-from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, TeachingOffering
+from modules.courses.contracts import (
+    CourseSchedule,
+    InviteSummary,
+    MyRequest,
+    PendingRequest,
+    StudentOffering,
+    Target,
+    TargetSchedule,
+    TeachingOffering,
+)
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     AvailabilityRule,
@@ -54,6 +65,36 @@ def my_requests(actor):
         )
         for r in rows.order_by("-pk")
     )
+
+
+def my_offerings(actor):
+    require_student(actor)
+    return tuple(_student_offering(o) for o in _enrolled(actor).order_by("starts_on", "pk"))
+
+
+def offering_schedule(actor, offering):
+    """Все цели текущей группы с окнами доступа; чужой поток неотличим от несуществующего."""
+    require_student(actor)
+    if not isinstance(offering, UUID):
+        raise ValidationError("поток должен быть UUID")
+    found = _enrolled(actor).filter(uuid=offering).first()
+    if found is None:
+        raise NotFound("not found")
+    group = academic.current_group(actor, actor.user_uuid)
+    rules = AvailabilityRule.objects.filter(offering=found).order_by("opens_at", "pk")
+    rules = rules.filter(group_id=group.uuid) if group else rules.none()
+    targets = tuple(TargetSchedule(Target(r.target_type, r.target_uuid), r.opens_at, r.closes_at) for r in rules)
+    return CourseSchedule(_student_offering(found), targets)
+
+
+def _enrolled(actor):
+    mine = Enrollment.objects.filter(user_id=actor.user_uuid, status="active").values("offering_id")
+    return CourseOffering.objects.filter(pk__in=mine).select_related("release__course")
+
+
+def _student_offering(row):
+    course = row.release.course
+    return StudentOffering(row.uuid, row.title, course.uuid, course.title, row.starts_on, row.ends_on)
 
 
 def teaches(actor, user, offering=None):
@@ -129,6 +170,27 @@ def effective_deadline(actor, user, offering, assignment):
         group = academic.current_group(actor, user)
         found = rows.filter(group_id=group.uuid).first() if group else None
     return found.to_ref() if found else None
+
+
+def effective_deadlines(actor, user, offering, assignments):
+    """{assignment: DeadlineRef} по правилу effective_deadline, одним запросом на весь список."""
+    if actor.user_uuid is None or actor.user_uuid != user:
+        raise Forbidden("deadlines are read for the signed-in user only")
+    if not isinstance(offering, UUID) or not all(isinstance(a, UUID) for a in assignments):
+        raise ValidationError("укажите поток и задания")
+    enrollment = Enrollment.objects.filter(offering__uuid=offering, user_id=user, status="active").first()
+    if enrollment is None:
+        return {}
+    group = academic.current_group(actor, user)
+    mine = Q(enrollment=enrollment)
+    if group:
+        mine |= Q(group_id=group.uuid)
+    rows = Deadline.objects.filter(mine, offering_id=enrollment.offering_id, assignment_uuid__in=assignments)
+    found = {}
+    # личный срок важнее группового, среди версий последняя
+    for row in sorted(rows, key=lambda r: (r.enrollment_id is None, -r.number)):
+        found.setdefault(row.assignment_uuid, row.to_ref())
+    return found
 
 
 def enrollment_of(actor, user, offering):

@@ -1,0 +1,27 @@
+{% if items %}
+  <ul class="rows">
+    {% for item in items %}
+      <li{% if not item.is_open %} class="locked"{% endif %}>
+        <span class="num">{% if item.is_open %}{{ item.number|default:forloop.counter }}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg>{% endif %}</span>
+        <div class="row-main">
+          <b>{{ item.title }}</b>
+          <small>{{ kind }}{% if item.due_at %} · срок {{ item.due_at|date:"j E, H:i T" }}{% endif %}{% if item.access_until %} · доступ до {{ item.access_until|date:"j E, H:i T" }}{% endif %}</small>
+        </div>
+        <div class="row-state">
+          {% if item.is_closed %}
+            <span class="badge mute">Закрыта</span>
+          {% elif item.is_open %}
+            <span class="badge info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Доступно</span>
+          {% else %}
+            <span class="badge mute">Откроется {{ item.opens_at|date:"j E, H:i T" }}</span>
+          {% endif %}
+          {% if lecture_links and item.is_open %}
+            <a class="quiet" href="{% url 'workflows:lecture' offering.uuid item.uuid %}" aria-label="Открыть лекцию «{{ item.title }}»">Открыть</a>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="none">Пока ничего не открыто.</p>
+{% endif %}

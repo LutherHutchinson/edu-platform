@@ -3,10 +3,15 @@
 import re
 
 import pytest
+from course_support import enroll, make_offering, make_teacher
 from django.conf import settings
+from django.db import transaction
 from django.test import Client
 from people import actor, make_user
 from web import get, signed_in
+
+from modules.audit import commands as audit
+from modules.audit.contracts import USER, ObjectRef
 
 pytestmark = pytest.mark.django_db
 
@@ -62,7 +67,7 @@ def test_the_home_page_greets_by_name_and_offers_what_works():
     assert 'href="/teaching"' not in main
 
 
-@pytest.mark.parametrize("url", ["/account/events", "/courses/join"])
+@pytest.mark.parametrize("url", ["/account/profile", "/account/settings", "/courses/join"])
 def test_inner_pages_are_not_login_cards(url):
     assert '<main class="card">' in student_page(url)
 
@@ -77,3 +82,77 @@ def test_the_focus_ring_takes_the_theme_accent():
 
 def test_motion_stops_when_the_system_asks():
     assert "@media (prefers-reduced-motion: reduce)" in stylesheet()
+
+
+def test_the_theme_switch_is_three_icons_with_spoken_names():
+    for html in (Client().get("/login").content.decode(), student_page()):
+        form = re.search(r'<form[^>]*action="/theme".*?</form>', html, re.S).group(0)
+        buttons = re.findall(r"<button .*?</button>", form, re.S)
+        assert len(buttons) == 3
+        assert all('<svg viewBox="0 0 24 24" aria-hidden="true">' in b for b in buttons)
+        names = [re.search(r'<span class="sr">(.*?)</span>', b).group(1) for b in buttons]
+        assert names == ["Светлая", "Промежуточная", "Тёмная"]
+        assert all(f'title="{name}"' in b for name, b in zip(names, buttons, strict=True))
+
+
+def test_the_theme_changes_with_a_fade_unless_motion_is_reduced():
+    css = stylesheet()
+
+    assert "@view-transition" in css
+    assert "::view-transition-group(*)" in css
+
+
+def test_the_side_menu_ends_with_the_account():
+    side = re.search(r'<nav id="menu".*?</nav>', student_page(), re.S).group(0)
+
+    button = re.search(r'<button[^>]*class="who"[^>]*>.*?</button>', side, re.S).group(0)
+    assert 'popovertarget="account-menu"' in button
+    assert "Анна Сергеева" in button and "Студент" in button
+    assert side.index('class="themes"') < side.index('class="account"')
+
+
+def test_the_account_menu_holds_the_profile_links_and_logout():
+    user = make_user("Анна Сергеева")
+    html = get(signed_in(actor(user=user.uuid)), "/login").content.decode()
+
+    popup = html[html.index('id="account-menu"') : html.index("</nav>")]
+
+    assert "Анна Сергеева" in popup and user.email in popup
+    assert 'href="/account/profile"' in popup
+    assert 'href="/account/settings"' in popup
+    assert 'action="/logout"' in popup and "Выйти" in popup
+
+
+def test_the_account_shows_the_group_of_an_enrolled_student():
+    offering = make_offering()
+    who = enroll(offering, make_teacher(offering))
+
+    side = menu(get(signed_in(who), "/login").content.decode())
+
+    button = re.search(r'<button[^>]*class="who"[^>]*>.*?</button>', side, re.S).group(0)
+    assert "Студент" not in button
+    assert 'class="badge info"' in side
+
+
+def test_account_security_is_explained_and_marks_password_events():
+    user = make_user()
+    who = actor(user=user.uuid)
+    with transaction.atomic():
+        for action in ("user.authenticated", "password.reset_used"):
+            audit.record(who, action, ObjectRef(USER, user.uuid), "проверка", {})
+
+    html = get(signed_in(who), "/account/settings").content.decode()
+    rows = re.findall(r"<li( class=\"alert\")?>(.*?)</li>", re.search(r"<main.*?</main>", html, re.S).group(0), re.S)
+
+    assert "<h1>Настройки</h1>" in html
+    assert "ссылку для сброса пароля" in html
+    assert {(bool(mark), "Пароль изменён" in text) for mark, text in rows} == {(True, True), (False, False)}
+    assert not re.search(r">\s*\d{4}-\d{2}-\d{2}", html)
+
+
+def test_an_editor_is_not_signed_as_a_student():
+    user = make_user()
+
+    side = menu(get(signed_in(actor("content", user=user.uuid)), "/login").content.decode())
+
+    assert "Студент" not in side and "Редактор" in side

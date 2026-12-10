@@ -13,6 +13,7 @@ from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
 MARKDOWN_LIMIT = 200_000
+NAME_LIMIT = 63
 
 
 def load_lecture(actor, course, slug, markdown, attachments, checksum):
@@ -33,10 +34,11 @@ def load_lecture(actor, course, slug, markdown, attachments, checksum):
     return version.to_ref()
 
 
-def load_article(actor, slug, markdown, checksum):
-    """Новая неизменяемая версия статьи справочника."""
+def load_article(actor, slug, markdown, checksum, subject=None, topic=None):
+    """Новая неизменяемая версия статьи; без subject и topic остаются прежние."""
     require_content(actor)
     _check(slug, markdown, checksum)
+    place = {"subject": _name("subject", subject), "topic": _name("topic", topic)}
     with transaction.atomic():
         article = _locked(ReferenceArticle, slug=slug)
         number = (article.current_version or 0) + 1
@@ -44,7 +46,14 @@ def load_article(actor, slug, markdown, checksum):
             article=article, number=number, markdown=markdown, checksum=checksum
         )
         _switch(article, number)
-        data = {"slug": slug, "number": number, "checksum": checksum}
+        _move(article, place)
+        data = {
+            "slug": slug,
+            "number": number,
+            "checksum": checksum,
+            "subject": article.subject,
+            "topic": article.topic,
+        }
         audit.record(actor, "material.version_loaded", ObjectRef(ARTICLE, article.uuid), "загрузка статьи", data)
     return version.to_ref()
 
@@ -66,6 +75,24 @@ def _locked(model, **key):
 def _switch(row, number):
     row.current_version = number
     row.save(update_fields=["current_version", "updated_at"])
+
+
+def _move(article, place):
+    changed = [field for field, value in place.items() if value is not None and value != getattr(article, field)]
+    for field in changed:
+        setattr(article, field, place[field])
+    if changed:
+        article.save(update_fields=changed)
+
+
+def _name(label, value):
+    if value is None:
+        return None
+    name = " ".join(value.split()) if isinstance(value, str) else None
+    # isprintable отсекает нулевые, управляющие знаки и непарные суррогаты
+    if name is None or len(name) > NAME_LIMIT or not name.isprintable():
+        raise ValidationError(f"{label}: строка до {NAME_LIMIT} печатных знаков")
+    return name
 
 
 def _check(slug, markdown, checksum):

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ offering.course_title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:courses' %}">← Мои курсы</a></p>{% endblock %}
+{% block heading %}{{ offering.course_title }}{% endblock %}
+{% block content %}
+<p class="lead">{{ offering.title }} · лекций: {{ lectures|length }}, практик: {{ practices|length }}</p>
+<div class="columns">
+  <section class="panel structure">
+    <nav class="tabs" aria-label="Разделы курса">
+      <a href="?"{% if not tab %} aria-current="page"{% endif %}>Структура курса</a>
+      <a href="?tab=lectures"{% if tab == "lectures" %} aria-current="page"{% endif %}>Лекции</a>
+      <a href="?tab=practices"{% if tab == "practices" %} aria-current="page"{% endif %}>Практики</a>
+    </nav>
+    {% if tab != "practices" %}
+      <h2 class="part">Лекции</h2>
+      {% include "workflows/items.html" with items=lectures kind="Лекция" lecture_links=True %}
+    {% endif %}
+    {% if tab != "lectures" %}
+      <h2 class="part">Практики</h2>
+      {% include "workflows/items.html" with items=practices kind="Практика" %}
+    {% endif %}
+  </section>
+  <aside>{% include "workflows/next_up.html" %}</aside>
+</div>
+{% endblock %}
