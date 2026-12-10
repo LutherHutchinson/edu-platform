@@ -181,3 +181,11 @@ items:
   - WORK-M1A-023
   status: done
   acceptance: Паспорт WORK-M1A-024 - смена пароля по текущему, закрытие других сессий, страница настроек; WORK-CR-008
+- id: WORK-M1A-019
+  title: Выполнение SQL-задания
+  depends_on:
+  - WORK-M1A-010
+  - WORK-M1A-013
+  - WORK-M1A-018
+  status: ready
+  acceptance: Паспорт WORK-M1A-019 - условие, черновик, запуск SQL и результат; без отправки и оценки
