@@ -15,9 +15,14 @@ SESSION = re.compile(r"/v1/sessions/([0-9a-f-]{36})")
 PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})(/cancel)?")
 
 
+class _Server(ThreadingHTTPServer):
+    # с очередью 5 по умолчанию подключения при пике обрываются, а запуск получает unknown
+    request_queue_size = 256
+
+
 def make_server(addr, key, registry, executor, timeout=30):
     """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL."""
-    server = ThreadingHTTPServer(addr, type("Handler", (_Handler,), {"timeout": timeout}))
+    server = _Server(addr, type("Handler", (_Handler,), {"timeout": timeout}))
     server.daemon_threads = True
     server.key, server.registry, server.executor = key, registry, executor
     return server
