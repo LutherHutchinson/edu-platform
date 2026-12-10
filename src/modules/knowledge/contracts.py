@@ -27,3 +27,13 @@ class MaterialView:
     number: int
     title: str
     html: str
+
+
+@dataclass(frozen=True)
+class ArticleCard:
+    uuid: UUID
+    title: str
+    subject: str
+    topic: str
+    summary_html: str
+    example_html: str

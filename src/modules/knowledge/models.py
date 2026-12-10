@@ -53,6 +53,9 @@ class ReferenceArticle(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     slug = models.CharField(max_length=63, unique=True)
     current_version = models.PositiveIntegerField(null=True)
+    # db_default: старый код во время выкладки вставляет строку без этих полей
+    subject = models.CharField(max_length=63, blank=True, db_default="")
+    topic = models.CharField(max_length=63, blank=True, db_default="")
 
     class Meta:
         constraints = [

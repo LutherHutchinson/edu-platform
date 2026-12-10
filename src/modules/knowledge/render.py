@@ -32,3 +32,13 @@ _md.add_render_rule("image", _image_as_text)
 def render(markdown):
     """Сырой HTML в тексте экранируется, поэтому отдельная чистка вывода не нужна."""
     return _md.render(markdown)
+
+
+def excerpt(markdown):
+    """HTML первого абзаца и первого блока кода; вложенное в списки и цитаты не берём."""
+    env = {}
+    tokens = _md.parse(markdown, env)
+    top = [(i, token.type) for i, token in enumerate(tokens) if token.level == 0]
+    paragraph = next((tokens[i : i + 3] for i, kind in top if kind == "paragraph_open"), [])
+    code = next(([tokens[i]] for i, kind in top if kind in ("fence", "code_block")), [])
+    return tuple(_md.renderer.render(part, _md.options, env) for part in (paragraph, code))

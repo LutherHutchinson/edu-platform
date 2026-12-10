@@ -2,10 +2,10 @@ from uuid import UUID
 
 from django.db.models import F
 
-from modules.knowledge.contracts import MaterialView
+from modules.knowledge.contracts import ArticleCard, MaterialView
 from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
-from modules.knowledge.render import render
+from modules.knowledge.render import excerpt, render
 from shared.headings import heading
 
 
@@ -34,6 +34,20 @@ def article_titles(actor):
         raise Forbidden("sign in first")
     rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
     return _titles(rows.values_list("article__uuid", "markdown", "article__slug"))
+
+
+def article_cards(actor):
+    """Карточки опубликованных статей по алфавиту названий; зачисление проверяет workflow."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version")).values_list(
+        "article__uuid", "markdown", "article__slug", "article__subject", "article__topic"
+    )
+    cards = (
+        ArticleCard(uuid, heading(markdown, slug), subject, topic, *excerpt(markdown))
+        for uuid, markdown, slug, subject, topic in rows
+    )
+    return sorted(cards, key=lambda card: card.title.casefold())
 
 
 def _titles(rows):
