@@ -1,22 +1,37 @@
-<h2>Ближайшие сроки</h2>
-{% if home.deadlines %}
-  <ul class="items">
-    {% for item in home.deadlines %}
-      <li{% if forloop.first %} class="now"{% endif %}>
+{% with next=home.deadlines.0 %}
+{% if next %}
+  <section class="hero" aria-labelledby="now-title">
+    <div>
+      <p class="chips"><span class="eyebrow">Сейчас</span> <span class="chip">{{ next.offering.course_title }}</span></p>
+      <h2 id="now-title">{{ next.title }}</h2>
+      <p class="meta">до {{ next.due_at|date:"j E, H:i T" }}{% if next.is_closed %} · доступ закрыт{% elif next.access_until %} · доступ до {{ next.access_until|date:"j E, H:i T" }}{% endif %}</p>
+      <a href="{% url 'workflows:course' next.offering.uuid %}" aria-label="К курсу: {{ next.title }}">Открыть курс →</a>
+    </div>
+    <p class="countdown"><b>{{ next.days_left }}</b> {{ next.days_word }} до срока</p>
+  </section>
+{% else %}
+  <section class="hero calm"><div><p class="eyebrow">Сейчас</p><h2>Ближайших сроков нет</h2></div></section>
+{% endif %}
+{% endwith %}
+{% if home.deadlines|length > 1 %}
+  <h2 class="rule">Дальше по срокам</h2>
+  <ul class="items panel">
+    {% for item in home.deadlines|slice:"1:" %}
+      <li>
         <b>{{ item.title }}</b>
         <a class="quiet" href="{% url 'workflows:course' item.offering.uuid %}" aria-label="К курсу: {{ item.title }}">К курсу</a>
         <small>{{ item.offering.course_title }} · до {{ item.due_at|date:"j E, H:i T" }}{% if item.is_closed %} · доступ закрыт{% elif item.access_until %} · доступ до {{ item.access_until|date:"j E, H:i T" }}{% endif %}</small>
       </li>
     {% endfor %}
   </ul>
-{% else %}
-  <p>Ближайших сроков нет.</p>
 {% endif %}
-<h2>Мои курсы</h2>
-<div class="tiles">
+<h2 class="rule">Мои курсы</h2>
+<ul class="cards">
   {% for offering in home.offerings %}
-    <a class="tile course" href="{% url 'workflows:course' offering.uuid %}">
-      <span><b>{{ offering.course_title }}</b><small>{{ offering.title }}</small></span>
-    </a>
+    <li>
+      <b>{{ offering.course_title }}</b>
+      <small>{{ offering.title }}</small>
+      <a class="soft" href="{% url 'workflows:course' offering.uuid %}" aria-label="Открыть курс «{{ offering.course_title }}»">Открыть</a>
+    </li>
   {% endfor %}
-</div>
+</ul>

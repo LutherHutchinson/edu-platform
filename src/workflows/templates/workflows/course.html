@@ -1,9 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{{ offering.course_title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:courses' %}">← Мои курсы</a></p>{% endblock %}
 {% block heading %}{{ offering.course_title }}{% endblock %}
 {% block content %}
 <p class="lead">{{ offering.title }}</p>
-{% include "workflows/items.html" with name="Лекции" items=lectures lecture_links=True %}
-{% include "workflows/items.html" with name="Практики" items=practices %}
-<p><a class="quiet" href="{% url 'workflows:courses' %}">Все курсы</a></p>
+<div class="columns">
+  <section class="panel">
+    {% include "workflows/items.html" with name="Лекции" items=lectures lecture_links=True %}
+    {% include "workflows/items.html" with name="Практики" items=practices %}
+  </section>
+  <aside class="panel side-note">
+    <h2 class="part">Что делать сейчас</h2>
+    {% if next_up %}
+      <div class="note-body">
+        <b>{{ next_up.title }}</b>
+        <p>срок {{ next_up.due_at|date:"j E, H:i T" }}</p>
+        <p class="countdown-line">осталось: {{ next_up.days_left }} {{ next_up.days_word }}</p>
+      </div>
+    {% else %}
+      <p class="none">Ближайших сроков по курсу нет.</p>
+    {% endif %}
+  </aside>
+</div>
 {% endblock %}

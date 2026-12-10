@@ -3,16 +3,15 @@
 {% block heading %}Мои курсы{% endblock %}
 {% block content %}
 {% if offerings %}
-  <div class="tiles">
+  <ul class="cards">
     {% for offering in offerings %}
-      <a class="tile course" href="{% url 'workflows:course' offering.uuid %}">
-        <span>
-          <b>{{ offering.course_title }}</b>
-          <small>{{ offering.title }}: с {{ offering.starts_on|date:"j E" }} по {{ offering.ends_on|date:"j E Y" }}</small>
-        </span>
-      </a>
+      <li>
+        <b>{{ offering.course_title }}</b>
+        <small>{{ offering.title }}: с {{ offering.starts_on|date:"j E" }} по {{ offering.ends_on|date:"j E Y" }}</small>
+        <a class="soft" href="{% url 'workflows:course' offering.uuid %}" aria-label="Открыть курс «{{ offering.course_title }}»">Открыть курс</a>
+      </li>
     {% endfor %}
-  </div>
+  </ul>
 {% else %}
   <p class="lead">Курсов пока нет. Введите код приглашения, который выдал преподаватель.</p>
   <p><a class="quiet" href="{% url 'courses:join' %}">Ввести код приглашения</a></p>

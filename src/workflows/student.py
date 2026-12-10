@@ -29,17 +29,21 @@ def home(actor):
         if item["due_at"] and item["due_at"] > now
     ]
     deadlines.sort(key=lambda item: item["due_at"])
-    return {"offerings": offerings, "deadlines": deadlines[:DEADLINES]}
+    return {"offerings": offerings, "deadlines": [_counted(item, now) for item in deadlines[:DEADLINES]]}
 
 
 def course_page(actor, offering):
     """Лекции и практики потока."""
     now = timezone.now()
     schedule = courses.offering_schedule(actor, offering)
+    practices = _practices(actor, schedule, now)
+    ahead = [i for i in practices if i["due_at"] and i["due_at"] > now and not i["is_closed"]]
+    next_up = min(ahead, key=lambda item: item["due_at"], default=None)
     return {
         "offering": schedule.offering,
         "lectures": _lectures(actor, schedule, now),
-        "practices": _practices(actor, schedule, now),
+        "practices": practices,
+        "next_up": next_up and _counted(next_up, now),
     }
 
 
@@ -70,6 +74,16 @@ def reference(actor):
 def article_page(actor, article):
     view = materials.open_article(actor, article)
     return {"title": view.title, "html": FIRST_HEADING.sub("", view.html)}
+
+
+def _counted(item, now):
+    """Сколько полных дней осталось до срока, со склонением."""
+    days = (item["due_at"] - now).days
+    tail = days % 100 if 11 <= days % 100 <= 14 else days % 10
+    word = "день" if tail == 1 else "дня" if 2 <= tail <= 4 else "дней"
+    if not days:
+        return item | {"days_left": "<1", "days_word": "дня"}
+    return item | {"days_left": days, "days_word": word}
 
 
 def _lectures(actor, schedule, now):

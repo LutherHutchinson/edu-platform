@@ -400,64 +400,94 @@ footer {
 .app .layout > .card {
   flex: 1;
   min-width: 0;
-  max-width: 1000px;
-  margin: 0;
-  padding: 32px 56px 56px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 40px 56px;
   background: none;
   border: 0;
 }
 
 .app h1 {
-  margin-bottom: 8px;
-  font-size: 40px;
+  margin: 0 0 6px;
+  font-size: 28px;
   letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.app .home h1 {
+  font-size: 40px;
   line-height: 1.1;
 }
 
 .app .lead {
-  margin: 0 0 32px;
+  margin: 0 0 24px;
 }
 
 .app form.stack {
-  max-width: 420px;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-a.tile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  max-width: 460px;
   padding: 22px;
-  background: var(--acs);
-  color: var(--act);
-  border-radius: 18px;
-  font-size: 16px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
 }
 
-a.course {
-  align-items: flex-start;
+.crumbs {
+  margin: 0 0 10px;
 }
 
-a.course b, a.course small {
-  display: block;
-}
-
-a.course small {
+.crumbs a {
+  padding: 4px 0;
+  background: none;
   color: var(--mu);
-  font-weight: 400;
+  font-size: 13.5px;
+}
+
+.panel {
+  overflow: hidden;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 18px;
+}
+
+.part {
+  margin: 0;
+  padding: 12px 20px;
+  background: var(--sub);
+  border-bottom: 1px solid var(--bd);
+  color: var(--mu);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.items + .part, .none + .part {
+  border-top: 1px solid var(--bd);
+}
+
+.none, .note-body {
+  margin: 0;
+  padding: 16px 20px;
+}
+
+.note-body p {
+  margin: 6px 0 0;
+  color: var(--mu);
+}
+
+.note-body .countdown-line {
+  color: var(--act);
+  font-weight: 600;
 }
 
 .items {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 720px;
-  margin: 0 0 28px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -466,27 +496,26 @@ a.course small {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 14px 18px;
-  background: var(--surf);
-  border-radius: 14px;
+  gap: 4px 12px;
+  padding: 14px 20px;
+}
+
+.items li + li {
+  border-top: 1px solid var(--bd);
 }
 
 .items b {
   flex: 1 1 220px;
 }
 
-.items li.now {
-  background: var(--acs);
-}
-
 .items small {
+  order: 1;
   flex-basis: 100%;
   color: var(--mu);
 }
 
 .state {
-  padding: 3px 10px;
+  padding: 4px 11px;
   background: var(--acs);
   color: var(--act);
   border-radius: 999px;
@@ -503,17 +532,182 @@ a.course small {
   color: var(--mu);
 }
 
-.lesson {
-  max-width: 720px;
-  padding: 24px 28px;
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 32px;
+  background: var(--acs);
+  border-radius: 24px;
+}
+
+.hero > div {
+  flex: 1 1 320px;
+}
+
+.hero h2 {
+  margin: 8px 0 10px;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.hero.calm h2 {
+  margin-bottom: 0;
+  font-size: 24px;
+}
+
+.hero p {
+  margin: 0;
+}
+
+.hero .meta {
+  margin-bottom: 16px;
+  color: var(--mu);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.eyebrow {
+  color: var(--act);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chip {
+  padding: 3px 12px;
   background: var(--surf);
-  border-radius: 18px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hero .countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 128px;
+  height: 128px;
+  border: 8px solid var(--ac);
+  border-radius: 50%;
+  background: var(--surf);
+  color: var(--mu);
+  font-size: 12px;
+  text-align: center;
+}
+
+.countdown b {
+  color: var(--tx);
+  font-size: 34px;
+  line-height: 1;
+}
+
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 36px 0 14px;
+  color: var(--mu);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rule::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--bd);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards.small {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.cards li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+}
+
+.cards b {
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+
+.cards small {
+  color: var(--mu);
+}
+
+.cards a {
+  margin-top: auto;
+}
+
+a.soft {
+  background: var(--acs);
+  color: var(--act);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+a.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px;
+  background: var(--surf);
+  color: var(--act);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  font-size: 16px;
+}
+
+.lesson {
+  padding: 28px 32px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
   font-size: 15.5px;
   line-height: 1.7;
 }
 
+.lesson > * {
+  max-width: 780px;
+}
+
 .lesson > :first-child {
   margin-top: 0;
+}
+
+.lesson > :last-child {
+  margin-bottom: 0;
 }
 
 .lesson pre {
@@ -535,13 +729,31 @@ pre .c { color: var(--syn-com); font-style: italic; }
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  max-width: 776px;
-  margin-top: 20px;
+  margin-top: 18px;
+}
+
+.pager .forward, .pager .state {
+  margin-left: auto;
+}
+
+@media (max-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 760px) {
   .lesson {
-    padding: 16px;
+    padding: 18px;
+  }
+
+  .hero {
+    padding: 20px;
+    border-radius: 18px;
+  }
+
+  .hero h2 {
+    font-size: 24px;
   }
 }
 
@@ -681,6 +893,10 @@ pre .c { color: var(--syn-com); font-style: italic; }
   }
 
   .app h1 {
+    font-size: 24px;
+  }
+
+  .app .home h1 {
     font-size: 28px;
   }
 

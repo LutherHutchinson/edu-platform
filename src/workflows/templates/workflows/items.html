@@ -1,4 +1,4 @@
-<h2>{{ name }}</h2>
+<h2 class="part">{{ name }}</h2>
 {% if items %}
   <ul class="items">
     {% for item in items %}
@@ -19,5 +19,5 @@
     {% endfor %}
   </ul>
 {% else %}
-  <p class="lead">Пока ничего не открыто.</p>
+  <p class="none">Пока ничего не открыто.</p>
 {% endif %}

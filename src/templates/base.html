@@ -31,12 +31,13 @@
           {% include "ui/themes.html" %}
           <form method="post" action="{% url 'identity:logout' %}">
             {% csrf_token %}
-            <button type="submit">Выйти</button>
+            <button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Выйти</button>
           </form>
         </div>
       </nav>
     {% endif %}
     <main class="card{% block main_class %}{% endblock %}">
+      {% block crumbs %}{% endblock %}
       <h1>{% block heading %}{% endblock %}</h1>
       {% block alerts %}{% endblock %}
       {% block content %}{% endblock %}

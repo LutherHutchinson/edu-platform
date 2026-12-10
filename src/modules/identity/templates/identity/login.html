@@ -1,10 +1,10 @@
 {% extends "identity/base.html" %}
 {% block title %}{% if user %}Главная{% else %}Вход{% endif %}{% endblock %}
 {% block heading %}{% if user %}Добрый день, <span>{{ user.full_name }}</span>{% else %}Вход{% endif %}{% endblock %}
-{% block main_class %}{% if not user %} auth{% endif %}{% endblock %}
+{% block main_class %}{% if not user %} auth{% else %} home{% endif %}{% endblock %}
 {% block content %}
 {% if user %}
-  <p class="lead">Вы вошли как {{ user.email }}</p>
+  <p class="lead">{% if home.offerings %}{% now "l, j E" %}{% else %}Вы вошли как {{ user.email }}{% endif %}</p>
   {% if home.offerings %}
     {% include "workflows/home.html" %}
   {% else %}
