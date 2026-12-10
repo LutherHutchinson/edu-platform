@@ -162,3 +162,10 @@ items:
   - WORK-M1A-006
   status: ready
   acceptance: Паспорт WORK-M1A-017 - общий шаблон, три темы, страницы входа и ошибок, телефонная версия
+- id: WORK-M1A-018
+  title: Страницы студента
+  depends_on:
+  - WORK-M1A-017
+  - WORK-M1A-014
+  status: ready
+  acceptance: Паспорт WORK-M1A-018 - мои курсы, страница курса, лекция, справочник, главная студента
