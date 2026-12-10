@@ -133,9 +133,11 @@ def test_the_committed_plan_is_valid_and_fixes_the_thresholds_of_the_passport():
     got = plan.load_plan(PLAN)
 
     ids = {s["id"]: s for s in got["scenarios"]}
-    assert set(ids) == {"limits", "sql_users", "sql_sessions", "submit", "assessment", "provision", "soak"}
+    expected = {"limits", "sql_users", "sql_sessions", "sql_sessions_peak", "submit", "assessment", "provision", "soak"}
+    assert set(ids) == expected
     assert got["repeats"] == 3
     assert (ids["sql_users"]["users"], ids["sql_sessions"]["users"]) == (60, 65)
+    assert ids["sql_sessions_peak"]["users"] == 130
     assert ids["sql_users"]["thresholds"] == {"p95_ms": 2000, "unknown_share": 0.05}
     assert ids["assessment"]["thresholds"] == {"p95_ms": 30000}
     assert {n["id"] for n in got["not_applicable"]} == {"pages", "python", "exam"}

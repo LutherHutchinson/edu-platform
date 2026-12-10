@@ -2,7 +2,7 @@
 
 Пороги из tools/loadtest/scenarios.yaml. Тест проверяет инварианты (ничего не потеряно, лишних ошибок нет) и сохраняет
 вердикт по порогам в LOAD_RESULTS_DIR; превышение порога не роняет прогон, его читает отчёт.
-Нужен runner с лимитами выше пилотных: RUNNER_MAX_RUNNING не меньше 64 и RUNNER_MAX_SESSIONS не меньше 80.
+Нужны лимиты runner из deploy/compose.yaml, а платформенной базе max_connections около 300, пока нет пула.
 """
 
 import threading
@@ -22,7 +22,6 @@ pytestmark = [pytest.mark.load, pytest.mark.usefixtures("committed")]
 PLAN = plan.load_plan(Path(__file__).parents[2] / "tools/loadtest/scenarios.yaml")
 SCENARIOS = {s["id"]: s for s in PLAN["scenarios"]}
 REPEATS = PLAN["repeats"]
-STRESS = SCENARIOS["sql_sessions"]["users"]
 # явные отказы и неизвестный исход не потерянные результаты; их число идёт в отчёт как находка
 EXPECTED = {"RateLimited", "unknown", "Unavailable"}
 
@@ -137,9 +136,11 @@ def open_with_retry(env, retries):
 
 
 # AC-007-03, 12
-def test_sixty_five_sessions_are_open_at_the_same_time(ready):
-    envs = [ready() for _ in range(STRESS)]
-    all_open = threading.Barrier(STRESS, timeout=60)
+@pytest.mark.parametrize("scenario", ["sql_sessions", "sql_sessions_peak"])
+def test_all_stress_sessions_are_open_at_the_same_time(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
+    envs = [ready() for _ in range(users)]
+    all_open = threading.Barrier(users, timeout=60)
     peak, retries = [], []
 
     def task(user, i):
@@ -157,21 +158,21 @@ def test_sixty_five_sessions_are_open_at_the_same_time(ready):
             commands.close_session(env.actor, sess.uuid)
         return "ok" if ref.status == "succeeded" else ref.status
 
-    got = stats.summarize(driver.run_users(task, STRESS, 1, cleanup=connections.close_all))
+    got = stats.summarize(driver.run_users(task, users, 1, cleanup=connections.close_all))
 
-    # все 65 сессий открыты одновременно; запрос в сессии может дать unknown, это находка отчёта, а не потеря
+    # все сессии открыты одновременно; запрос в сессии может дать unknown, это находка отчёта, а не потеря
     assert set(got["errors"]) <= EXPECTED, got
     assert got["ok"] >= 1
-    assert got["count"] == STRESS and len(peak) == STRESS - got["errors"].get("Unavailable", 0)
-    assert max(peak) == STRESS
+    assert got["count"] == users and len(peak) == users - got["errors"].get("Unavailable", 0)
+    assert max(peak) == users
     assert not SQLSession.objects.filter(status="open").exists()
-    verdict = plan.judge([got], SCENARIOS["sql_sessions"]["thresholds"], allowed=tuple(EXPECTED))
-    plan.save("sql_sessions", {"verdict": verdict, "run": got, "peak_open": max(peak), "open_retries": len(retries)})
+    verdict = plan.judge([got], SCENARIOS[scenario]["thresholds"], allowed=tuple(EXPECTED))
+    plan.save(scenario, {"verdict": verdict, "run": got, "peak_open": max(peak), "open_retries": len(retries)})
 
 
 # AC-007-16
 def test_two_commands_at_once_in_one_session_do_not_run_in_parallel(ready):
-    # каждая сессия держит два соединения платформы, при 65 пользователях это больше max_connections базы
+    # каждая сессия держит два соединения платформы, при 65 пользователях это больше max_connections базы по умолчанию
     users = 30
     envs = [ready() for _ in range(users)]
     outcomes = []

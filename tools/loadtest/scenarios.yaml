@@ -21,6 +21,13 @@ scenarios:
     thresholds:
       lost_results: 0
       unknown_share: 0.05
+  # профиль WORK-CR-005, добавлен 2026-12-10 до первого прогона
+  - id: sql_sessions_peak
+    slice: 2
+    users: 130
+    thresholds:
+      lost_results: 0
+      unknown_share: 0.05
   - id: submit
     slice: 3
     users: 20
