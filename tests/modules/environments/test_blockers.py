@@ -206,3 +206,25 @@ def test_slow_ownership_transfer_is_cut_by_its_time_limit(monkeypatch):
 
     assert not [n for n in db_names() if n.startswith("snap_")]
     assert Snapshot.objects.get().status == "failed"
+
+
+def advisory_locks():
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"
+            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        )
+        return cur.fetchone()[0]
+
+
+# соединение пула после close живёт дальше вместе с сессионными блокировками
+def test_transfer_slot_is_released_after_the_snapshot():
+    _, who, ref = make_ready()
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+
+    commands.snapshot(who, ref.uuid, token)
+
+    assert advisory_locks() == 0
