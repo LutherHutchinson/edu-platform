@@ -1,4 +1,7 @@
 {% extends "error_base.html" %}
 {% block title %}Что-то пошло не так{% endblock %}
-{% block heading %}Что-то пошло не так{% endblock %}
-{% block text %}Мы уже записали ошибку. Попробуйте ещё раз через минуту.{% endblock %}
+{% block art %}<div class="art">{% include "errors/server.svg.html" %}</div>{% endblock %}
+{% block heading %}Что-то сломалось у нас{% endblock %}
+{% block text %}Это ошибка на нашей стороне, вы тут ни при чём. Мы уже записали её.{% endblock %}
+{% block actions %}<a class="button" href="">Обновить страницу</a> <a class="quiet" href="/login">На главную</a>{% endblock %}
+{% block more %}<p class="near">Если ошибка повторяется, напишите преподавателю.</p>{% endblock %}

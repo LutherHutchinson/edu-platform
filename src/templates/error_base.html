@@ -6,12 +6,15 @@
   <title>{% block title %}{% endblock %} · ITим</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
-<body class="guest">
-  <div class="corner">{% include "ui/logo.html" %}</div>
-  <main class="card auth">
+<body class="special">
+  <div class="symbols" aria-hidden="true"><span>&lt;/&gt;</span><span>{ }</span><span>#</span><span>null</span><span>SELECT *</span><span>= =</span></div>
+  <header>{% include "ui/logo.html" %}<a class="quiet" href="/login">Войти</a></header>
+  <main>
+    {% block art %}{% endblock %}
     <h1>{% block heading %}{% endblock %}</h1>
     <p class="lead">{% block text %}{% endblock %}</p>
-    <p class="actions"><a class="quiet" href="/login">На главную</a></p>
+    <p class="actions">{% block actions %}<a class="button" href="/login">На главную</a>{% endblock %}</p>
+    {% block more %}{% endblock %}
   </main>
 </body>
 </html>

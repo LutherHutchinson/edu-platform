@@ -1941,3 +1941,221 @@ pre .c { color: var(--syn-com); font-style: italic; }
     animation: none !important;
   }
 }
+
+/* особые страницы: 404, 403, 500, устаревшая форма */
+body.special {
+  position: relative;
+  display: block;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--bd) 1.2px, transparent 1.2px);
+  background-size: 26px 26px;
+}
+
+.special > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 40px;
+}
+
+.special > main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 6px 20px 40px;
+  text-align: center;
+}
+
+.special h1 {
+  margin: 0;
+  font-size: 34px;
+}
+
+.special .lead {
+  max-width: 520px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.special .actions {
+  justify-content: center;
+  margin: 0;
+}
+
+.special a.button {
+  background: var(--ac);
+  color: #FFFFFF;
+}
+
+.art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 200px;
+}
+
+.art svg {
+  width: 240px;
+  height: 200px;
+  stroke: none;
+}
+
+.digits svg {
+  width: 150px;
+  height: 190px;
+}
+
+.digits b {
+  font-size: 190px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.console {
+  width: min(520px, 100%);
+  overflow: hidden;
+  background: #0F1426;
+  color: #E7EBFA;
+  border-radius: 8px;
+  font: 13.5px/1.9 "JetBrains Mono", ui-monospace, monospace;
+  text-align: left;
+}
+
+.console header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  background: rgb(255 255 255 / 6%);
+}
+
+.console i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #6B7699;
+}
+
+.console span {
+  margin-left: 8px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.console p {
+  margin: 0;
+  padding: 4px 18px;
+}
+
+.console em {
+  color: #7FA9F0;
+  font-style: normal;
+}
+
+.console .bad {
+  padding-bottom: 14px;
+  color: #FF8A8A;
+}
+
+.near {
+  margin: 0;
+  color: var(--mu);
+  font-size: 13.5px;
+}
+
+.special .near a {
+  display: inline-block;
+  margin: 4px 2px;
+  color: var(--tx);
+  border: 1px solid var(--bd);
+  background: var(--surf);
+}
+
+.why {
+  width: min(520px, 100%);
+  padding: 16px 20px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  text-align: left;
+}
+
+.why h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.why p {
+  margin: 0;
+}
+
+.symbols span {
+  position: absolute;
+  color: var(--act);
+  font: 600 28px "JetBrains Mono", ui-monospace, monospace;
+  opacity: 0.35;
+  pointer-events: none;
+  animation: bob 6s ease-in-out infinite alternate;
+}
+
+.symbols span:nth-child(1) { left: 10%; top: 20%; }
+.symbols span:nth-child(2) { left: 84%; top: 16%; animation-delay: 0.8s; }
+.symbols span:nth-child(3) { left: 18%; top: 66%; animation-delay: 1.4s; }
+.symbols span:nth-child(4) { left: 7%; top: 46%; animation-delay: 2s; }
+.symbols span:nth-child(5) { left: 84%; top: 44%; animation-delay: 1s; }
+.symbols span:nth-child(6) { left: 80%; top: 74%; animation-delay: 2.4s; }
+
+@keyframes bob { to { transform: translateY(-14px) rotate(4deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sweep { 25% { transform: translate(24px, -18px); } 50% { transform: translate(18px, 20px); } 75% { transform: translate(-20px, 14px); } }
+@keyframes xblink { 50% { opacity: 0.3; } }
+@keyframes xled { 50% { opacity: 0.15; } }
+@keyframes xcount { to { stroke-dashoffset: 226; } }
+@keyframes xshackle { 62% { transform: translateY(-9px); } 55%, 72% { transform: translateY(0); } }
+@keyframes xsmoke { 0% { opacity: 0; } 20% { opacity: 0.7; } 100% { opacity: 0; transform: translate(var(--sx, 10px), -70px); } }
+@keyframes xwig { 64% { transform: rotate(-7deg); } 70% { transform: rotate(6deg); } 76% { transform: rotate(-4deg); } 60%, 82% { transform: rotate(0); } }
+
+.nf-ring { transform-origin: 50% 50%; animation: spin 14s linear infinite; }
+.nf-lens { animation: sweep 7s ease-in-out infinite; }
+.x-sh { animation: xshackle 3.4s ease-in-out infinite; }
+.x-wig { transform-origin: 50% 75%; animation: xwig 3.4s ease-in-out infinite; }
+.x-led { animation: xled 1s steps(2) infinite; }
+.x-sm { animation: xsmoke 3s ease-out infinite; animation-delay: var(--d, 0s); }
+.x-cd { stroke-dasharray: 452; animation: xcount 12s linear infinite; }
+.x-spin { animation: spin 8s linear infinite; }
+.x-blink { animation: xblink 1.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .special * {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .special > header {
+    padding: 14px 16px;
+  }
+
+  .special h1 {
+    font-size: 26px;
+  }
+
+  .digits b {
+    font-size: 110px;
+  }
+
+  .digits svg {
+    width: 90px;
+    height: 110px;
+  }
+
+  .symbols {
+    display: none;
+  }
+}

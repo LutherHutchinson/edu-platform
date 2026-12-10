@@ -1,4 +1,6 @@
 {% extends "error_base.html" %}
 {% block title %}Страница устарела{% endblock %}
+{% block art %}<div class="art">{% include "errors/clock.svg.html" %}</div>{% endblock %}
 {% block heading %}Страница устарела{% endblock %}
 {% block text %}Сессия могла закончиться. Откройте страницу заново и повторите действие.{% endblock %}
+{% block actions %}<a class="button" href="/login">Войти снова</a>{% endblock %}
