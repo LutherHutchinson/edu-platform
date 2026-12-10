@@ -1,6 +1,7 @@
 """Пункты бокового меню по ролям. Меню только показывает, права проверяет сервер на самой странице."""
 
 from django.urls import reverse
+from django.utils.functional import SimpleLazyObject
 
 from modules.identity import queries as identity
 from modules.identity.exceptions import Unauthenticated
@@ -13,17 +14,25 @@ EVENTS = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"
 
 
 def context(request):
+    # страницам ошибок меню не нужно: пока шаблон его не просит, сессия и база не читаются
+    return {"menu": SimpleLazyObject(lambda: _links(request))}
+
+
+def _links(request):
     try:
         actor = identity.get_actor(request.session)
     except Unauthenticated:
-        return {}
-    items = [("Главная", "identity:login", HOME), ("Вступить в курс", "courses:join", JOIN)]
+        return []
+    items = [("Главная", "identity:login", HOME)]
+    # вступают в курс только учётные записи без ролей
+    if not actor.roles:
+        items.append(("Вступить в курс", "courses:join", JOIN))
     # без второго фактора страницы сотрудника отвечают отказом
     teacher = actor.mfa_passed and actor.has_role("teacher")
     if teacher:
         items.append(("Мои потоки", "courses:teaching", TEACHING))
     if teacher or (actor.mfa_passed and actor.is_admin):
-        items.append(("Сброс пароля студента", "workflows:issue", KEY))
+        items.append(("Сброс пароля", "workflows:issue", KEY))
     items.append(("События", "identity:events", EVENTS))
     links = [(label, reverse(name), icon) for label, name, icon in items]
-    return {"menu": [(label, url, request.path == url, icon) for label, url, icon in links]}
+    return [(label, url, request.path == url, icon) for label, url, icon in links]

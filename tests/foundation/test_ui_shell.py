@@ -6,7 +6,7 @@ import pytest
 from django.template.loader import render_to_string
 from django.test import Client
 from people import actor, make_user
-from web import get, signed_in
+from web import get, post, signed_in
 
 pytestmark = pytest.mark.django_db
 
@@ -33,7 +33,7 @@ def test_a_student_menu_has_no_staff_items():
 
 
 def test_a_teacher_with_the_second_factor_sees_the_staff_items():
-    assert links("teacher", mfa=True) == {"/login", JOIN, EVENTS, TEACHING, ISSUE}
+    assert links("teacher", mfa=True) == {"/login", EVENTS, TEACHING, ISSUE}
 
 
 def test_issuing_a_link_is_not_offered_without_the_second_factor():
@@ -88,3 +88,38 @@ def test_a_stale_form_gets_a_readable_page():
 
     assert res.status_code == 403
     assert "Страница устарела" in res.content.decode()
+
+
+@pytest.mark.parametrize("role", ["teacher", "admin"])
+def test_staff_are_not_offered_to_join_a_course(role):
+    assert JOIN not in links(role, mfa=True)
+
+
+def test_the_theme_switch_keeps_the_query_of_the_page():
+    html = Client().get("/password/reset?token=abc123").content.decode()
+
+    assert 'name="next" value="/password/reset?token=abc123"' in html
+
+
+def test_a_page_that_answers_a_form_has_no_theme_switch():
+    html = Client().post("/login", {"email": "a@example.test", "password": "wrong"}).content.decode()
+
+    assert 'action="/theme"' not in html
+
+
+def test_error_pages_do_not_look_up_the_user(monkeypatch):
+    client = signed_in(actor(user=make_user().uuid), enforce_csrf_checks=True)
+
+    def broken(session):
+        raise RuntimeError("database is down")
+
+    monkeypatch.setattr("modules.identity.queries.get_actor", broken)
+
+    assert get(client, "/no-such-page").status_code == 404
+    assert post(client, "/courses/join").status_code == 403
+
+
+def test_the_phone_menu_can_be_closed_by_a_button():
+    html = get(signed_in(actor(user=make_user().uuid)), "/login").content.decode()
+
+    assert 'popovertargetaction="hide"' in menu(html)

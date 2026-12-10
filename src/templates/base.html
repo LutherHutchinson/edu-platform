@@ -23,6 +23,7 @@
     {% if menu %}
       <nav id="menu" class="side" aria-label="Разделы" popover>
         {% include "ui/logo.html" %}
+        <button type="button" class="close" popovertarget="menu" popovertargetaction="hide">Закрыть</button>
         {% for label, url, current, icon in menu %}
           <a href="{{ url }}"{% if current %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>
         {% endfor %}

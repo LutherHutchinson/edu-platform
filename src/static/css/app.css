@@ -23,7 +23,6 @@
   --ac: #0A66E0;
   --acs: #DEEAFD;
   --act: #0B4DB5;
-  --ok: #1B6B3A;
   --warn: #9A3412;
 }
 
@@ -38,7 +37,6 @@
   --ac: #2F6FEB;
   --acs: #172A52;
   --act: #8FB5FF;
-  --ok: #8EE6B0;
   --warn: #FFB598;
 }
 
@@ -53,7 +51,6 @@
   --ac: #2F6FEB;
   --acs: #25407A;
   --act: #C3D8FF;
-  --ok: #8EE6B0;
   --warn: #FFB598;
 }
 
@@ -131,7 +128,7 @@ button, a {
   background: var(--ac);
   color: #FFFFFF;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 999px;
   font: 600 14px/1.3 Inter, system-ui, sans-serif;
   text-decoration: none;
   cursor: pointer;
@@ -151,7 +148,7 @@ button, a {
 }
 
 :focus-visible {
-  outline: 3px solid #5CC8FF;
+  outline: 3px solid var(--act);
   outline-offset: 2px;
 }
 
@@ -172,10 +169,6 @@ th, td {
   padding: 8px 10px;
   text-align: left;
   border-bottom: 1px solid var(--bd);
-}
-
-button, a {
-  border-radius: 999px;
 }
 
 .card.auth {
@@ -503,12 +496,7 @@ a.tile {
   border-color: transparent;
 }
 
-.foot .themes button[aria-pressed="true"] {
-  background: var(--acs);
-  color: var(--act);
-}
-
-.burger {
+.burger, .side .close {
   display: none;
 }
 
@@ -531,6 +519,13 @@ a.tile {
 
   .burger {
     display: inline-block;
+  }
+
+  .side .close {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    color: var(--mu);
   }
 
   .app .layout > .card {
@@ -556,5 +551,11 @@ a.tile {
 
   .side::backdrop {
     background: rgba(10, 20, 50, 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop span {
+    animation: none;
   }
 }

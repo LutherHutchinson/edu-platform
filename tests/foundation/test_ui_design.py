@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from django.conf import settings
 from django.test import Client
 from people import actor, make_user
 from web import get, signed_in
@@ -64,3 +65,15 @@ def test_the_home_page_greets_by_name_and_offers_what_works():
 @pytest.mark.parametrize("url", ["/account/events", "/courses/join"])
 def test_inner_pages_are_not_login_cards(url):
     assert '<main class="card">' in student_page(url)
+
+
+def stylesheet():
+    return (settings.STATICFILES_DIRS[0] / "css" / "app.css").read_text(encoding="utf-8")
+
+
+def test_the_focus_ring_takes_the_theme_accent():
+    assert "outline: 3px solid var(--act);" in stylesheet()
+
+
+def test_motion_stops_when_the_system_asks():
+    assert "@media (prefers-reduced-motion: reduce)" in stylesheet()
