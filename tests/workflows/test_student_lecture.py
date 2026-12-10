@@ -1,5 +1,7 @@
 """Страница лекции (WORK-M1A-018, срез 2)."""
 
+import re
+
 import pytest
 from assignment_support import make_course
 from course_support import enroll, interval, make_offering, make_teacher
@@ -111,3 +113,15 @@ def test_a_lecture_is_numbered_by_the_order_of_opening(stage):
     second = lecture(stage, "# Вторая", start=-2)
 
     assert "Лекция 2" in get(signed_in(student), url(offering, second)).content.decode()
+
+
+def test_closed_lectures_do_not_shift_the_numbers(stage):
+    _, offering, _, student = stage
+    lecture(stage, "# Прошедшая", start=-100)
+    item = lecture(stage, "# Текущая", start=-1)
+
+    client = signed_in(student)
+
+    assert "Лекция 2" in get(client, url(offering, item)).content.decode()
+    listed = get(client, f"/my/courses/{offering.uuid}").content.decode()
+    assert re.search(r'<span class="num">2</span>.*?Текущая', listed, re.S)

@@ -1,3 +1,4 @@
+import re
 from uuid import UUID
 
 from django.db.models import F
@@ -7,6 +8,8 @@ from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 from modules.knowledge.render import excerpt, render
 from shared.headings import heading
+
+MARKS = re.compile(r"`|\*\*|__")
 
 
 def get_lecture(actor, lecture):
@@ -47,13 +50,18 @@ def search_articles(actor, query):
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
     # в Python, а не icontains: регистр кириллицы в базе зависит от её локали
-    needle = query.casefold()
+    needle = _plain(query) or query.casefold()
     rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
     return {
         uuid
         for uuid, markdown, slug in rows.values_list("article__uuid", "markdown", "article__slug")
-        if needle in markdown.casefold() or needle in slug
+        if needle in _plain(markdown) or query.casefold() in slug
     }
+
+
+def _plain(text):
+    """Текст без разметки кода и выделения, в одну строку."""
+    return " ".join(MARKS.sub("", text).split()).casefold()
 
 
 def _titles(rows):

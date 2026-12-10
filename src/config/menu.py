@@ -27,8 +27,15 @@ def _account(request):
         actor = identity.get_actor(request.session)
     except Unauthenticated:
         return None
-    role = "Преподаватель" if actor.has_role("teacher") else "Администратор" if actor.is_admin else "Студент"
-    return {"name": identity.own_name(actor), "email": identity.own_email(actor), "role": role}
+    return {"name": identity.own_name(actor), "email": identity.own_email(actor), "role": _role_label(actor)}
+
+
+def _role_label(actor):
+    if actor.has_role("teacher"):
+        return "Преподаватель"
+    if actor.is_admin:
+        return "Администратор"
+    return "Редактор" if actor.has_role("content") else "Студент"
 
 
 def _links(request):

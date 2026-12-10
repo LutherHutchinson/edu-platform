@@ -167,3 +167,11 @@ def test_the_application_role_has_the_rights_for_it():
 
     with connection.cursor() as cur:
         cur.execute("RESET ROLE")
+
+
+def test_staff_cannot_probe_the_password_without_a_code():
+    user, _ = make_admin()
+    user.refresh_from_db()
+
+    with pytest.raises(ValidationError, match="неверный пароль или код"):
+        commands.change_password(signed(user, mfa=True), PASSWORD, PASSWORD, "000000")

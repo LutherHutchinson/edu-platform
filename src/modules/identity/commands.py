@@ -129,6 +129,8 @@ def reset_password(actor, token, password):
         raise Conflict("reset link is not valid")
     _check_new_password(row.user, password)
     with transaction.atomic():
+        # тот же порядок блокировок, что при смене из настроек: сначала пользователь, потом ссылки
+        User.objects.select_for_update().filter(pk=row.user_id).first()
         won = PasswordResetToken.objects.filter(pk=row.pk, used_at=None, expires_at__gt=Now()).update(used_at=Now())
         if not won:
             raise Conflict("reset link is not valid")
@@ -206,25 +208,34 @@ def change_password(actor, current, new, totp):
     attempts = _reserve_login(actor, user.email)
     if not (isinstance(current, str) and len(current) <= MAX_PASSWORD and user.check_password(current)):
         raise ValidationError("неверный пароль или код")
-    if new == current:
-        _refund(attempts)
-        raise ValidationError("новый пароль совпадает с текущим")
     with transaction.atomic():
         if user.is_staff_account and not _accept_totp(user, totp):
             raise ValidationError("неверный пароль или код")
-        # эпоха в условии: из двух одновременных смен пройдёт одна
-        changed = User.objects.filter(pk=user.pk, session_epoch=actor.session_epoch, status=User.Status.ACTIVE).update(
-            password=make_password(new),
-            session_epoch=F("session_epoch") + 1,
-            updated_at=Now(),
-            version=F("version") + 1,
-        )
-        if not changed:
-            raise Conflict("password was changed in another session")
-        _expire_resets(user)
+        # проверка после кода: без него ответ подтверждал бы текущий пароль сотрудника
+        same = new == current
+        if same:
+            transaction.set_rollback(True)
+        else:
+            _replace_password(actor, user, new)
+            _refund(attempts)
+    if same:
         _refund(attempts)
-        _audit(actor, "password.changed", user, "смена пароля из настроек")
+        raise ValidationError("новый пароль совпадает с текущим")
     return actor.session_epoch + 1
+
+
+def _replace_password(actor, user, new):
+    # эпоха в условии: из двух одновременных смен пройдёт одна
+    changed = User.objects.filter(pk=user.pk, session_epoch=actor.session_epoch, status=User.Status.ACTIVE).update(
+        password=make_password(new),
+        session_epoch=F("session_epoch") + 1,
+        updated_at=Now(),
+        version=F("version") + 1,
+    )
+    if not changed:
+        raise Conflict("password was changed in another session")
+    _expire_resets(user)
+    _audit(actor, "password.changed", user, "смена пароля из настроек")
 
 
 def reserve_attempts(actor, wanted):

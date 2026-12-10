@@ -41,18 +41,42 @@ def home(actor, week=0):
     rows, events, deadlines = [], [], []
     for offering in courses.my_offerings(actor):
         schedule = courses.offering_schedule(actor, offering.uuid)
-        practices = _practices(actor, schedule, now)
+        # календарю нужно и прошедшее, спискам только актуальное
+        dated = _with_deadlines(actor, schedule, now)
+        practices = [item for item in dated if _is_current(item, now)]
         ahead = sorted((p for p in practices if p["due_at"] and p["due_at"] > now), key=lambda p: p["due_at"])
         rows.append({"offering": offering, "next": ahead[0] if ahead else None})
         deadlines += [item | {"offering": offering} for item in ahead]
-        events += [(p["due_at"], "срок", p["title"], offering) for p in practices if p["due_at"]]
-        lectures = _lectures(actor, schedule, now)
-        events += [(item["opens_at"], "откроется", item["title"], offering) for item in lectures]
+        events += [_due_event(item, offering, now) for item in dated if item["due_at"]]
+        lectures = _items(actor, schedule, "lecture", knowledge.lecture_titles, now)
+        events += [_opening_event(item, offering, now) for item in lectures]
     deadlines.sort(key=lambda item: item["due_at"])
     return {
         "rows": rows,
         "deadlines": [_counted(item, now) for item in deadlines[:DEADLINES]],
         "week": _week(events, timezone.localtime(now).date(), week),
+    }
+
+
+def _due_event(item, offering, now):
+    return {
+        "at": item["due_at"],
+        "kind": "срок",
+        "title": item["title"],
+        "offering": offering,
+        "todo": item["due_at"] > now and not item["is_closed"],
+        "closed": item["is_closed"],
+        "access_until": item["access_until"],
+    }
+
+
+def _opening_event(item, offering, now):
+    return {
+        "at": item["opens_at"],
+        "kind": "откроется" if item["opens_at"] > now else "открылась",
+        "title": item["title"],
+        "offering": offering,
+        "closed": item["closes_at"] <= now,
     }
 
 
@@ -62,8 +86,7 @@ def _week(events, today, shift):
     days = []
     for offset, name in enumerate(WEEKDAYS):
         date = monday + timedelta(days=offset)
-        found = sorted((e for e in events if timezone.localtime(e[0]).date() == date), key=lambda e: e[0])
-        items = [{"at": at, "kind": kind, "title": title, "offering": offering} for at, kind, title, offering in found]
+        items = sorted((e for e in events if timezone.localtime(e["at"]).date() == date), key=lambda e: e["at"])
         days.append({"date": date, "name": name, "is_today": date == today, "is_past": date < today, "items": items})
     return {
         "days": days,
@@ -102,7 +125,7 @@ def lecture_page(actor, offering, lecture):
         raise NotFound("not found")
     return {
         "offering": offering,
-        "number": here + 1,
+        "number": lectures[here]["number"],
         "practices": _practices(actor, schedule, now),
         "title": view.title,
         # заголовок уже стоит в шапке страницы
@@ -185,12 +208,21 @@ def _counted(item, now):
 
 
 def _lectures(actor, schedule, now):
+    """Незакрытые лекции; номер считается по всему курсу, чтобы не сдвигался после закрытия ранних."""
     items = _items(actor, schedule, "lecture", knowledge.lecture_titles, now)
-    return [item for item in items if item["closes_at"] > now]
+    return [item | {"number": n} for n, item in enumerate(items, 1) if item["closes_at"] > now]
 
 
 def _practices(actor, schedule, now):
+    return [item for item in _with_deadlines(actor, schedule, now) if _is_current(item, now)]
+
+
+def _is_current(item, now):
     """Закрытая практика остаётся в списке, пока по ней не прошёл срок, например личное продление."""
+    return not item["is_closed"] or bool(item["due_at"] and item["due_at"] > now)
+
+
+def _with_deadlines(actor, schedule, now):
     items = _items(actor, schedule, "assignment", assignments.assignment_titles, now)
     uuids = [item["uuid"] for item in items]
     deadlines = courses.effective_deadlines(actor, actor.user_uuid, schedule.offering.uuid, uuids)
@@ -201,7 +233,7 @@ def _practices(actor, schedule, now):
         # доступ закрывается раньше срока, студенту важна эта дата
         short = due and not item["is_closed"] and item["closes_at"] < due.due_at
         item["access_until"] = item["closes_at"] if short else None
-    return [item for item in items if not item["is_closed"] or (item["due_at"] and item["due_at"] > now)]
+    return items
 
 
 def _items(actor, schedule, kind, titles_of, now):

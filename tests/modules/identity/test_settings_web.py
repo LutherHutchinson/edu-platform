@@ -2,10 +2,13 @@
 
 import re
 import time
+from datetime import timedelta
 
 import pytest
 from course_support import enroll, make_offering, make_teacher
+from django.contrib.sessions.models import Session
 from django.test import Client
+from django.utils import timezone
 from people import PASSWORD, actor, make_admin, make_user
 from web import get, post, signed_in
 
@@ -150,3 +153,15 @@ def test_the_change_needs_a_csrf_token():
 
     assert post(client, CHANGE, form()).status_code == 403
     assert User.objects.get(pk=user.pk).check_password(PASSWORD)
+
+
+def test_a_student_session_keeps_its_old_end():
+    user = make_user()
+    client = signed_in(actor(user=user.uuid), mfa=False)
+    ends = timezone.now() + timedelta(days=1)
+    Session.objects.filter(session_key=client.session.session_key).update(expire_date=ends)
+
+    post(client, CHANGE, form())
+
+    left = Session.objects.get(session_key=client.session.session_key).expire_date
+    assert abs(left - ends) < timedelta(seconds=5)

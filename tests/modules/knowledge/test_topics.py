@@ -124,3 +124,10 @@ def test_cards_show_only_the_current_version_in_title_order():
 def test_guest_gets_no_cards():
     with pytest.raises(Forbidden):
         queries.article_cards(guest())
+
+
+@pytest.mark.parametrize("query", ["группирует строки вместе", "select distinct", "group by"])
+def test_search_ignores_line_breaks_and_code_marks(query):
+    article = new_article(content(), markdown="# `SELECT` DISTINCT\n\nГруппирует **строки**\nвместе: `GROUP` `BY`.")
+
+    assert queries.search_articles(reader(), query) == {article.uuid}

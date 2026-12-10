@@ -30,9 +30,9 @@
           <p><span class="date">{{ day.date.day }}</span> <span>{% if day.is_today %}Сегодня{% else %}{{ day.name }}{% endif %}</span></p>
           {% for item in day.items %}
             <div class="event">
-              {% if item.kind == "срок" %}<span class="badge soon">Сдать</span>{% endif %}
+              {% if item.todo %}<span class="badge soon">Сдать</span>{% endif %}
               <b>{{ item.title }}</b>
-              <small>{{ item.offering.course_title }} · {{ item.kind }} {{ item.at|date:"H:i" }}</small>
+              <small>{{ item.offering.course_title }} · {{ item.kind }} {{ item.at|date:"H:i T" }}{% if item.closed %} · доступ закрыт{% elif item.access_until %} · доступ до {{ item.access_until|date:"j E, H:i T" }}{% endif %}</small>
             </div>
           {% endfor %}
         </li>

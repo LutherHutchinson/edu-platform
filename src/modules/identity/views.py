@@ -162,10 +162,17 @@ def password(request):
         return _sign_in_again(request)
     except AppError as err:
         return _settings(request, actor, error=err)
-    # меняем только эпоху и ключ: срок сессии не должен начаться заново
+    ends = _session_end(request.session)
     request.session.cycle_key()
     request.session["session_epoch"] = epoch
+    # без этого сохранение сессии начало бы её срок заново
+    request.session.set_expiry(ends)
     return redirect(f"{reverse('identity:settings')}?changed=1")
+
+
+def _session_end(session):
+    # get_expiry_date считает срок от текущего момента, настоящий конец есть только в базе
+    return session.get_model_class().objects.get(session_key=session.session_key).expire_date
 
 
 def _sign_in_again(request):

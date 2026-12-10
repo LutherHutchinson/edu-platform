@@ -148,3 +148,11 @@ def test_account_security_is_explained_and_marks_password_events():
     assert "ссылку для сброса пароля" in html
     assert {(bool(mark), "Пароль изменён" in text) for mark, text in rows} == {(True, True), (False, False)}
     assert not re.search(r">\s*\d{4}-\d{2}-\d{2}", html)
+
+
+def test_an_editor_is_not_signed_as_a_student():
+    user = make_user()
+
+    side = menu(get(signed_in(actor("content", user=user.uuid)), "/login").content.decode())
+
+    assert "Студент" not in side and "Редактор" in side

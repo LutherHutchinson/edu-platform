@@ -128,7 +128,7 @@ def test_the_week_shows_a_lecture_opening_today(stage):
     today = [cell for _, cell in days(calendar(student)) if "Сегодня" in cell]
 
     assert len(today) == 1
-    assert "Выборка" in today[0] and "откроется" in today[0]
+    assert "Выборка" in today[0] and "открылась" in today[0]
 
 
 @pytest.mark.parametrize("query", ["?week=abc", "?week=99999999999999999999", "?week="])
@@ -141,3 +141,45 @@ def test_a_course_row_names_the_next_practice(stage):
     practice(stage, "Ближняя", days=3)
 
     assert "Далее: Ближняя" in main(stage[3])
+
+
+def window(stage, title, opens, closes):
+    """Лекция с окном в часах от текущего момента."""
+    course, offering, teacher, _ = stage
+    item = new_lecture(course=course.uuid, markdown=f"# {title}")
+    courses.set_availability(
+        teacher,
+        offering.uuid,
+        offering.group_uuids[0],
+        Target("lecture", item.uuid),
+        *interval(opens, closes - opens),
+        None,
+    )
+
+
+def test_the_past_week_keeps_closed_lectures(stage):
+    window(stage, "Закрытая", -7 * 24, -6 * 24)
+
+    assert "Закрытая" in calendar(stage[3], "?week=-1")
+
+
+def test_an_opened_lecture_is_not_said_to_open_later(stage):
+    window(stage, "Открытая", 0, 5)
+
+    today = calendar(stage[3])
+
+    assert "открылась" in today and not re.search(r"откроется \d", today)
+
+
+def test_times_in_the_week_name_the_zone(stage):
+    practice(stage, "Со сроком", days=7)
+
+    assert re.search(r"срок \d\d:\d\d UTC", calendar(stage[3], "?week=1"))
+
+
+def test_a_past_deadline_is_not_asked_to_be_handed_in(stage):
+    practice(stage, "Прошлая", days=-7)
+
+    past = calendar(stage[3], "?week=-1")
+
+    assert "Прошлая" in past and "Сдать" not in past
