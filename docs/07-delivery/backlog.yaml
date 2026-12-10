@@ -160,24 +160,24 @@ items:
   title: Каркас интерфейса и страницы входа
   depends_on:
   - WORK-M1A-006
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-017 - общий шаблон, три темы, страницы входа и ошибок, телефонная версия
 - id: WORK-M1A-018
   title: Страницы студента
   depends_on:
   - WORK-M1A-017
   - WORK-M1A-014
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-018 - мои курсы, страница курса, лекция, справочник, главная студента
 - id: WORK-M1A-023
   title: Справочник по предметам и темам
   depends_on:
   - WORK-M1A-018
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-023 - предмет и тема статьи, карточки, поиск, копирование; WORK-CR-007
 - id: WORK-M1A-024
   title: Настройки учётной записи и смена пароля
   depends_on:
   - WORK-M1A-023
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-024 - смена пароля по текущему, закрытие других сессий, страница настроек; WORK-CR-008
