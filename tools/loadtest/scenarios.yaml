@@ -57,6 +57,45 @@ scenarios:
     thresholds:
       lost_results: 0
       unknown_share: 0.05
+  # профиль 120 по WORK-CR-005, срез 4 WORK-M1A-016, добавлен 2026-12-10 до первого прогона; пороги те же, что у 60
+  - id: login_peak
+    slice: 4
+    users: 120
+    thresholds:
+      lost_results: 0
+  - id: sql_users_peak
+    slice: 4
+    users: 120
+    thresholds:
+      p95_ms: 2000
+      unknown_share: 0.05
+  - id: provision_peak
+    slice: 4
+    users: 120
+    thresholds:
+      lost_results: 0
+  - id: submit_peak
+    slice: 4
+    users: 120
+    thresholds:
+      lost_results: 0
+  - id: assessment_peak
+    slice: 4
+    users: 120
+    thresholds:
+      p95_ms: 30000
+  - id: soak_peak
+    slice: 4
+    users: 120
+    duration_s: 3600
+    think_s: [0.5, 2.5]
+    tx_share: 0.1
+    sample_s: 60
+    growth_limit: 1.3
+    p95_degradation_limit: 1.5
+    thresholds:
+      lost_results: 0
+      unknown_share: 0.05
 not_applicable:
   - id: pages
     reason: страниц студента и преподавателя в M1a нет, есть одна служебная форма выдачи ссылки сброса

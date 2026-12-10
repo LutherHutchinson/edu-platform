@@ -70,8 +70,9 @@ def assert_nothing_lost(summaries, expected):
 
 
 # AC-007-01
-def test_sixty_users_run_select_one(ready):
-    users = SCENARIOS["sql_users"]["users"]
+@pytest.mark.parametrize("scenario", ["sql_users", "sql_users_peak"])
+def test_users_run_select_one(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
     envs = [ready() for _ in range(users)]
     task = call(lambda user, i: run(envs[user], "SELECT 1", "one", user, i))
 
@@ -79,12 +80,13 @@ def test_sixty_users_run_select_one(ready):
 
     assert_nothing_lost(summaries, users * 3)
     assert all(s["ok"] > 0 for s in summaries)
-    assert report("sql_users_select1", summaries, SCENARIOS["sql_users"]["thresholds"]) != "Inconclusive"
+    assert report(f"{scenario}_select1", summaries, SCENARIOS[scenario]["thresholds"]) != "Inconclusive"
 
 
 # AC-007-06: транзакция из нескольких шагов, измеряется целиком
-def test_sixty_users_run_a_transaction_of_several_steps(ready):
-    users = SCENARIOS["sql_users"]["users"]
+@pytest.mark.parametrize("scenario", ["sql_users", "sql_users_peak"])
+def test_users_run_a_transaction_of_several_steps(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
     envs = [ready() for _ in range(users)]
 
     def transaction(user, i):
@@ -103,7 +105,7 @@ def test_sixty_users_run_a_transaction_of_several_steps(ready):
 
     assert_nothing_lost(summaries, users * 2)
     assert all(s["ok"] > 0 for s in summaries)
-    assert report("sql_users_tx", summaries, SCENARIOS["sql_users"]["thresholds"]) != "Inconclusive"
+    assert report(f"{scenario}_tx", summaries, SCENARIOS[scenario]["thresholds"]) != "Inconclusive"
 
 
 # AC-007-14

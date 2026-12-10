@@ -134,7 +134,9 @@ def test_the_committed_plan_is_valid_and_fixes_the_thresholds_of_the_passport():
 
     ids = {s["id"]: s for s in got["scenarios"]}
     expected = {"limits", "sql_users", "sql_sessions", "sql_sessions_peak", "submit", "assessment", "provision", "soak"}
-    assert set(ids) == expected
+    peak = {"login_peak", "sql_users_peak", "provision_peak", "submit_peak", "assessment_peak", "soak_peak"}
+    assert set(ids) == expected | peak
+    assert {ids[name]["users"] for name in peak} == {120}
     assert got["repeats"] == 3
     assert (ids["sql_users"]["users"], ids["sql_sessions"]["users"]) == (60, 65)
     assert ids["sql_sessions_peak"]["users"] == 130
