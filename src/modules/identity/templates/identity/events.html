@@ -1,9 +1,10 @@
 {% extends "identity/base.html" %}
 {% block title %}События учётной записи{% endblock %}
 {% block heading %}События учётной записи{% endblock %}
+{% block main_class %} auth{% endblock %}
 {% block content %}
 <ul>
   {% for when, label in events %}<li>{{ when|date:"Y-m-d H:i" }} {{ label }}</li>{% empty %}<li>Событий нет</li>{% endfor %}
 </ul>
-<p><a href="{% url 'identity:login' %}">Назад</a></p>
+<p><a class="quiet" href="{% url 'identity:login' %}">Назад</a></p>
 {% endblock %}

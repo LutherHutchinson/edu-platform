@@ -189,3 +189,70 @@ th, td {
   text-align: left;
   border-bottom: 1px solid var(--bd);
 }
+
+button, a {
+  border-radius: 999px;
+}
+
+.card.auth {
+  max-width: 440px;
+  margin-top: 6vh;
+  padding: 34px;
+  border-radius: 22px;
+  box-shadow: 0 30px 70px -30px rgba(10, 40, 110, 0.4);
+}
+
+body:has(.card.auth) {
+  background-image: radial-gradient(var(--bd) 1.2px, transparent 1.2px);
+  background-size: 26px 26px;
+}
+
+.lead {
+  margin: -10px 0 20px;
+  color: var(--mu);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stack label {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.auth input {
+  max-width: none;
+}
+
+.primary {
+  min-height: 46px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+a.quiet {
+  background: var(--surf);
+  color: var(--tx);
+  border-color: var(--bd);
+}
+
+.note {
+  color: var(--mu);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .card.auth {
+    margin: 12px;
+    padding: 22px;
+  }
+}

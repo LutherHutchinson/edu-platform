@@ -17,7 +17,7 @@
       {% endfor %}
     </form>
   </header>
-  <main class="card">
+  <main class="card{% block main_class %}{% endblock %}">
     <h1>{% block heading %}{% endblock %}</h1>
     {% block alerts %}{% endblock %}
     {% block content %}{% endblock %}
