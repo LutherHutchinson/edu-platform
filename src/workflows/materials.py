@@ -15,9 +15,15 @@ def open_lecture(actor, offering, lecture):
     return view
 
 
-def open_article(actor, offering, article):
-    _check(actor, offering, "article", article)
+def open_article(actor, article):
+    """Статьи справочника видны всем зачисленным без расписания."""
+    require_enrollment(actor)
     return knowledge.get_article(actor, article)
+
+
+def require_enrollment(actor):
+    if not courses.my_offerings(actor):
+        raise NotFound("not found")
 
 
 def _check(actor, offering, kind, uuid):

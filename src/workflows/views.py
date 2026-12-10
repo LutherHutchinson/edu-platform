@@ -62,3 +62,13 @@ def lecture(request, offering, lecture):
     return _student_page(
         request, "workflows/lecture.html", lambda actor: student.lecture_page(actor, offering, lecture)
     )
+
+
+@require_GET
+def reference(request):
+    return _student_page(request, "workflows/reference.html", student.reference)
+
+
+@require_GET
+def article(request, article):
+    return _student_page(request, "workflows/article.html", lambda actor: student.article_page(actor, article))

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<article class="lesson">{{ html|safe }}</article>
+<p><a class="quiet" href="{% url 'workflows:reference' %}">Все статьи</a></p>
+{% endblock %}

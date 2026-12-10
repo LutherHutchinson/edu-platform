@@ -27,6 +27,17 @@ def lecture_titles(actor, course, uuids):
     return titles
 
 
+def article_titles(actor):
+    """{uuid: название} всех опубликованных статей; зачисление проверяет workflow."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    titles = {}
+    for row in ReferenceArticle.objects.filter(current_version__isnull=False):
+        version = row.versions.get(number=row.current_version)
+        titles[row.uuid] = heading(version.markdown, row.slug)
+    return titles
+
+
 def _view(actor, model, uuid, lecture_course):
     if actor.user_uuid is None:
         raise Forbidden("sign in first")

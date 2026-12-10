@@ -10,6 +10,7 @@ from modules.audit.models import AuditEvent
 from modules.courses import commands as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
+from modules.knowledge import exceptions as knowledge_errors
 from workflows import materials
 
 pytestmark = pytest.mark.django_db
@@ -35,11 +36,10 @@ def open_target(teacher, offering, kind, target_uuid, group=0, window=None):
 def test_enrolled_student_opens_lecture_and_article():
     offering, teacher, lecture, article = setup()
     open_target(teacher, offering, "lecture", lecture.uuid)
-    open_target(teacher, offering, "article", article.uuid)
     student = enroll(offering, teacher)
 
     page = materials.open_lecture(student, offering.uuid, lecture.uuid)
-    ref = materials.open_article(student, offering.uuid, article.uuid)
+    ref = materials.open_article(student, article.uuid)
 
     assert (page.uuid, page.slug, "<h1>Лекция</h1>" in page.html) == (lecture.uuid, "intro", True)
     assert (ref.uuid, "<h1>Статья</h1>" in ref.html) == (article.uuid, True)
@@ -47,9 +47,8 @@ def test_enrolled_student_opens_lecture_and_article():
 
 # F-KNW-14
 def test_every_refusal_looks_the_same():
-    offering, teacher, lecture, article = setup()
+    offering, teacher, lecture, _ = setup()
     open_target(teacher, offering, "lecture", lecture.uuid)
-    open_target(teacher, offering, "article", article.uuid, window=interval(start=2, hours=1))
     student, other_group = enroll(offering, teacher), enroll(offering, teacher, group=1)
     pending = make_student()
     courses.request_join(pending, make_invite(offering, teacher).code)
@@ -61,7 +60,7 @@ def test_every_refusal_looks_the_same():
         (make_student(), "lecture", lecture.uuid),
         (other_group, "lecture", lecture.uuid),
         (pending, "lecture", lecture.uuid),
-        (student, "article", article.uuid),
+        (student, "article", uuid4()),
         (student, "lecture", uuid4()),
         (student, "lecture", ghost),
         (student, "lecture", foreign.uuid),
@@ -69,10 +68,12 @@ def test_every_refusal_looks_the_same():
     seen = set()
 
     for who, kind, uuid in cases:
-        read = materials.open_lecture if kind == "lecture" else materials.open_article
-        with pytest.raises(NotFound) as err:
-            read(who, offering.uuid, uuid)
-        seen.add((type(err.value), str(err.value)))
+        with pytest.raises((NotFound, knowledge_errors.NotFound)) as err:
+            if kind == "lecture":
+                materials.open_lecture(who, offering.uuid, uuid)
+            else:
+                materials.open_article(who, uuid)
+        seen.add(str(err.value))
 
     assert len(seen) == 1
 

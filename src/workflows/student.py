@@ -43,6 +43,18 @@ def lecture_page(actor, offering, lecture):
     }
 
 
+def reference(actor):
+    materials.require_enrollment(actor)
+    titles = knowledge.article_titles(actor)
+    return {"articles": sorted(titles.items(), key=lambda item: item[1].casefold())}
+
+
+def article_page(actor, article):
+    view = materials.open_article(actor, article)
+    title = knowledge.article_titles(actor)[article]
+    return {"title": title, "html": FIRST_HEADING.sub("", view.html)}
+
+
 def _items(actor, schedule, kind, titles_of, now):
     rows = [t for t in schedule.targets if t.target.type == kind]
     titles = titles_of(actor, schedule.offering.course_uuid, [t.target.uuid for t in rows])

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Справочник{% endblock %}
+{% block heading %}Справочник{% endblock %}
+{% block content %}
+<p class="lead">Короткие статьи по темам курса. Доступен всегда, даже если занятие закрыто.</p>
+{% if articles %}
+  <ul class="items">
+    {% for uuid, title in articles %}
+      <li><b>{{ title }}</b> <a class="quiet" href="{% url 'workflows:article' uuid %}">Читать</a></li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Статей пока нет.</p>
+{% endif %}
+{% endblock %}
