@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="ru" data-theme="{{ theme|default:'light' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · ITим</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">ITим</span>
+    <form method="post" action="{% url 'theme' %}" class="themes" aria-label="Тема оформления">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}">
+      {% for key, label in themes %}
+        <button type="submit" name="theme" value="{{ key }}" aria-pressed="{% if key == theme %}true{% else %}false{% endif %}">{{ label }}</button>
+      {% endfor %}
+    </form>
+  </header>
+  <main class="card">
+    <h1>{% block heading %}{% endblock %}</h1>
+    {% block alerts %}{% endblock %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
