@@ -1,0 +1,18 @@
+<h2>{{ name }}</h2>
+{% if items %}
+  <ul class="items">
+    {% for item in items %}
+      <li{% if not item.is_open %} class="locked"{% endif %}>
+        <b>{{ item.title }}</b>
+        {% if item.is_open %}
+          <span class="state">Доступно</span>
+        {% else %}
+          <span class="state">Откроется {{ item.opens_at|date:"j E, H:i T" }}</span>
+        {% endif %}
+        {% if item.due_at %}<small>срок {{ item.due_at|date:"j E, H:i T" }}</small>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="lead">Пока ничего не открыто.</p>
+{% endif %}

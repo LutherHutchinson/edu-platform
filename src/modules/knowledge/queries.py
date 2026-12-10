@@ -4,6 +4,7 @@ from modules.knowledge.contracts import MaterialView
 from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
 from modules.knowledge.models import Lecture, ReferenceArticle
 from modules.knowledge.render import render
+from shared.headings import heading
 
 
 def get_lecture(actor, lecture):
@@ -13,6 +14,17 @@ def get_lecture(actor, lecture):
 
 def get_article(actor, article):
     return _view(actor, ReferenceArticle, article, lecture_course=False)
+
+
+def lecture_titles(actor, course, uuids):
+    """{uuid: название} опубликованных лекций курса, без текста; доступ по расписанию проверяет workflow."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    titles = {}
+    for row in Lecture.objects.filter(uuid__in=uuids, course_uuid=course, current_version__isnull=False):
+        version = row.versions.get(number=row.current_version)
+        titles[row.uuid] = heading(version.markdown, row.slug)
+    return titles
 
 
 def _view(actor, model, uuid, lecture_course):

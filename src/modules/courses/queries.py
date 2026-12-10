@@ -2,7 +2,16 @@ from uuid import UUID
 
 from modules.academic_structure import queries as academic
 from modules.courses.access import area, check_aware, check_target, require_student, require_teacher
-from modules.courses.contracts import InviteSummary, MyRequest, PendingRequest, TeachingOffering
+from modules.courses.contracts import (
+    CourseSchedule,
+    InviteSummary,
+    MyRequest,
+    PendingRequest,
+    StudentOffering,
+    Target,
+    TargetSchedule,
+    TeachingOffering,
+)
 from modules.courses.exceptions import Forbidden, NotFound, ValidationError
 from modules.courses.models import (
     AvailabilityRule,
@@ -54,6 +63,37 @@ def my_requests(actor):
         )
         for r in rows.order_by("-pk")
     )
+
+
+def my_offerings(actor):
+    require_student(actor)
+    return tuple(_student_offering(o) for o in _enrolled(actor).order_by("starts_on", "pk"))
+
+
+def offering_schedule(actor, offering, at):
+    """Цели текущей группы, не закрытые к at, вместе с ещё не открытыми; чужой поток неотличим от несуществующего."""
+    require_student(actor)
+    if not isinstance(offering, UUID):
+        raise ValidationError("поток должен быть UUID")
+    check_aware(at)
+    found = _enrolled(actor).filter(uuid=offering).first()
+    if found is None:
+        raise NotFound("not found")
+    group = academic.current_group(actor, actor.user_uuid)
+    rules = AvailabilityRule.objects.filter(offering=found, closes_at__gt=at).order_by("opens_at", "pk")
+    rules = rules.filter(group_id=group.uuid) if group else rules.none()
+    targets = tuple(TargetSchedule(Target(r.target_type, r.target_uuid), r.opens_at, r.closes_at) for r in rules)
+    return CourseSchedule(_student_offering(found), targets)
+
+
+def _enrolled(actor):
+    mine = Enrollment.objects.filter(user_id=actor.user_uuid, status="active").values("offering_id")
+    return CourseOffering.objects.filter(pk__in=mine).select_related("release__course")
+
+
+def _student_offering(row):
+    course = row.release.course
+    return StudentOffering(row.uuid, row.title, course.uuid, course.title, row.starts_on, row.ends_on)
 
 
 def teaches(actor, user, offering=None):

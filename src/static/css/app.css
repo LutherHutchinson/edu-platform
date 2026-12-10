@@ -435,6 +435,66 @@ a.tile {
   font-size: 16px;
 }
 
+a.course {
+  align-items: flex-start;
+}
+
+a.course b, a.course small {
+  display: block;
+}
+
+a.course small {
+  color: var(--mu);
+  font-weight: 400;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 14px 18px;
+  background: var(--surf);
+  border-radius: 14px;
+}
+
+.items b {
+  flex: 1 1 220px;
+}
+
+.items small {
+  flex-basis: 100%;
+  color: var(--mu);
+}
+
+.state {
+  padding: 3px 10px;
+  background: var(--acs);
+  color: var(--act);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.locked {
+  color: var(--mu);
+}
+
+.locked .state {
+  background: var(--sub);
+  color: var(--mu);
+}
+
 .side {
   flex-direction: column;
   align-items: stretch;

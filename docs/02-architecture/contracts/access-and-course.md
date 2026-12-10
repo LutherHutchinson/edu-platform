@@ -45,6 +45,8 @@
 | offering_invites(offering) | преподаватель области | коды без самих значений | | |
 | pending_requests(offering) | преподаватель области | заявки своей области с ФИО и email | | |
 | my_requests() | студент | свои заявки и зачисления | unauthenticated | |
+| my_offerings() | студент | потоки с активным зачислением: название потока и курса, даты | unauthenticated, forbidden | WORK-M1A-018 |
+| offering_schedule(offering, at) | зачисленный студент | поток и цели его текущей группы, не закрытые к `at`, с датами открытия и закрытия; остальным один not_found | forbidden, not_found | WORK-M1A-018 |
 | create_invite(offering, group, expires_at, max_uses) | преподаватель области | код, показывается один раз | validation | AC-001-12 |
 | disable_invite(invite) | преподаватель области | прежние зачисления сохраняются | | AC-001-04, 12 |
 | request_join(code) | студент | JoinRequest pending; повтор возвращает существующий; использование кода списывается здесь | validation, conflict, rate_limited | AC-001-03, 04, 11, 13, 15, 16 |
@@ -64,5 +66,6 @@
 | load_article(slug, markdown, checksum) | роль content с MFA | новая неизменяемая версия статьи справочника | validation, forbidden | AC-004-02, 03, 05, 08, 09 |
 | get_lecture(lecture) | вошедший пользователь, только через workflow доступа | MaterialView: безопасный HTML текущей версии, строится при чтении; без записи и событий | forbidden, validation, not_found | AC-004-01, 02, 04, 07 |
 | get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |
+| lecture_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных лекций курса: первый заголовок Markdown, без него slug; текст не отдаётся | forbidden | WORK-M1A-018 |
 
 Чтение материала не публикует событий прогресса и не меняет оценки.

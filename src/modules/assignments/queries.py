@@ -3,8 +3,9 @@ from uuid import UUID
 from modules.assignments.access import require_content
 from modules.assignments.contracts import SERVICE, GradingTerms
 from modules.assignments.exceptions import Forbidden, NotFound
-from modules.assignments.models import AssignmentVersion, Submission
+from modules.assignments.models import Assignment, AssignmentVersion, Submission
 from modules.courses import queries as courses
+from shared.headings import heading
 
 
 def get_submission(actor, submission):
@@ -50,6 +51,17 @@ def get_version(actor, assignment_version):
     if row is None:
         raise NotFound("assignment version not found")
     return row.to_ref()
+
+
+def assignment_titles(actor, course, uuids):
+    """{uuid: название} опубликованных заданий курса, без условия; доступ по расписанию проверяет workflow."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    titles = {}
+    for row in Assignment.objects.filter(uuid__in=uuids, course__uuid=course, current_version__isnull=False):
+        version = row.versions.get(number=row.current_version)
+        titles[row.uuid] = heading(version.statement, row.slug)
+    return titles
 
 
 def get_grading_terms(actor, submission):

@@ -3,6 +3,7 @@
 ## assignments
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
+| assignment_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных заданий курса: первый заголовок условия, без него slug; условие не отдаётся | forbidden | WORK-M1A-018 |
 | create_series(course, title) | роль content с MFA | новая серия заданий курса | validation, forbidden, not_found | AC-010-11 |
 | create_assignment(course, series, series_position, slug, kind) | роль content с MFA | задание без версий; серия и позиция указываются вместе | validation, forbidden, not_found, conflict | AC-010-11 |
 | publish_version(assignment, statement, engine, template, max_score, max_attempts) | роль content | неизменяемая AssignmentVersion | validation | AC-006-01; AC-010-11 |

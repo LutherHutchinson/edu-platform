@@ -136,3 +136,26 @@ class DeadlineRef:
     scope: str
     due_at: datetime
     cutoff_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StudentOffering:
+    uuid: UUID
+    title: str
+    course_uuid: UUID
+    course_title: str
+    starts_on: date
+    ends_on: date
+
+
+@dataclass(frozen=True)
+class TargetSchedule:
+    target: Target
+    opens_at: datetime
+    closes_at: datetime
+
+
+@dataclass(frozen=True)
+class CourseSchedule:
+    offering: StudentOffering
+    targets: tuple[TargetSchedule, ...]

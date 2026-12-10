@@ -29,7 +29,7 @@ def test_a_guest_has_no_menu():
 
 
 def test_a_student_menu_has_no_staff_items():
-    assert links() == {"/login", JOIN, EVENTS}
+    assert links() == {"/login", "/my/courses", JOIN, EVENTS}
 
 
 def test_a_teacher_with_the_second_factor_sees_the_staff_items():
