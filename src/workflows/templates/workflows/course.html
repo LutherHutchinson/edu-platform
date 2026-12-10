@@ -3,7 +3,7 @@
 {% block heading %}{{ offering.course_title }}{% endblock %}
 {% block content %}
 <p class="lead">{{ offering.title }}</p>
-{% include "workflows/items.html" with name="Лекции" items=lectures %}
+{% include "workflows/items.html" with name="Лекции" items=lectures lecture_links=True %}
 {% include "workflows/items.html" with name="Практики" items=practices %}
 <p><a class="quiet" href="{% url 'workflows:courses' %}">Все курсы</a></p>
 {% endblock %}

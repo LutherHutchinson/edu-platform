@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<article class="lesson">{{ html|safe }}</article>
+<nav class="pager" aria-label="Соседние лекции">
+  {% if previous.is_open %}<a class="quiet" href="{% url 'workflows:lecture' offering previous.uuid %}">← Предыдущая лекция</a>{% endif %}
+  <a class="quiet" href="{% url 'workflows:course' offering %}">К курсу</a>
+  {% if next.is_open %}
+    <a href="{% url 'workflows:lecture' offering next.uuid %}">Следующая лекция →</a>
+  {% elif next %}
+    <span class="state">Следующая откроется {{ next.opens_at|date:"j E, H:i T" }}</span>
+  {% endif %}
+</nav>
+{% endblock %}

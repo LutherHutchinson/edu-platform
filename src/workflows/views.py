@@ -55,3 +55,10 @@ def courses(request):
 @require_GET
 def course(request, offering):
     return _student_page(request, "workflows/course.html", lambda actor: student.course_page(actor, offering))
+
+
+@require_GET
+def lecture(request, offering, lecture):
+    return _student_page(
+        request, "workflows/lecture.html", lambda actor: student.lecture_page(actor, offering, lecture)
+    )

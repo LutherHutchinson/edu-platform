@@ -1,10 +1,15 @@
 """Страницы студента: расписание из courses, названия из knowledge и assignments."""
 
+import re
+
 from django.utils import timezone
 
 from modules.assignments import queries as assignments
 from modules.courses import queries as courses
 from modules.knowledge import queries as knowledge
+from workflows import materials
+
+FIRST_HEADING = re.compile(r"\A<h[1-6]>.*?</h[1-6]>\n?", re.S)
 
 
 def course_list(actor):
@@ -21,6 +26,21 @@ def course_page(actor, offering):
         deadline = courses.effective_deadline(actor, actor.user_uuid, offering, item["uuid"])
         item["due_at"] = deadline and deadline.due_at
     return {"offering": schedule.offering, "lectures": lectures, "practices": practices}
+
+
+def lecture_page(actor, offering, lecture):
+    """Открытая лекция и соседние по порядку открытия."""
+    view = materials.open_lecture(actor, offering, lecture)
+    lectures = course_page(actor, offering)["lectures"]
+    here = next(i for i, item in enumerate(lectures) if item["uuid"] == lecture)
+    return {
+        "offering": offering,
+        "title": lectures[here]["title"],
+        # заголовок уже стоит в шапке страницы
+        "html": FIRST_HEADING.sub("", view.html),
+        "previous": lectures[here - 1] if here else None,
+        "next": lectures[here + 1] if here + 1 < len(lectures) else None,
+    }
 
 
 def _items(actor, schedule, kind, titles_of, now):
