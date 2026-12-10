@@ -546,21 +546,7 @@ footer {
   color: var(--mu);
 }
 
-.state {
-  padding: 4px 11px;
-  background: var(--acs);
-  color: var(--act);
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
 .locked {
-  color: var(--mu);
-}
-
-.locked .state {
-  background: var(--sub);
   color: var(--mu);
 }
 
@@ -569,26 +555,27 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 28px 32px;
+  gap: 32px 48px;
+  padding: 40px 48px;
   background: var(--acs);
-  border-radius: 24px;
+  border-radius: 32px;
 }
 
 .hero > div {
-  flex: 1 1 320px;
+  flex: 1 1 460px;
+  min-width: 0;
 }
 
 .hero h2 {
-  margin: 8px 0 10px;
-  font-size: 32px;
+  margin: 18px 0;
+  font-size: 42px;
   letter-spacing: -0.02em;
-  line-height: 1.15;
+  line-height: 1.12;
 }
 
 .hero.calm h2 {
   margin-bottom: 0;
-  font-size: 24px;
+  font-size: 28px;
 }
 
 .hero p {
@@ -596,102 +583,281 @@ footer {
 }
 
 .hero .meta {
-  margin-bottom: 16px;
-  color: var(--mu);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 24px;
+  font-size: 14px;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.meta svg {
+  width: 16px;
+  height: 16px;
+}
+
+a.go {
+  padding: 13px 22px;
+  background: var(--ac);
+  color: #FFFFFF;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chips.chips {
+  gap: 12px;
 }
 
 .eyebrow {
   color: var(--act);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .chip {
-  padding: 3px 12px;
+  padding: 5px 12px;
   background: var(--surf);
+  color: var(--act);
   border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
 }
 
-.hero .countdown {
+.hero .ring {
   display: flex;
+  flex: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 128px;
-  height: 128px;
+  width: 150px;
+  height: 150px;
   border: 8px solid var(--ac);
   border-radius: 50%;
   background: var(--surf);
   color: var(--mu);
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
 }
 
-.countdown b {
+.hero .ring.urgent {
+  border-color: var(--warn);
+}
+
+.ring b {
   color: var(--tx);
-  font-size: 34px;
+  font-size: 46px;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .rule {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  margin: 36px 0 14px;
+  gap: 16px;
+  margin: 44px 0 18px;
+}
+
+.rule h2 {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
   color: var(--mu);
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.rule::after {
+.rule h2::after {
   content: "";
   flex: 1;
-  border-top: 1px solid var(--bd);
+  height: 1px;
+  background: var(--bd);
 }
 
-.cards {
+a.round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: var(--surf);
+  color: var(--tx);
+  border-radius: 50%;
+}
+
+.hint {
+  margin: -8px 0 18px;
+  color: var(--mu);
+}
+
+.week-scroll {
+  overflow-x: auto;
+}
+
+.days {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0 8px;
+  min-width: 800px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.cards li {
+.day {
+  min-width: 0;
+  padding: 14px 14px 0 0;
+  border-top: 2px solid var(--bd);
+}
+
+.day.today {
+  border-top: 3px solid var(--ac);
+}
+
+.day > p {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 20px;
-  background: var(--surf);
-  border: 1px solid var(--bd);
-  border-radius: 14px;
+  min-height: 34px;
+  margin: 0;
+  color: var(--mu);
+  font-size: 13px;
 }
 
-.cards b {
-  font-size: 15.5px;
-  line-height: 1.35;
+.date {
+  color: var(--tx);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.cards small {
+.past .date {
   color: var(--mu);
 }
 
-.cards a {
-  margin-top: auto;
+.today > p {
+  color: var(--act);
+  font-weight: 700;
+}
+
+.today .date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: var(--ac);
+  color: #FFFFFF;
+  border-radius: 50%;
+  font-size: 17px;
+}
+
+.event {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 16px;
+}
+
+.event b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.event small {
+  color: var(--mu);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.home-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 72px;
+}
+
+.home-columns > section:first-child {
+  flex: 2 1 480px;
+  min-width: 0;
+}
+
+.home-columns > section + section {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.course-rows, .timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.course-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
+.course-rows li > div {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.course-rows b {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.course-rows small {
+  display: block;
+  margin-top: 4px;
+  color: var(--mu);
+  font-size: 13.5px;
+}
+
+.timeline {
+  gap: 20px;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+}
+
+.when {
+  padding-top: 2px;
+  color: var(--mu);
+  font: 500 12.5px "JetBrains Mono", ui-monospace, monospace;
+}
+
+.timeline b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.timeline small {
+  display: block;
+  color: var(--mu);
+  font-size: 13px;
 }
 
 a.soft {
@@ -1290,12 +1456,12 @@ pre .c { color: var(--syn-com); font-style: italic; }
   }
 
   .hero {
-    padding: 20px;
-    border-radius: 18px;
+    padding: 22px;
+    border-radius: 22px;
   }
 
   .hero h2 {
-    font-size: 24px;
+    font-size: 26px;
   }
 }
 
@@ -1479,7 +1645,7 @@ pre .c { color: var(--syn-com); font-style: italic; }
     color: var(--mu);
   }
 
-  .app .layout > .card {
+  .app .layout > .card, .app .home {
     padding: 20px 16px 40px;
   }
 

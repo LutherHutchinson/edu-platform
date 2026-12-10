@@ -5,13 +5,14 @@ from datetime import timedelta
 
 import pytest
 from assignment_support import content, make_course, new_assignment, open_assignment, publish
-from course_support import enroll, make_offering, make_teacher
+from course_support import enroll, interval, make_offering, make_teacher
 from django.utils import timezone
+from knowledge_support import new_lecture
 from people import actor, make_user
 from web import get, signed_in
 
 from modules.courses import commands as courses
-from modules.courses.contracts import DeadlineScope
+from modules.courses.contracts import DeadlineScope, Target
 
 pytestmark = pytest.mark.django_db
 
@@ -57,7 +58,8 @@ def test_deadlines_come_nearest_first_and_past_ones_are_gone(stage):
     practice(stage, "Просроченная", days=-1)
     practice(stage, "Без срока")
 
-    html = main(stage[3])
+    # в календаре недели прошедший срок виден намеренно, проверяем всё остальное
+    html = re.sub(r'<section class="week".*?</section>', "", main(stage[3]), flags=re.S)
 
     assert html.index("Ближняя") < html.index("Дальняя")
     assert "Просроченная" not in html
@@ -92,3 +94,50 @@ def test_staff_keep_their_buttons(stage):
 
     assert 'class="tile" href="/teaching"' in html
     assert "Ближайших сроков" not in html
+
+
+def calendar(who, query=""):
+    html = get(signed_in(who), f"/login{query}").content.decode()
+    return re.search(r'<section class="week".*?</section>', html, re.S).group(0)
+
+
+def days(html):
+    """Дни календаря по порядку: (число, текст дня)."""
+    cells = re.findall(r'<li class="day[^"]*">(.*?)</li>', html, re.S)
+    return [(int(re.search(r'<span class="date">(\d+)</span>', cell).group(1)), cell) for cell in cells]
+
+
+def test_the_week_shows_a_deadline_on_its_day(stage):
+    due = timezone.localtime(timezone.now() + timedelta(days=7))
+    practice(stage, "Через неделю", days=7)
+
+    later = days(calendar(stage[3], "?week=1"))
+
+    assert len(later) == 7
+    assert [number for number, cell in later if "Через неделю" in cell] == [due.day]
+    assert "Через неделю" not in calendar(stage[3])
+
+
+def test_the_week_shows_a_lecture_opening_today(stage):
+    course, offering, teacher, student = stage
+    item = new_lecture(course=course.uuid, markdown="# Выборка")
+    courses.set_availability(
+        teacher, offering.uuid, offering.group_uuids[0], Target("lecture", item.uuid), *interval(0, 5), None
+    )
+
+    today = [cell for _, cell in days(calendar(student)) if "Сегодня" in cell]
+
+    assert len(today) == 1
+    assert "Выборка" in today[0] and "откроется" in today[0]
+
+
+@pytest.mark.parametrize("query", ["?week=abc", "?week=99999999999999999999", "?week="])
+def test_a_bad_week_number_does_not_break_the_page(stage, query):
+    assert get(signed_in(stage[3]), f"/login{query}").status_code == 200
+
+
+def test_a_course_row_names_the_next_practice(stage):
+    practice(stage, "Дальняя", days=20)
+    practice(stage, "Ближняя", days=3)
+
+    assert "Далее: Ближняя" in main(stage[3])

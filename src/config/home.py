@@ -1,5 +1,7 @@
 """Курсы и сроки для главной студента; identity их не знает, поэтому склейка снаружи."""
 
+import re
+
 from django.utils.functional import SimpleLazyObject
 
 from modules.identity import queries as identity
@@ -17,4 +19,8 @@ def _home(request):
         actor = identity.get_actor(request.session)
     except Unauthenticated:
         return None
-    return None if actor.roles else student.home(actor)
+    if actor.roles:
+        return None
+    week = request.GET.get("week", "")
+    # длинную строку цифр int() не разбирает, а дальше года всё равно не листаем
+    return student.home(actor, int(week) if re.fullmatch(r"-?\d{1,3}", week) else 0)

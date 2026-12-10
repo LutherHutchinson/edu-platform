@@ -1,6 +1,7 @@
 """Страницы студента: расписание из courses, названия из knowledge и assignments."""
 
 import re
+from datetime import timedelta
 
 from django.utils import timezone
 
@@ -11,6 +12,8 @@ from modules.knowledge import queries as knowledge
 from workflows import materials
 
 DEADLINES = 5
+WEEKS = 52
+WEEKDAYS = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 TABS = ("lectures", "practices")
 RELATED = 5
 NO_SUBJECT = "Прочее"
@@ -31,18 +34,44 @@ def _course_card(actor, offering, now):
     return {"offering": offering, "next_due": min(ahead, default=None)}
 
 
-def home(actor):
-    """Курсы студента и пять ближайших сроков по всем потокам."""
+def home(actor, week=0):
+    """Курсы, пять ближайших сроков и неделя со сроками и открытиями; week это сдвиг от текущей."""
     now = timezone.now()
-    offerings = courses.my_offerings(actor)
-    deadlines = [
-        item | {"offering": offering}
-        for offering in offerings
-        for item in _practices(actor, courses.offering_schedule(actor, offering.uuid), now)
-        if item["due_at"] and item["due_at"] > now
-    ]
+    week = max(-WEEKS, min(WEEKS, week))
+    rows, events, deadlines = [], [], []
+    for offering in courses.my_offerings(actor):
+        schedule = courses.offering_schedule(actor, offering.uuid)
+        practices = _practices(actor, schedule, now)
+        ahead = sorted((p for p in practices if p["due_at"] and p["due_at"] > now), key=lambda p: p["due_at"])
+        rows.append({"offering": offering, "next": ahead[0] if ahead else None})
+        deadlines += [item | {"offering": offering} for item in ahead]
+        events += [(p["due_at"], "срок", p["title"], offering) for p in practices if p["due_at"]]
+        lectures = _lectures(actor, schedule, now)
+        events += [(item["opens_at"], "откроется", item["title"], offering) for item in lectures]
     deadlines.sort(key=lambda item: item["due_at"])
-    return {"offerings": offerings, "deadlines": [_counted(item, now) for item in deadlines[:DEADLINES]]}
+    return {
+        "rows": rows,
+        "deadlines": [_counted(item, now) for item in deadlines[:DEADLINES]],
+        "week": _week(events, timezone.localtime(now).date(), week),
+    }
+
+
+def _week(events, today, shift):
+    """Семь дней с понедельника; у каждого его события по времени."""
+    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=shift)
+    days = []
+    for offset, name in enumerate(WEEKDAYS):
+        date = monday + timedelta(days=offset)
+        found = sorted((e for e in events if timezone.localtime(e[0]).date() == date), key=lambda e: e[0])
+        items = [{"at": at, "kind": kind, "title": title, "offering": offering} for at, kind, title, offering in found]
+        days.append({"date": date, "name": name, "is_today": date == today, "is_past": date < today, "items": items})
+    return {
+        "days": days,
+        "first": monday,
+        "last": monday + timedelta(days=6),
+        "previous": shift - 1,
+        "next": shift + 1,
+    }
 
 
 def course_page(actor, offering, tab=None):

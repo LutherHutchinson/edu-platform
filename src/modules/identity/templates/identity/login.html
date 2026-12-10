@@ -4,8 +4,8 @@
 {% block main_class %}{% if not user %} auth{% else %} home{% endif %}{% endblock %}
 {% block content %}
 {% if user %}
-  <p class="lead">{% if home.offerings %}{% now "l, j E" %}{% else %}Вы вошли как {{ user.email }}{% endif %}</p>
-  {% if home.offerings %}
+  <p class="lead">{% if home.rows %}{% now "l, j E" %}{% else %}Вы вошли как {{ user.email }}{% endif %}</p>
+  {% if home.rows %}
     {% include "workflows/home.html" %}
   {% else %}
     {% if home %}<p>Курсов пока нет. Введите код приглашения, который выдал преподаватель.</p>{% endif %}
