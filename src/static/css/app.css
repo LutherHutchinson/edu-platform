@@ -1440,10 +1440,6 @@ pre .c { color: var(--syn-com); font-style: italic; }
   margin-top: 18px;
 }
 
-.pager .forward, .pager .state {
-  margin-left: auto;
-}
-
 @media (max-width: 960px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
