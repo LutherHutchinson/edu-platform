@@ -1,21 +1,31 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Справочник{% endblock %}
 {% block heading %}Справочник{% endblock %}
 {% block content %}
 <p class="lead">Короткие статьи по темам курса. Доступен всегда, даже если занятие закрыто.</p>
-{% if groups %}
+<form class="search" method="get" role="search">
+  <input type="search" name="q" value="{{ query }}" maxlength="100" aria-label="Поиск по справочнику" placeholder="Команда или слово из статьи">
+  <button class="primary" type="submit">Найти</button>
+  {% if query %}<a class="quiet" href="{% url 'workflows:reference' %}">Показать всё</a>{% endif %}
+</form>
+{% if subjects %}
   <nav class="subjects" aria-label="Предметы">
     {% for value, label, current in subjects %}
       <a href="?subject={{ value|urlencode }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <div class="shelf">
-    <nav class="topics" aria-label="Темы">
-      {% for value, label, count, current in topics %}
-        <a href="?subject={{ subject|urlencode }}{% if value is not None %}&amp;topic={{ value|urlencode }}{% endif %}"{% if current %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
-      {% endfor %}
-    </nav>
-    <div>
+{% endif %}
+{% if groups %}
+  <div{% if topics %} class="shelf"{% endif %}>
+    {% if topics %}
+      <nav class="topics" aria-label="Темы">
+        {% for value, label, count, current in topics %}
+          <a href="?subject={{ subject|urlencode }}{% if value is not None %}&amp;topic={{ value|urlencode }}{% endif %}"{% if current %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
+        {% endfor %}
+      </nav>
+    {% endif %}
+    <div data-copy>
       {% for label, entries in groups %}
         <h2 class="rule">{{ label }}</h2>
         {% for card, related in entries %}
@@ -36,6 +46,9 @@
       {% endfor %}
     </div>
   </div>
+  <script src="{% static 'js/copy.js' %}" defer></script>
+{% elif query %}
+  <p>Ничего не нашлось.</p>
 {% else %}
   <p>Статей пока нет.</p>
 {% endif %}

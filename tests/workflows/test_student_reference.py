@@ -162,3 +162,60 @@ def test_subject_and_topic_names_are_shown_as_text(student):
 
     assert "<b>S</b>" not in html and "<img src=x>" not in html
     assert "&lt;b&gt;S&lt;/b&gt;" in html
+
+
+def test_search_looks_in_titles_and_texts_of_every_subject(student):
+    article("Сортировка списка", "Python", "Коллекции")
+    article("ORDER BY", "SQL", "Выборка", "Это СОРТИРОВКА результата.")
+    article("ls", "Терминал", "Файлы")
+
+    html = shown(student, q="  сортиров ", subject="Терминал")
+
+    assert sorted(cards(html)) == ["ORDER BY", "Сортировка списка"]
+    assert "Python · Коллекции" in html and "SQL · Выборка" in html
+    assert 'aria-label="Темы"' not in html
+    assert 'value="сортиров"' in html
+
+
+def test_search_sees_text_that_the_card_does_not_show(student):
+    article("A", "SQL", "Т", "Первый абзац.\n\nРедкое слово дальше.")
+    article("B", "SQL", "Т")
+
+    assert cards(shown(student, q="редкое")) == ["A"]
+
+
+def test_search_that_finds_nothing_says_so_and_can_be_reset(student):
+    article("SELECT", "SQL", "Основы")
+
+    html = shown(student, q="такого нет")
+
+    assert "Ничего не нашлось" in html and cards(html) == []
+    assert f'href="{LIST}"' in html
+
+
+def test_an_empty_search_shows_the_usual_page(student):
+    article("SELECT", "SQL", "Основы")
+
+    assert menu(shown(student, q="   "), "Темы")[0] == ("Все темы 1", True)
+
+
+def test_the_search_query_is_shown_as_text_and_cut(student):
+    article("SELECT", "SQL", "Основы")
+
+    html = shown(student, q='"><img src=x>' + "я" * 500)
+
+    assert "<img src=x>" not in html
+    assert "я" * 101 not in html
+
+
+def test_search_needs_an_enrollment():
+    assert get(signed_in(actor(user=make_user().uuid)), f"{LIST}?q=a").status_code == 404
+
+
+def test_the_reference_offers_to_copy_examples(student):
+    article("SELECT", "SQL", "Основы", "```sql\nSELECT 1;\n```")
+
+    html = shown(student)
+
+    assert "data-copy" in html
+    assert '<script src="/static/js/copy.js" defer></script>' in html

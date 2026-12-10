@@ -42,6 +42,20 @@ def article_cards(actor):
     return sorted(cards, key=lambda card: card.title.casefold())
 
 
+def search_articles(actor, query):
+    """uuid опубликованных статей, где запрос есть в тексте или slug, без учёта регистра."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    # в Python, а не icontains: регистр кириллицы в базе зависит от её локали
+    needle = query.casefold()
+    rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
+    return {
+        uuid
+        for uuid, markdown, slug in rows.values_list("article__uuid", "markdown", "article__slug")
+        if needle in markdown.casefold() or needle in slug
+    }
+
+
 def _titles(rows):
     return {uuid: heading(markdown, slug) for uuid, markdown, slug in rows}
 

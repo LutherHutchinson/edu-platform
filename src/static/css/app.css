@@ -667,6 +667,49 @@ a.soft {
   color: var(--act);
 }
 
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.search input {
+  flex: 1 1 240px;
+  max-width: 420px;
+  background: var(--surf);
+}
+
+/* кнопка рядом с pre, а не поверх: длинная строка прокручивается и не уезжает под неё */
+.snippet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  margin-top: 12px;
+  background: var(--sub);
+  border-radius: 10px;
+}
+
+.snippet pre {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  background: none;
+}
+
+button.copy {
+  min-height: 0;
+  margin: 8px;
+  padding: 4px 12px;
+  background: var(--surf);
+  color: var(--mu);
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
 .subjects {
   display: flex;
   flex-wrap: wrap;
@@ -752,6 +795,11 @@ a.soft {
   background: var(--sub);
   border-radius: 10px;
   overflow-wrap: normal;
+}
+
+.ref .snippet pre {
+  margin: 0;
+  background: none;
 }
 
 .ref p {

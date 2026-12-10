@@ -14,6 +14,7 @@ DEADLINES = 5
 RELATED = 5
 NO_SUBJECT = "Прочее"
 NO_TOPIC = "Без темы"
+QUERY_LIMIT = 100
 FIRST_HEADING = re.compile(r"\A<h[1-6]>.*?</h[1-6]>\n?", re.S)
 
 
@@ -68,10 +69,13 @@ def lecture_page(actor, offering, lecture):
     }
 
 
-def reference(actor, subject=None, topic=None):
-    """Статьи выбранного предмета по темам; незнакомый предмет или тема не фильтруют."""
+def reference(actor, subject=None, topic=None, query=""):
+    """Статьи выбранного предмета по темам либо найденное по всем предметам."""
     materials.require_enrollment(actor)
     cards = knowledge.article_cards(actor)
+    query = " ".join(query.split())[:QUERY_LIMIT]
+    if query:
+        return {"query": query, "groups": _found(cards, knowledge.search_articles(actor, query))}
     subjects = _by_name(cards, "subject")
     if not subjects:
         return {"groups": []}
@@ -85,6 +89,17 @@ def reference(actor, subject=None, topic=None):
         + [(name, name or NO_TOPIC, len(found), name == topic) for name, found in topics.items()],
         "groups": [(name or NO_TOPIC, _with_related(found)) for name, found in topics.items() if topic in (None, name)],
     }
+
+
+def _found(cards, uuids):
+    """Найденные карточки по предмету и теме; соседей берём из всех, а не только найденных."""
+    groups = []
+    for subject, in_subject in _by_name(cards, "subject").items():
+        for topic, in_topic in _by_name(in_subject, "topic").items():
+            entries = [(card, related) for card, related in _with_related(in_topic) if card.uuid in uuids]
+            if entries:
+                groups.append((f"{subject or NO_SUBJECT} · {topic or NO_TOPIC}", entries))
+    return groups
 
 
 def _by_name(cards, field):
