@@ -2,16 +2,23 @@
 {% block title %}Мои курсы{% endblock %}
 {% block heading %}Мои курсы{% endblock %}
 {% block content %}
-{% if offerings %}
-  <ul class="cards">
-    {% for offering in offerings %}
-      <li>
-        <b>{{ offering.course_title }}</b>
-        <small>{{ offering.title }}: с {{ offering.starts_on|date:"j E" }} по {{ offering.ends_on|date:"j E Y" }}</small>
-        <a class="soft" href="{% url 'workflows:course' offering.uuid %}" aria-label="Открыть курс «{{ offering.course_title }}»">Открыть курс</a>
-      </li>
-    {% endfor %}
-  </ul>
+{% if cards %}
+  <p class="lead">Здесь лекции и обязательные практики курса.</p>
+  {% for card in cards %}
+    <section class="course-card">
+      <div class="course-title">
+        <span class="course-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span>
+        <div>
+          <b>{{ card.offering.course_title }}</b>
+          <small>{{ card.offering.title }} · с {{ card.offering.starts_on|date:"j E" }} по {{ card.offering.ends_on|date:"j E Y" }}</small>
+        </div>
+      </div>
+      <div class="course-actions">
+        <a class="primary" href="{% url 'workflows:course' card.offering.uuid %}" aria-label="Открыть курс «{{ card.offering.course_title }}»">Открыть курс</a>
+        {% if card.next_due %}<span>ближайший срок: {{ card.next_due|date:"j E" }}</span>{% endif %}
+      </div>
+    </section>
+  {% endfor %}
 {% else %}
   <p class="lead">Курсов пока нет. Введите код приглашения, который выдал преподаватель.</p>
   <p><a class="quiet" href="{% url 'courses:join' %}">Ввести код приглашения</a></p>

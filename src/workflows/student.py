@@ -11,6 +11,7 @@ from modules.knowledge import queries as knowledge
 from workflows import materials
 
 DEADLINES = 5
+TABS = ("lectures", "practices")
 RELATED = 5
 NO_SUBJECT = "Прочее"
 NO_TOPIC = "Без темы"
@@ -19,7 +20,15 @@ FIRST_HEADING = re.compile(r"\A<h[1-6]>.*?</h[1-6]>\n?", re.S)
 
 
 def course_list(actor):
-    return {"offerings": courses.my_offerings(actor)}
+    """Курсы студента с ближайшим сроком каждого."""
+    now = timezone.now()
+    return {"cards": [_course_card(actor, offering, now) for offering in courses.my_offerings(actor)]}
+
+
+def _course_card(actor, offering, now):
+    practices = _practices(actor, courses.offering_schedule(actor, offering.uuid), now)
+    ahead = [item["due_at"] for item in practices if item["due_at"] and item["due_at"] > now]
+    return {"offering": offering, "next_due": min(ahead, default=None)}
 
 
 def home(actor):
@@ -36,14 +45,15 @@ def home(actor):
     return {"offerings": offerings, "deadlines": [_counted(item, now) for item in deadlines[:DEADLINES]]}
 
 
-def course_page(actor, offering):
-    """Лекции и практики потока."""
+def course_page(actor, offering, tab=None):
+    """Лекции и практики потока; tab сужает список, незнакомый не фильтрует."""
     now = timezone.now()
     schedule = courses.offering_schedule(actor, offering)
     practices = _practices(actor, schedule, now)
     ahead = [i for i in practices if i["due_at"] and i["due_at"] > now and not i["is_closed"]]
     next_up = min(ahead, key=lambda item: item["due_at"], default=None)
     return {
+        "tab": tab if tab in TABS else None,
         "offering": schedule.offering,
         "lectures": _lectures(actor, schedule, now),
         "practices": practices,
@@ -54,13 +64,17 @@ def course_page(actor, offering):
 def lecture_page(actor, offering, lecture):
     """Открытая лекция и соседние по порядку открытия."""
     view = materials.open_lecture(actor, offering, lecture)
-    lectures = _lectures(actor, courses.offering_schedule(actor, offering), timezone.now())
+    now = timezone.now()
+    schedule = courses.offering_schedule(actor, offering)
+    lectures = _lectures(actor, schedule, now)
     # окно могло закрыться или смениться группа между двумя чтениями
     here = next((i for i, item in enumerate(lectures) if item["uuid"] == lecture), None)
     if here is None:
         raise NotFound("not found")
     return {
         "offering": offering,
+        "number": here + 1,
+        "practices": _practices(actor, schedule, now),
         "title": view.title,
         # заголовок уже стоит в шапке страницы
         "html": FIRST_HEADING.sub("", view.html),

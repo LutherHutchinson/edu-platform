@@ -1,5 +1,6 @@
 """«Мои курсы» и страница курса (WORK-M1A-018, срез 1)."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -8,6 +9,7 @@ from course_support import enroll, interval, make_offering, make_teacher
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django.utils.formats import date_format
 from knowledge_support import new_article, new_lecture
 from people import actor, make_user
 from web import get, signed_in
@@ -224,3 +226,37 @@ def test_queries_do_not_grow_with_the_number_of_materials(stage, url):
     add()
 
     assert count() == one
+
+
+def test_the_course_card_names_the_nearest_deadline(stage):
+    _, _, _, student = stage
+    practice(stage, "Дальняя", None, days=20)
+    near = timezone.now() + timedelta(days=3)
+    practice(stage, "Ближняя", None, days=3)
+
+    html = get(signed_in(student), LIST).content.decode()
+
+    assert f"ближайший срок: {date_format(near, 'j E')}" in html
+
+
+def test_a_course_card_without_deadlines_says_nothing_about_them(stage):
+    _, _, _, student = stage
+
+    assert "ближайший срок" not in get(signed_in(student), LIST).content.decode()
+
+
+def test_course_tabs_narrow_the_list(stage):
+    course, offering, teacher, student = stage
+    open_target(teacher, offering, "lecture", lecture(course, "Выборка").uuid)
+    practice(stage, "Задачи", None, days=3)
+    client = signed_in(student)
+
+    def titles(query):
+        html = get(client, f"{LIST}/{offering.uuid}{query}").content.decode()
+        panel = re.search(r'<section class="panel structure">.*?</section>', html, re.S).group(0)
+        return re.findall(r"<b>(.*?)</b>", panel)
+
+    assert titles("") == ["Выборка", "Задачи"]
+    assert titles("?tab=lectures") == ["Выборка"]
+    assert titles("?tab=practices") == ["Задачи"]
+    assert titles("?tab=нет") == ["Выборка", "Задачи"]

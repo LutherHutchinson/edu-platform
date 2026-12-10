@@ -103,3 +103,11 @@ def test_neighbouring_open_lectures_are_one_step_away(stage):
     assert f'href="{url(offering, first)}"' in html
     assert "Следующая откроется" in html
     assert f'href="{url(offering, second)}"' in start
+
+
+def test_a_lecture_is_numbered_by_the_order_of_opening(stage):
+    _, offering, _, student = stage
+    lecture(stage, "# Первая", start=-3)
+    second = lecture(stage, "# Вторая", start=-2)
+
+    assert "Лекция 2" in get(signed_in(student), url(offering, second)).content.decode()

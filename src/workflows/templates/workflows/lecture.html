@@ -3,13 +3,25 @@
 {% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:course' offering %}">← К курсу</a></p>{% endblock %}
 {% block heading %}{{ title }}{% endblock %}
 {% block content %}
-<article class="lesson">{{ html|safe }}</article>
-<nav class="pager" aria-label="Соседние лекции">
-  {% if previous.is_open %}<a class="quiet" href="{% url 'workflows:lecture' offering previous.uuid %}">← Предыдущая лекция</a>{% endif %}
-  {% if next.is_open %}
-    <a class="forward" href="{% url 'workflows:lecture' offering next.uuid %}">Следующая лекция →</a>
-  {% elif next %}
-    <span class="state">Следующая откроется {{ next.opens_at|date:"j E, H:i T" }}</span>
-  {% endif %}
-</nav>
+<p class="place"><span class="badge info">Доступно</span></p>
+<div class="columns">
+  <div class="stack-column">
+    <article class="panel lesson">
+      <p class="lesson-meta">Лекция {{ number }}</p>
+      {{ html|safe }}
+    </article>
+    <nav class="pager" aria-label="Соседние лекции">
+      {% if previous.is_open %}<a class="quiet" href="{% url 'workflows:lecture' offering previous.uuid %}">← Предыдущая лекция</a>{% endif %}
+      {% if next.is_open %}
+        <a class="quiet" href="{% url 'workflows:lecture' offering next.uuid %}">Следующая лекция →</a>
+      {% elif next %}
+        <span class="badge mute">Следующая откроется {{ next.opens_at|date:"j E, H:i T" }}</span>
+      {% endif %}
+    </nav>
+  </div>
+  <section class="panel">
+    <header class="panel-head"><h2>Практики курса</h2></header>
+    {% include "workflows/items.html" with items=practices kind="Практика" %}
+  </section>
+</div>
 {% endblock %}

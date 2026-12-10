@@ -54,7 +54,8 @@ def courses(request):
 
 @require_GET
 def course(request, offering):
-    return _student_page(request, "workflows/course.html", lambda actor: student.course_page(actor, offering))
+    tab = request.GET.get("tab")
+    return _student_page(request, "workflows/course.html", lambda actor: student.course_page(actor, offering, tab))
 
 
 @require_GET
