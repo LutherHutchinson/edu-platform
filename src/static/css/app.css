@@ -1542,8 +1542,9 @@ pre .c { color: var(--syn-com); font-style: italic; }
   border-radius: 50%;
 }
 
-.avatar svg {
+.app .avatar svg {
   display: block;
+  stroke: none;
   width: 36px;
   height: 36px;
 }
