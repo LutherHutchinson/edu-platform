@@ -6,12 +6,6 @@
 <p class="lead">Продолжайте с того места, где остановились.</p>
 {% if user %}
   <p>Вы вошли как {{ user.email }}</p>
-  <form method="post" action="{% url 'identity:logout' %}">
-    {% csrf_token %}
-    <button type="submit">Выйти</button>
-  </form>
-  <p><a class="quiet" href="{% url 'courses:join' %}">Вступить в курс</a> <a class="quiet" href="{% url 'courses:teaching' %}">Мои потоки</a></p>
-  <p><a class="quiet" href="{% url 'identity:events' %}">События учётной записи</a> <a class="quiet" href="{% url 'workflows:issue' %}">Выдать ссылку сброса пароля</a></p>
 {% else %}
   <form class="stack" method="post" action="{% url 'identity:login' %}">
     {% csrf_token %}

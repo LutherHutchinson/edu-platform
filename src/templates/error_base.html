@@ -1,0 +1,16 @@
+{% load static %}<!doctype html>
+<html lang="ru" data-theme="{{ theme|default:'light' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · ITим</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <main class="card auth">
+    <h1>{% block heading %}{% endblock %}</h1>
+    <p class="lead">{% block text %}{% endblock %}</p>
+    <p class="actions"><a class="quiet" href="/login">На главную</a></p>
+  </main>
+</body>
+</html>

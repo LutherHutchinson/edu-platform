@@ -81,7 +81,11 @@ TEMPLATES = [
         "DIRS": [Path(__file__).resolve().parents[1] / name for name in ("templates", "workflows/templates")],
         "APP_DIRS": True,
         "OPTIONS": {
-            "context_processors": ["django.template.context_processors.request", "config.theme.context"],
+            "context_processors": [
+                "django.template.context_processors.request",
+                "config.theme.context",
+                "config.menu.context",
+            ],
         },
     }
 ]

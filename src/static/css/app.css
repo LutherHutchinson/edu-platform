@@ -85,6 +85,7 @@ code, pre {
 }
 
 .brand {
+  margin-right: auto;
   font-size: 18px;
   font-weight: 700;
 }
@@ -254,5 +255,92 @@ a.quiet {
   .card.auth {
     margin: 12px;
     padding: 22px;
+  }
+}
+
+.layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.layout > .card {
+  flex: 1;
+  min-width: 0;
+}
+
+.layout > .card.auth {
+  flex: 0 1 440px;
+  margin-inline: auto;
+}
+
+.side {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 230px;
+  margin: 0;
+  padding: 16px 12px;
+  background: var(--surf);
+  color: var(--tx);
+  border: 0;
+  border-right: 1px solid var(--bd);
+}
+
+.side[popover] {
+  display: flex;
+  position: static;
+  align-self: stretch;
+  min-height: calc(100vh - 60px);
+}
+
+.side a, .side button {
+  width: 100%;
+  background: transparent;
+  color: var(--tx);
+  text-align: left;
+  border-radius: 10px;
+}
+
+.side a[aria-current="page"] {
+  background: var(--acs);
+  color: var(--act);
+}
+
+.side form {
+  margin: auto 0 0;
+}
+
+.side button {
+  border-color: var(--bd);
+}
+
+.burger {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .burger {
+    display: inline-block;
+  }
+
+  .layout > .card {
+    margin: 12px;
+  }
+
+  .side[popover] {
+    display: none;
+    position: fixed;
+    inset: 0 auto 0 0;
+    height: 100%;
+    box-shadow: 0 0 60px rgba(10, 20, 50, 0.45);
+  }
+
+  .side[popover]:popover-open {
+    display: flex;
+  }
+
+  .side::backdrop {
+    background: rgba(10, 20, 50, 0.45);
   }
 }

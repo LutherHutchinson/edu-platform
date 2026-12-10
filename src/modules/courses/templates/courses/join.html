@@ -3,10 +3,10 @@
 {% block heading %}Вступление в курс{% endblock %}
 {% block content %}
 {% if sent %}<p role="status">Код принят</p>{% endif %}
-<form method="post" action="{% url 'courses:join' %}">
+<form class="stack" method="post" action="{% url 'courses:join' %}">
   {% csrf_token %}
-  <p><label>Код от преподавателя <input type="text" name="code" autocomplete="off" maxlength="100" required></label></p>
-  <p><button type="submit">Подать заявку</button></p>
+  <label>Код от преподавателя <input type="text" name="code" autocomplete="off" maxlength="100" required></label>
+  <button class="primary" type="submit">Подать заявку</button>
 </form>
 <h2>Мои заявки</h2>
 <ul>

@@ -3,7 +3,7 @@
 {% block title %}{{ offering.title }}{% endblock %}
 {% block heading %}{{ offering.title }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'courses:teaching' %}">Мои потоки</a></p>
+<p><a class="quiet" href="{% url 'courses:teaching' %}">Мои потоки</a></p>
 {% if invite %}
   <p role="status">Новый код: <strong>{{ invite.code }}</strong>. Сохраните его: повторно он не показывается.</p>
 {% endif %}
