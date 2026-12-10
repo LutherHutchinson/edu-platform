@@ -18,6 +18,9 @@
           {% if lecture_links and item.is_open %}
             <a class="quiet" href="{% url 'workflows:lecture' offering.uuid item.uuid %}" aria-label="Открыть лекцию «{{ item.title }}»">Открыть</a>
           {% endif %}
+          {% if practice_links and item.is_open %}
+            <a class="quiet" href="{% url 'workflows:practice' offering.uuid|default:offering item.uuid %}" aria-label="Открыть практику «{{ item.title }}»">Открыть</a>
+          {% endif %}
         </div>
       </li>
     {% endfor %}

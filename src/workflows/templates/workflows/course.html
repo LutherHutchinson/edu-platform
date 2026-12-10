@@ -17,7 +17,7 @@
     {% endif %}
     {% if tab != "lectures" %}
       <h2 class="part">Практики</h2>
-      {% include "workflows/items.html" with items=practices kind="Практика" %}
+      {% include "workflows/items.html" with items=practices kind="Практика" practice_links=True %}
     {% endif %}
   </section>
   <aside>{% include "workflows/next_up.html" %}</aside>

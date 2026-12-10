@@ -2159,3 +2159,12 @@ body.special {
     display: none;
   }
 }
+
+.statement {
+  padding: 16px 20px;
+}
+
+.place .due {
+  color: var(--mu);
+  font-size: 13.5px;
+}

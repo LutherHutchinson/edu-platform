@@ -11,4 +11,7 @@ urlpatterns = [
     path("my/courses", views.courses, name="courses"),
     path("my/courses/<uuid:offering>", views.course, name="course"),
     path("my/courses/<uuid:offering>/lectures/<uuid:lecture>", views.lecture, name="lecture"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>", views.practice, name="practice"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>/start", views.start, name="practice_start"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>/state", views.state, name="practice_state"),
 ]

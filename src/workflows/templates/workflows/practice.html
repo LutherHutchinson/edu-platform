@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:course' offering %}">← К курсу</a></p>{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block alerts %}{% if error %}<p role="alert">{{ error }}</p>{% endif %}{% endblock %}
+{% block content %}
+<p class="place">
+  {% if is_open %}<span class="badge info">Доступно</span>{% else %}<span class="badge mute">Доступ закрыт</span>{% endif %}
+  {% if due_at %}<span class="due">срок {{ due_at|date:"j E, H:i T" }}</span>{% endif %}
+</p>
+<div class="columns">
+  <div class="stack-column">
+    <section class="panel">
+      <header class="panel-head"><h2>Условие</h2></header>
+      <div class="lesson statement">{{ html|safe }}</div>
+    </section>
+    {% if attempt %}
+      <section class="panel">
+        <header class="panel-head"><h2>Ваше решение</h2></header>
+        <div class="note-body">{% include "workflows/practice_state.html" %}</div>
+      </section>
+    {% endif %}
+  </div>
+  <aside>
+    <section class="panel">
+      <header class="panel-head"><h2>Статус работы</h2></header>
+      <div class="note-body">
+        <p>Использовано попыток: {{ used }} из {{ max_attempts }}</p>
+        {% if can_start %}
+          <form method="post" action="{% url 'workflows:practice_start' offering assignment %}">
+            {% csrf_token %}
+            <button type="submit">{% if attempt %}Начать новую попытку{% else %}Начать{% endif %}</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block after %}
+<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyEnabled": false}'>
+<script src="{% static 'js/htmx.min.js' %}" defer></script>
+{% endblock %}
