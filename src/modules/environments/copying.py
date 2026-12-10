@@ -1,11 +1,11 @@
 import logging
 import re
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 import psycopg
 from django.conf import settings
-from django.db import connections
+from django.db import DatabaseError, connections
 from psycopg import sql
 
 NAME = re.compile(r"(env|snap)_[0-9a-f]{16}")
@@ -187,6 +187,9 @@ class SnapshotCopier:
                     time.sleep(0.05)
                 yield
         finally:
+            # соединение пула переживает close вместе с сессионной блокировкой; на оборванном её уже нет
+            with suppress(DatabaseError), conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock_all()")
             conn.close()
 
     def _try_slots(self, cur, query, slots):

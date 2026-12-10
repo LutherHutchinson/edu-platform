@@ -189,6 +189,8 @@ def test_busy_transfer_queue_gives_unavailable_and_leaves_nothing(monkeypatch):
 
         assert not [n for n in db_names() if n.startswith("snap_")]
     finally:
+        with holders.cursor() as cur:
+            cur.execute("SELECT pg_advisory_unlock_all()")
         holders.close()
     snap = commands.snapshot(who, ref.uuid, token)
     assert snap.size > 0
