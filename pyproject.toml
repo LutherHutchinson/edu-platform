@@ -9,6 +9,7 @@ dependencies = [
     "django>=6.1.4,<6.2",
     "markdown-it-py>=4.3.0",
     "psycopg[binary,pool]>=3.3",
+    "pygments>=2.21",
     "pyotp>=2.9",
     "redis>=8.2.0,<9",
 ]

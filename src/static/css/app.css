@@ -24,6 +24,11 @@
   --acs: #DEEAFD;
   --act: #0B4DB5;
   --warn: #9A3412;
+  --syn-kw: #7A2E9E;
+  --syn-fn: #0B5FA5;
+  --syn-str: #1B6B3A;
+  --syn-num: #9A3412;
+  --syn-com: #52627F;
 }
 
 [data-theme="dark"] {
@@ -38,6 +43,11 @@
   --acs: #172A52;
   --act: #8FB5FF;
   --warn: #FFB598;
+  --syn-kw: #D2A8FF;
+  --syn-fn: #79C0FF;
+  --syn-str: #8EE6B0;
+  --syn-num: #FFB598;
+  --syn-com: #8B9BB8;
 }
 
 [data-theme="mid"] {
@@ -52,6 +62,11 @@
   --acs: #25407A;
   --act: #C3D8FF;
   --warn: #FFB598;
+  --syn-kw: #DDBDFF;
+  --syn-fn: #9AD0FF;
+  --syn-str: #A5F0C0;
+  --syn-num: #FFC3AA;
+  --syn-com: #AFBEDB;
 }
 
 * {
@@ -519,6 +534,12 @@ a.course small {
   border-radius: 12px;
   overflow-wrap: normal;
 }
+
+pre .k { color: var(--syn-kw); font-weight: 600; }
+pre .nf { color: var(--syn-fn); }
+pre .s { color: var(--syn-str); }
+pre .m { color: var(--syn-num); }
+pre .c { color: var(--syn-com); font-style: italic; }
 
 .pager {
   display: flex;

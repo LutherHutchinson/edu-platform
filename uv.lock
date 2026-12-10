@@ -254,6 +254,7 @@ dependencies = [
     { name = "django" },
     { name = "markdown-it-py" },
     { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pygments" },
     { name = "pyotp" },
     { name = "redis" },
 ]
@@ -274,6 +275,7 @@ requires-dist = [
     { name = "django", specifier = ">=6.1.4,<6.2" },
     { name = "markdown-it-py", specifier = ">=4.3.0" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3" },
+    { name = "pygments", specifier = ">=2.21" },
     { name = "pyotp", specifier = ">=2.9" },
     { name = "redis", specifier = ">=8.2.0,<9" },
 ]
