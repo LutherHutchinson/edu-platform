@@ -169,3 +169,9 @@ items:
   - WORK-M1A-014
   status: ready
   acceptance: Паспорт WORK-M1A-018 - мои курсы, страница курса, лекция, справочник, главная студента
+- id: WORK-M1A-023
+  title: Справочник по предметам и темам
+  depends_on:
+  - WORK-M1A-018
+  status: ready
+  acceptance: Паспорт WORK-M1A-023 - предмет и тема статьи, карточки, поиск, копирование; WORK-CR-007
