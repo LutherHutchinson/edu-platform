@@ -2,19 +2,9 @@
 {% block title %}Настройки{% endblock %}
 {% block heading %}Настройки{% endblock %}
 {% block content %}
-<p class="lead">Профиль, безопасность и внешний вид.</p>
+<p class="lead">Безопасность и внешний вид.</p>
 {% if changed %}<p class="place" role="status"><span class="badge ok">Пароль изменён, другие входы закрыты</span></p>{% endif %}
 <div class="sections">
-  <section class="panel" id="profile">
-    <header class="panel-head"><h2>Профиль</h2></header>
-    <div class="panel-body">
-      <div class="profile-name"><span class="avatar">{% include "ui/avatar.html" %}</span><b>{{ user.full_name }}</b></div>
-      <dl class="fields">
-        <div><dt>Почта</dt><dd>{{ user.email }}</dd></div>
-        {% if my_group %}<div><dt>Группа</dt><dd>{{ my_group.code }}</dd><small>Меняет преподаватель или администратор</small></div>{% endif %}
-      </dl>
-    </div>
-  </section>
   <section class="panel" id="security">
     <header class="panel-head"><h2>Безопасность</h2></header>
     <div class="panel-body">

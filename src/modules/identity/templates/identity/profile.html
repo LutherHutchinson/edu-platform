@@ -1,0 +1,28 @@
+{% extends "identity/base.html" %}
+{% block title %}Мой профиль{% endblock %}
+{% block heading %}Мой профиль{% endblock %}
+{% block content %}
+<div class="sections">
+  <div class="profile-top">
+    <p class="lead">Ваши данные.</p>
+    <a class="quiet" href="{% url 'identity:settings' %}">Настройки</a>
+  </div>
+  <div class="profile-name">
+    <span class="avatar">{% include "ui/avatar.html" %}</span>
+    <div>
+      <b>{{ user.full_name }}</b>
+      <small>{% if my_group %}{{ my_group.code }} · {% endif %}{{ user.email }}</small>
+    </div>
+  </div>
+  <section class="panel">
+    <header class="panel-head"><h2>Личные данные</h2></header>
+    <div class="panel-body">
+      <dl class="fields">
+        <div><dt>Имя</dt><dd>{{ user.full_name }}</dd></div>
+        <div><dt>Почта</dt><dd>{{ user.email }}</dd></div>
+        {% if my_group %}<div><dt>Группа</dt><dd>{{ my_group.code }}</dd><small>Меняет преподаватель или администратор</small></div>{% endif %}
+      </dl>
+    </div>
+  </section>
+</div>
+{% endblock %}

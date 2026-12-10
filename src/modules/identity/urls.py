@@ -10,6 +10,7 @@ urlpatterns = [
     path("logout", views.logout, name="logout"),
     path("password/reset", views.reset, name="reset"),
     path("account/events", views.events, name="events"),
+    path("account/profile", views.profile, name="profile"),
     path("account/settings", views.settings_page, name="settings"),
     path("account/password", views.password, name="password"),
     path("totp", views.enroll, name="totp"),

@@ -127,6 +127,16 @@ def events(request):
 
 @never_cache
 @require_GET
+def profile(request):
+    try:
+        actor = queries.get_actor(request.session)
+    except Unauthenticated:
+        return _sign_in_again(request)
+    return _page(request, "profile", user=User.objects.get(uuid=actor.user_uuid))
+
+
+@never_cache
+@require_GET
 def settings_page(request):
     try:
         actor = queries.get_actor(request.session)

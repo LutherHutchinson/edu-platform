@@ -11,7 +11,7 @@ from web import get, post, signed_in
 pytestmark = pytest.mark.django_db
 
 JOIN, EVENTS, TEACHING, ISSUE = "/courses/join", "/account/settings", "/teaching", "/password/issue"
-PROFILE = "/account/settings#profile"
+PROFILE = "/account/profile"
 
 
 def menu(html):

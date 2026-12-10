@@ -1654,11 +1654,27 @@ pre .c { color: var(--syn-com); font-style: italic; }
   font-size: 14px;
 }
 
+.profile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.profile-top .lead {
+  margin: 0;
+}
+
 .profile-name {
   display: flex;
   align-items: center;
   gap: 18px;
-  font-size: 18px;
+  padding: 16px 20px;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  font-size: 20px;
 }
 
 .profile-name .avatar {
@@ -1669,6 +1685,13 @@ pre .c { color: var(--syn-com); font-style: italic; }
 .profile-name .avatar svg {
   width: 76px;
   height: 76px;
+}
+
+.profile-name small {
+  display: block;
+  color: var(--mu);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
 }
 
 .fields {

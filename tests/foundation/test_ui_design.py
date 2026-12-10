@@ -67,7 +67,7 @@ def test_the_home_page_greets_by_name_and_offers_what_works():
     assert 'href="/teaching"' not in main
 
 
-@pytest.mark.parametrize("url", ["/account/settings", "/courses/join"])
+@pytest.mark.parametrize("url", ["/account/profile", "/account/settings", "/courses/join"])
 def test_inner_pages_are_not_login_cards(url):
     assert '<main class="card">' in student_page(url)
 
@@ -118,7 +118,7 @@ def test_the_account_menu_holds_the_profile_links_and_logout():
     popup = html[html.index('id="account-menu"') : html.index("</nav>")]
 
     assert "Анна Сергеева" in popup and user.email in popup
-    assert 'href="/account/settings#profile"' in popup
+    assert 'href="/account/profile"' in popup
     assert 'href="/account/settings"' in popup
     assert 'action="/logout"' in popup and "Выйти" in popup
 

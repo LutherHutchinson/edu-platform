@@ -14,6 +14,7 @@ from modules.identity.models import User
 pytestmark = pytest.mark.django_db
 
 SETTINGS, CHANGE = "/account/settings", "/account/password"
+PROFILE = "/account/profile"
 NEW = "sovsem-novyj-parol-77"
 
 
@@ -30,29 +31,38 @@ def main(res):
     return re.search(r"<main.*?</main>", res.content.decode(), re.S).group(0)
 
 
-def test_the_page_shows_own_profile():
+def test_the_profile_shows_own_data():
+    user, client = student()
+
+    res = get(client, PROFILE)
+    html = main(res)
+
+    assert res.status_code == 200
+    assert "<h1>Мой профиль</h1>" in html
+    assert "Анна Сергеева" in html and user.email in html
+    assert f'href="{SETTINGS}"' in html
+    assert "Группа" not in html
+    assert "no-store" in res["Cache-Control"]
+
+
+def test_an_enrolled_student_sees_the_group_in_the_profile():
+    offering = make_offering()
+    who = enroll(offering, make_teacher(offering))
+
+    assert "Группа" in main(get(signed_in(who), PROFILE))
+
+
+def test_the_settings_hold_security_and_appearance_only():
     user, client = student()
 
     res = get(client, SETTINGS)
     html = main(res)
 
-    assert res.status_code == 200
     assert "<h1>Настройки</h1>" in html
-    assert "Анна Сергеева" in html and user.email in html
-    assert 'action="/account/password"' in html
-    assert 'action="/theme"' in html
+    assert 'action="/account/password"' in html and 'action="/theme"' in html
     assert 'name="totp"' not in html
-    assert "Группа" not in html
+    assert user.email not in html
     assert "no-store" in res["Cache-Control"]
-
-
-def test_an_enrolled_student_sees_the_group():
-    offering = make_offering()
-    who = enroll(offering, make_teacher(offering))
-
-    html = main(get(signed_in(who), SETTINGS))
-
-    assert "Группа" in html
 
 
 def test_the_old_events_address_leads_to_the_settings():
@@ -64,6 +74,7 @@ def test_the_old_events_address_leads_to_the_settings():
 
 
 def test_a_guest_is_refused():
+    assert get(signed_in(), PROFILE).status_code == 401
     assert get(signed_in(), SETTINGS).status_code == 401
     assert post(signed_in(), CHANGE, form()).status_code == 401
 
