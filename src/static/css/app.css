@@ -463,6 +463,10 @@ footer {
   border-radius: 14px;
 }
 
+.app form.stack input {
+  max-width: none;
+}
+
 .crumbs {
   margin: 0 0 10px;
 }
@@ -1238,7 +1242,7 @@ button.copy {
   gap: 10px;
 }
 
-.course-actions span {
+.course-actions span:not(.badge) {
   color: var(--mu);
   font-size: 13px;
 }

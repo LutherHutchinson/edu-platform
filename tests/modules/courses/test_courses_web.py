@@ -240,3 +240,22 @@ def test_login_page_links_to_course_pages_when_signed_in():
     assert 'href="/teaching"' not in res
     assert 'href="/teaching"' in teacher_page
     assert "/courses/join" not in guest_page
+
+
+def test_the_join_page_shows_requests_as_cards_with_a_status():
+    offering, teacher, student = setup()
+    commands.request_join(student, make_invite(offering, teacher).code)
+    client = signed_in(student)
+
+    html = get(client, "/courses/join").content.decode()
+
+    assert "<h1>Вступить в курс</h1>" in html
+    assert re.search(
+        r'<section class="course-card">.*?<span class="badge soon">ждёт решения преподавателя</span>', html, re.S
+    )
+
+
+def test_the_join_page_without_requests_says_so():
+    html = get(signed_in(make_student()), "/courses/join").content.decode()
+
+    assert "Заявок пока нет" in html
