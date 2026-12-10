@@ -2,7 +2,7 @@
 
 Пороги из tools/loadtest/scenarios.yaml. Тест проверяет инварианты (ничего не потеряно, лишних ошибок нет) и сохраняет
 вердикт по порогам в LOAD_RESULTS_DIR; превышение порога не роняет прогон, его читает отчёт.
-Нужен runner с лимитами выше пилотных: RUNNER_MAX_RUNNING не меньше 64 и RUNNER_MAX_SESSIONS не меньше 80.
+Нужны лимиты runner из deploy/compose.yaml, а платформенной базе max_connections около 300, пока нет пула.
 """
 
 import threading
@@ -22,7 +22,6 @@ pytestmark = [pytest.mark.load, pytest.mark.usefixtures("committed")]
 PLAN = plan.load_plan(Path(__file__).parents[2] / "tools/loadtest/scenarios.yaml")
 SCENARIOS = {s["id"]: s for s in PLAN["scenarios"]}
 REPEATS = PLAN["repeats"]
-STRESS = SCENARIOS["sql_sessions"]["users"]
 # явные отказы и неизвестный исход не потерянные результаты; их число идёт в отчёт как находка
 EXPECTED = {"RateLimited", "unknown", "Unavailable"}
 
@@ -71,8 +70,9 @@ def assert_nothing_lost(summaries, expected):
 
 
 # AC-007-01
-def test_sixty_users_run_select_one(ready):
-    users = SCENARIOS["sql_users"]["users"]
+@pytest.mark.parametrize("scenario", ["sql_users", "sql_users_peak"])
+def test_users_run_select_one(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
     envs = [ready() for _ in range(users)]
     task = call(lambda user, i: run(envs[user], "SELECT 1", "one", user, i))
 
@@ -80,12 +80,13 @@ def test_sixty_users_run_select_one(ready):
 
     assert_nothing_lost(summaries, users * 3)
     assert all(s["ok"] > 0 for s in summaries)
-    assert report("sql_users_select1", summaries, SCENARIOS["sql_users"]["thresholds"]) != "Inconclusive"
+    assert report(f"{scenario}_select1", summaries, SCENARIOS[scenario]["thresholds"]) != "Inconclusive"
 
 
 # AC-007-06: транзакция из нескольких шагов, измеряется целиком
-def test_sixty_users_run_a_transaction_of_several_steps(ready):
-    users = SCENARIOS["sql_users"]["users"]
+@pytest.mark.parametrize("scenario", ["sql_users", "sql_users_peak"])
+def test_users_run_a_transaction_of_several_steps(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
     envs = [ready() for _ in range(users)]
 
     def transaction(user, i):
@@ -104,7 +105,7 @@ def test_sixty_users_run_a_transaction_of_several_steps(ready):
 
     assert_nothing_lost(summaries, users * 2)
     assert all(s["ok"] > 0 for s in summaries)
-    assert report("sql_users_tx", summaries, SCENARIOS["sql_users"]["thresholds"]) != "Inconclusive"
+    assert report(f"{scenario}_tx", summaries, SCENARIOS[scenario]["thresholds"]) != "Inconclusive"
 
 
 # AC-007-14
@@ -137,9 +138,11 @@ def open_with_retry(env, retries):
 
 
 # AC-007-03, 12
-def test_sixty_five_sessions_are_open_at_the_same_time(ready):
-    envs = [ready() for _ in range(STRESS)]
-    all_open = threading.Barrier(STRESS, timeout=60)
+@pytest.mark.parametrize("scenario", ["sql_sessions", "sql_sessions_peak"])
+def test_all_stress_sessions_are_open_at_the_same_time(ready, scenario):
+    users = SCENARIOS[scenario]["users"]
+    envs = [ready() for _ in range(users)]
+    all_open = threading.Barrier(users, timeout=60)
     peak, retries = [], []
 
     def task(user, i):
@@ -157,21 +160,21 @@ def test_sixty_five_sessions_are_open_at_the_same_time(ready):
             commands.close_session(env.actor, sess.uuid)
         return "ok" if ref.status == "succeeded" else ref.status
 
-    got = stats.summarize(driver.run_users(task, STRESS, 1, cleanup=connections.close_all))
+    got = stats.summarize(driver.run_users(task, users, 1, cleanup=connections.close_all))
 
-    # все 65 сессий открыты одновременно; запрос в сессии может дать unknown, это находка отчёта, а не потеря
+    # все сессии открыты одновременно; запрос в сессии может дать unknown, это находка отчёта, а не потеря
     assert set(got["errors"]) <= EXPECTED, got
     assert got["ok"] >= 1
-    assert got["count"] == STRESS and len(peak) == STRESS - got["errors"].get("Unavailable", 0)
-    assert max(peak) == STRESS
+    assert got["count"] == users and len(peak) == users - got["errors"].get("Unavailable", 0)
+    assert max(peak) == users
     assert not SQLSession.objects.filter(status="open").exists()
-    verdict = plan.judge([got], SCENARIOS["sql_sessions"]["thresholds"], allowed=tuple(EXPECTED))
-    plan.save("sql_sessions", {"verdict": verdict, "run": got, "peak_open": max(peak), "open_retries": len(retries)})
+    verdict = plan.judge([got], SCENARIOS[scenario]["thresholds"], allowed=tuple(EXPECTED))
+    plan.save(scenario, {"verdict": verdict, "run": got, "peak_open": max(peak), "open_retries": len(retries)})
 
 
 # AC-007-16
 def test_two_commands_at_once_in_one_session_do_not_run_in_parallel(ready):
-    # каждая сессия держит два соединения платформы, при 65 пользователях это больше max_connections базы
+    # каждая сессия держит два соединения платформы, при 65 пользователях это больше max_connections базы по умолчанию
     users = 30
     envs = [ready() for _ in range(users)]
     outcomes = []

@@ -33,8 +33,8 @@ questions:
 - id: OQ-W07
   question: Правовое основание прокторинга
   blocking_before: M3
-  status: open
-  resolution: null
+  status: resolved
+  resolution: Юристы согласовали (владелец, 2026-12-10, WORK-CR-006). Условия записи и хранения нужно приложить до проектирования.
 - id: OQ-W08
   question: Нужны ли M1b целиком к старту пилота и в каком семестре понадобится проект
   blocking_before: M1b

@@ -35,6 +35,11 @@ class Registry:
             " generation INTEGER NOT NULL, status TEXT NOT NULL, pid INTEGER)"
         )
         self._query("CREATE TABLE IF NOT EXISTS generations (db TEXT PRIMARY KEY, generation INTEGER NOT NULL)")
+        # реестр не чистится: без этих индексов каждый запуск просматривает всю таблицу под общей блокировкой
+        self._query("CREATE INDEX IF NOT EXISTS runs_suspect ON runs (db) WHERE status = 'unknown' AND pid IS NOT NULL")
+        self._query(
+            "CREATE INDEX IF NOT EXISTS sessions_suspect ON sessions (db) WHERE status = 'lost' AND pid IS NOT NULL"
+        )
         # соединения сессий принадлежали прежнему процессу; их backend останавливает retrier
         self._query("UPDATE sessions SET status = 'lost' WHERE status = 'open'")
         # running в файле значит, что прежний процесс не дожил до результата

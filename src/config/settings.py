@@ -20,6 +20,16 @@ def db_credentials(role):
     raise ImproperlyConfigured("environment variable DJANGO_DB_ROLE must be app or owner")
 
 
+def db_pool(value):
+    """Пул на процесс; сумма по всем процессам должна помещаться в max_connections базы."""
+    if not value:
+        value = "20"
+    if not (value.isascii() and value.isdigit()):
+        raise ImproperlyConfigured("environment variable POSTGRES_POOL_MAX must be a non-negative integer")
+    size = int(value)
+    return {"pool": {"min_size": 0, "max_size": size, "timeout": 5}} if size else {}
+
+
 SECRET_KEY = secret("DJANGO_SECRET_KEY")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 INSTALLED_APPS = [
@@ -85,7 +95,11 @@ LOGGING = {
     "formatters": {"safe": {"()": "config.logs.SafeFormatter", "format": "%(levelname)s %(name)s: %(message)s"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "safe"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
-    "loggers": {"django": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+    "loggers": {
+        "django": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        # предупреждения пула содержат адрес и порт базы
+        "psycopg.pool": {"level": "ERROR"},
+    },
 }
 WSGI_APPLICATION = "config.wsgi.application"
 USE_TZ = True
@@ -97,7 +111,9 @@ DATABASES = {
         "PORT": os.environ.get("POSTGRES_PORT", "55418"),
         "NAME": os.environ.get("POSTGRES_DB", "edu"),
         **db_credentials(os.environ.get("DJANGO_DB_ROLE", "app")),
-        "OPTIONS": {"connect_timeout": 3},
+        "OPTIONS": {"connect_timeout": 3, **db_pool(os.environ.get("POSTGRES_POOL_MAX"))},
+        # пул проверяет соединение перед выдачей, иначе после перезапуска базы отдаёт мёртвое
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 

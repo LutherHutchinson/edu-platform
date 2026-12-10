@@ -3,7 +3,14 @@ services:
   db:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     # упавшие запросы и DETAIL не пишутся в лог: в них бывают хеши паролей и персональные данные
-    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    # бюджет соединений: процессы веба и воркеров * POSTGRES_POOL_MAX плюс запас 20 на миграции и админа
+    command:
+      [
+        "postgres",
+        "-c", "log_min_error_statement=panic",
+        "-c", "log_error_verbosity=terse",
+        "-c", "max_connections=200",
+      ]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-edu}
       POSTGRES_USER: ${POSTGRES_USER:-edu}
@@ -33,6 +40,9 @@ services:
       - log_min_error_statement=panic
       - -c
       - log_error_verbosity=terse
+      # 130 сессий студентов (WORK-CR-005), одиночные запуски, провижининг и копии баз
+      - -c
+      - max_connections=300
       # снимок базы до 2000 объектов держит блокировки на каждый объект
       - -c
       - max_locks_per_transaction=256
@@ -57,7 +67,8 @@ services:
     build: ../runner
     restart: unless-stopped
     mem_limit: 512m
-    pids_limit: 256
+    # потоки тоже считаются: до трёх на выполняющийся запрос
+    pids_limit: 512
     networks:
       - learning
     healthcheck:
@@ -70,6 +81,9 @@ services:
         condition: service_healthy
     environment:
       RUNNER_CAPABILITY_KEY: ${RUNNER_CAPABILITY_KEY:?set RUNNER_CAPABILITY_KEY}
+      # профиль WORK-CR-005: 130 SQL-сессий, запрос в каждой может идти одновременно
+      RUNNER_MAX_SESSIONS: ${RUNNER_MAX_SESSIONS:-150}
+      RUNNER_MAX_RUNNING: ${RUNNER_MAX_RUNNING:-130}
       LEARNING_ROLE_KEY: ${LEARNING_ROLE_KEY:?set LEARNING_ROLE_KEY}
       LEARNING_DB_HOST: learning-db
       LEARNING_RUNNER_PASSWORD: ${LEARNING_RUNNER_PASSWORD:?set LEARNING_RUNNER_PASSWORD}

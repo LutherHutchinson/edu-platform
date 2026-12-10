@@ -15,6 +15,8 @@ def _serve(stop, slots, db_blocker, queues):
     # соединения родителя унаследованы по fork; закрывать их нельзя, иначе оборвём родителю
     for conn in connections.all():
         conn.connection = None
+        # пул тоже унаследован без своих служебных потоков; psycopg не рвёт чужие соединения при сборке
+        getattr(type(conn), "_connection_pools", {}).clear()
     # пулы брокера тоже унаследованы: сбрасываем, не закрывая, ленивые создадутся заново
     app._pool = None
     app.amqp._producer_pool = None

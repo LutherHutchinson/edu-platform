@@ -87,8 +87,9 @@ def repeat(task, users, rounds=REPEATS, warmup=1):
 
 
 # AC-006-01, 10
-def test_twenty_environments_are_provisioned_at_once():
-    users = SCENARIOS["provision"]["users"]
+@pytest.mark.parametrize("scenario", ["provision", "provision_peak"])
+def test_environments_are_provisioned_at_once(scenario):
+    users = SCENARIOS[scenario]["users"]
     made = []
 
     def task(user, i):
@@ -109,7 +110,7 @@ def test_twenty_environments_are_provisioned_at_once():
     assert all(s["count"] == users and not s["errors"] for s in summaries)
     assert all(a == b for a, b in made)
     assert not Environment.objects.filter(status="failed").exists()
-    assert verdict("provision", summaries) != "Inconclusive"
+    assert verdict(scenario, summaries) != "Inconclusive"
 
 
 class Batch:
@@ -189,8 +190,9 @@ def partial_task(step, batch):
 
 
 # AC-009-01, 03, 13; AC-010-01, 13
-def test_twenty_students_submit_and_are_assessed():
-    users = SCENARIOS["submit"]["users"]
+@pytest.mark.parametrize(("submit_id", "assess_id"), [("submit", "assessment"), ("submit_peak", "assessment_peak")])
+def test_students_submit_and_are_assessed(submit_id, assess_id):
+    users = SCENARIOS[submit_id]["users"]
     submits, assessed = [], []
     for n in range(1 + REPEATS):
         first, second = one_round(users)
@@ -200,8 +202,8 @@ def test_twenty_students_submit_and_are_assessed():
 
     for got in (*submits, *assessed):
         assert got["count"] == users and not got["errors"], got
-    assert verdict("submit", submits) != "Inconclusive"
-    assert verdict("assessment", assessed) != "Inconclusive"
+    assert verdict(submit_id, submits) != "Inconclusive"
+    assert verdict(assess_id, assessed) != "Inconclusive"
 
 
 # AC-009-13

@@ -1,6 +1,7 @@
-"""Длительный прогон 60 пользователей (WORK-M1A-005, срез 4).
+"""Длительный прогон 60 и 120 пользователей (WORK-M1A-005, WORK-M1A-016).
 
-Длительность из scenarios.yaml (1 час), для проверки самого теста сокращается через LOAD_SOAK_SECONDS.
+Профиль выбирает LOAD_SOAK_SCENARIO (soak или soak_peak). Длительность из scenarios.yaml (1 час),
+для проверки самого теста сокращается через LOAD_SOAK_SECONDS.
 Раз в SAMPLE_S снимаются соединения с базой платформы, память и число процессов контейнера runner, открытые сессии.
 Рост в последней пятой прогона против первой записывается в LOAD_RESULTS_DIR; жёстко проверяются только потери.
 Нужен runner с лимитами выше пилотных и контейнер ci-local-runner-1 (docker stats).
@@ -26,7 +27,8 @@ from modules.execution.models import ExecutionJob, SQLSession
 pytestmark = [pytest.mark.load, pytest.mark.usefixtures("committed")]
 
 PLAN = plan.load_plan(Path(__file__).parents[2] / "tools/loadtest/scenarios.yaml")
-SOAK = next(s for s in PLAN["scenarios"] if s["id"] == "soak")
+NAME = os.environ.get("LOAD_SOAK_SCENARIO", "soak")
+SOAK = next(s for s in PLAN["scenarios"] if s["id"] == NAME)
 DURATION = float(os.environ.get("LOAD_SOAK_SECONDS", SOAK["duration_s"]))
 SAMPLE_S = float(os.environ.get("LOAD_SOAK_SAMPLE_S", SOAK["sample_s"]))
 CONTAINER = os.environ.get("LOAD_RUNNER_CONTAINER", "ci-local-runner-1")
@@ -133,7 +135,7 @@ def p95_by_quarter(samples):
     return [stats.summarize(ordered[n * size : (n + 1) * size])["p95"] for n in range(4)] if size else []
 
 
-def test_sixty_users_hold_the_load_without_loss_or_growth(ready):
+def test_users_hold_the_load_without_loss_or_growth(ready):
     users = SOAK["users"]
     envs = [ready() for _ in range(users)]
     started = time.monotonic()
@@ -164,7 +166,7 @@ def test_sixty_users_hold_the_load_without_loss_or_growth(ready):
     degraded = len(quarters) == 4 and None not in quarters and quarters[3] > quarters[1] * DEGRADATION_LIMIT
     verdict = plan.judge([got], SOAK["thresholds"], allowed=tuple(EXPECTED | {"unknown"}))
     plan.save(
-        "soak",
+        NAME,
         {
             "verdict": verdict,
             "duration_s": DURATION,
