@@ -29,10 +29,14 @@
         {% endfor %}
         <div class="foot">
           {% include "ui/themes.html" %}
-          <form method="post" action="{% url 'identity:logout' %}">
-            {% csrf_token %}
-            <button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Выйти</button>
-          </form>
+          <div class="account">
+            <span class="avatar">{% include "ui/avatar.html" %}</span>
+            <div><b>{{ account.name }}</b><small>{{ account.role }}</small></div>
+            <form method="post" action="{% url 'identity:logout' %}">
+              {% csrf_token %}
+              <button type="submit" aria-label="Выйти" title="Выйти"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg></button>
+            </form>
+          </div>
         </div>
       </nav>
     {% endif %}

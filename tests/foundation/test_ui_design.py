@@ -95,3 +95,11 @@ def test_the_theme_changes_with_a_fade_unless_motion_is_reduced():
 
     assert "@view-transition" in css
     assert "::view-transition-group(*)" in css
+
+
+def test_the_side_menu_ends_with_the_account():
+    side = re.search(r'<nav id="menu".*?</nav>', student_page(), re.S).group(0)
+
+    account = re.search(r'<div class="account">.*?</div>\s*</div>', side, re.S).group(0)
+    assert "<b>" in account and 'aria-label="Выйти"' in account
+    assert side.index('class="themes"') < side.index('class="account"')

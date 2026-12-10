@@ -75,7 +75,8 @@ def reference(actor, subject=None, topic=None, query=""):
     cards = knowledge.article_cards(actor)
     query = " ".join(query.split())[:QUERY_LIMIT]
     if query:
-        return {"query": query, "groups": _found(cards, knowledge.search_articles(actor, query))}
+        groups = _found(cards, knowledge.search_articles(actor, query))
+        return {"query": query, "groups": groups, "found": sum(len(entries) for _, entries in groups)}
     subjects = _by_name(cards, "subject")
     if not subjects:
         return {"groups": []}

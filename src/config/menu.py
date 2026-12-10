@@ -17,7 +17,19 @@ EVENTS = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"
 
 def context(request):
     # страницам ошибок меню не нужно: пока шаблон его не просит, сессия и база не читаются
-    return {"menu": SimpleLazyObject(lambda: _links(request))}
+    return {
+        "menu": SimpleLazyObject(lambda: _links(request)),
+        "account": SimpleLazyObject(lambda: _account(request)),
+    }
+
+
+def _account(request):
+    try:
+        actor = identity.get_actor(request.session)
+    except Unauthenticated:
+        return None
+    role = "Преподаватель" if actor.has_role("teacher") else "Администратор" if actor.is_admin else "Студент"
+    return {"name": identity.own_name(actor), "role": role}
 
 
 def _links(request):

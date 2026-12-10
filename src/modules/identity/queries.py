@@ -32,6 +32,13 @@ def get_actor(session):
     )
 
 
+def own_name(actor):
+    """Имя вошедшего пользователя для шапки и меню."""
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    return User.objects.values_list("full_name", flat=True).get(uuid=actor.user_uuid)
+
+
 def find_user(actor, email):
     if not (actor.is_admin and actor.mfa_passed):
         raise Forbidden("admin with MFA is required")

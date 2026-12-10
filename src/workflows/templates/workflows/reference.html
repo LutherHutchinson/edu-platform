@@ -3,44 +3,61 @@
 {% block title %}Справочник{% endblock %}
 {% block heading %}Справочник{% endblock %}
 {% block content %}
-<p class="lead">Короткие статьи по темам курса. Доступен всегда, даже если занятие закрыто.</p>
-<form class="search" method="get" role="search">
-  <input type="search" name="q" value="{{ query }}" maxlength="100" aria-label="Поиск по справочнику" placeholder="Команда или слово из статьи">
-  <button class="primary" type="submit">Найти</button>
-  {% if query %}<a class="quiet" href="{% url 'workflows:reference' %}">Показать всё</a>{% endif %}
-</form>
-{% if subjects %}
-  <nav class="subjects" aria-label="Предметы">
-    {% for value, label, current in subjects %}
-      <a href="?subject={{ value|urlencode }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-{% endif %}
-{% if groups %}
-  <div{% if topics %} class="shelf"{% endif %}>
-    {% if topics %}
-      <nav class="topics" aria-label="Темы">
-        {% for value, label, count, current in topics %}
-          <a href="?subject={{ subject|urlencode }}{% if value is not None %}&amp;topic={{ value|urlencode }}{% endif %}"{% if current %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
+<p class="lead">Короткие статьи по темам курса: что делает, как писать и где посмотреть пример. Доступен всегда, даже если занятие закрыто.</p>
+<div class="panel finder">
+  <form method="get" role="search">
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg>
+      <input type="search" name="q" value="{{ query }}" maxlength="100" aria-label="Поиск по справочнику" placeholder="Команда или слово из статьи">
+      {% if query %}<span class="found">Найдено: {{ found }}</span>{% endif %}
+    </label>
+    <button class="sr" type="submit" tabindex="-1">Найти</button>
+  </form>
+  <div class="chips">
+    {% if subjects %}
+      <span>Предмет:</span>
+      <nav class="subjects" aria-label="Предметы">
+        {% for value, label, current in subjects %}
+          <a href="?subject={{ value|urlencode }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
     {% endif %}
-    <div data-copy>
+    {% if query %}<a class="quiet" href="{% url 'workflows:reference' %}">Показать всё</a>{% endif %}
+  </div>
+</div>
+{% if groups %}
+  <div{% if topics %} class="shelf"{% endif %}>
+    {% if topics %}
+      <section class="panel">
+        <header class="panel-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+          <h2>Темы</h2>
+        </header>
+        <nav class="topics" aria-label="Темы">
+          {% for value, label, count, current in topics %}
+            <a href="?subject={{ subject|urlencode }}{% if value is not None %}&amp;topic={{ value|urlencode }}{% endif %}"{% if current %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
+          {% endfor %}
+        </nav>
+      </section>
+    {% endif %}
+    <div class="ref-grid" data-copy>
       {% for label, entries in groups %}
-        <h2 class="rule">{{ label }}</h2>
         {% for card, related in entries %}
           <article class="ref">
             <div class="ref-head">
               <h3>{{ card.title }}</h3>
-              <a class="soft" href="{% url 'workflows:article' card.uuid %}" aria-label="Читать статью «{{ card.title }}»">Статья</a>
+              <span class="badge info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7h.01"/></svg>{{ label }}</span>
             </div>
-            {{ card.example_html|safe }}
             {{ card.summary_html|safe }}
+            {{ card.example_html|safe }}
             {% if related %}
               <p class="see-also">См. также
                 {% for other in related %}<a class="quiet" href="{% url 'workflows:article' other.uuid %}">{{ other.title }}</a>{% endfor %}
               </p>
             {% endif %}
+            <div class="ref-foot">
+              <a class="soft" href="{% url 'workflows:article' card.uuid %}" aria-label="Читать статью «{{ card.title }}»">Статья</a>
+            </div>
           </article>
         {% endfor %}
       {% endfor %}

@@ -251,7 +251,7 @@ def test_a_lonely_article_has_no_neighbours_block(student):
 def test_examples_of_an_article_can_be_copied(student):
     html = opened(student, article("SELECT", "SQL", "Основы", "```sql\nSELECT 1;\n```"))
 
-    assert re.search(r'<article class="lesson" data-copy>', html)
+    assert re.search(r'<article class="panel lesson" data-copy>', html)
     assert '<script src="/static/js/copy.js" defer></script>' in html
 
 

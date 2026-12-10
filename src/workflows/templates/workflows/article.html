@@ -8,12 +8,16 @@
   <a class="soft" href="{% url 'workflows:reference' %}?subject={{ subject|urlencode }}">{{ subject_label }}</a>
   <a class="quiet" href="{% url 'workflows:reference' %}?subject={{ subject|urlencode }}&amp;topic={{ topic|urlencode }}">{{ topic_label }}</a>
 </nav>
-<article class="lesson" data-copy>{{ html|safe }}</article>
-{% if related %}
-  <h2 class="rule">Ещё по теме</h2>
-  <p class="see-also">
-    {% for other in related %}<a class="quiet" href="{% url 'workflows:article' other.uuid %}">{{ other.title }}</a>{% endfor %}
-  </p>
-{% endif %}
+<div class="columns">
+  <article class="panel lesson" data-copy>{{ html|safe }}</article>
+  {% if related %}
+    <section class="panel">
+      <header class="panel-head"><h2>Ещё по теме</h2></header>
+      <ul class="items">
+        {% for other in related %}<li><b>{{ other.title }}</b> <a class="quiet" href="{% url 'workflows:article' other.uuid %}">Читать</a></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</div>
 <script src="{% static 'js/copy.js' %}" defer></script>
 {% endblock %}
