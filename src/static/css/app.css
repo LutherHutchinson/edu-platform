@@ -2267,6 +2267,72 @@ body.special {
   border-radius: 6px;
 }
 
+.code-input {
+  position: relative;
+}
+
+/* слой и поле обязаны совпадать по метрикам до пикселя */
+.code-input pre,
+.editor .code-input textarea {
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: 13.5px/1.65 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: normal;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  scrollbar-gutter: stable;
+}
+
+.code-input pre {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--sub);
+  color: var(--tx);
+  pointer-events: none;
+}
+
+.editor .code-input textarea {
+  position: relative;
+  display: block;
+  border-color: var(--bd);
+}
+
+.editor .code-input.painted textarea {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--tx);
+}
+
+.code-hints {
+  position: absolute;
+  z-index: 5;
+  min-width: 160px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  font: 13px/1.5 "JetBrains Mono", ui-monospace, monospace;
+}
+
+.code-hints li {
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.code-hints li[aria-selected="true"] {
+  background: var(--acs);
+  color: var(--act);
+}
+
 .editor .actions {
   display: flex;
   flex-wrap: wrap;

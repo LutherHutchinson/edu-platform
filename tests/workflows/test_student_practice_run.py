@@ -1,5 +1,6 @@
 """Черновик и запуск SQL на странице практики, на настоящем runner (WORK-M1A-019, срез 3)."""
 
+import json
 import re
 import time
 from uuid import uuid4
@@ -15,7 +16,8 @@ from modules.assignments.models import Attempt, AttemptAnswer
 from modules.courses import commands as courses
 from modules.courses.contracts import Target
 from modules.courses.models import Enrollment
-from modules.environments.contracts import READY
+from modules.environments import queries as environments
+from modules.environments.contracts import READY, TableRef
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner
 from modules.execution import commands as execution
@@ -73,6 +75,22 @@ def test_the_ready_page_has_an_editor_with_the_draft(env):
     assert re.search(r'name="revision" value="1"', html)
     assert re.search(r'name="key" value="[0-9a-f-]{36}"', html)
     assert 'type="submit"' not in html.split('id="solution"')[1].split("</form>")[0]
+
+
+def test_the_editor_page_loads_sql_highlighting(env):
+    html = get(signed_in(env.student), url(env)).content.decode()
+
+    assert "js/sql_editor.js" in html
+
+
+def test_the_editor_page_gets_table_names_of_the_database(env, monkeypatch):
+    refs = (TableRef("field", ("id", "</script>")),)
+    monkeypatch.setattr(environments, "catalog", lambda actor, environment: refs)
+
+    html = get(signed_in(env.student), url(env)).content.decode()
+
+    data = re.search(r'<script id="sql-tables" type="application/json">(.*?)</script>', html).group(1)
+    assert json.loads(data) == {"field": ["id", "</script>"]}
 
 
 def test_a_draft_is_saved_with_a_new_revision(env):

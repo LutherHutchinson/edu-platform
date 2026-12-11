@@ -1,4 +1,4 @@
-"""Подсветка SQL в лекциях и статьях."""
+"""Подсветка кода в лекциях и статьях."""
 
 import re
 
@@ -33,7 +33,7 @@ def test_a_table_name_before_a_bracket_is_not_a_function():
     assert "nf" not in classes(block("INSERT INTO orders (id) VALUES (1)")).values()
 
 
-@pytest.mark.parametrize("lang", ["sql", "python", ""])
+@pytest.mark.parametrize("lang", ["sql", "python", "bash", "console", ""])
 def test_markup_inside_a_code_block_stays_text(lang):
     html = block("SELECT '</code></pre><script>alert(1)</script>';", lang)
 
@@ -42,8 +42,38 @@ def test_markup_inside_a_code_block_stays_text(lang):
     assert violations(html) == []
 
 
+@pytest.mark.parametrize("lang", ["python", "py", "Python"])
+def test_python_is_marked_up_by_kind(lang):
+    html = block("def total(rows):\n    return sum(rows) + 10 or None  # note\nprint('x')", lang)
+
+    found = classes(html)
+    assert found["def"] == found["return"] == found["or"] == "k"
+    assert found["total"] == found["sum"] == found["print"] == "nf"
+    assert (found["x"], found["10"], found["# note"]) == ("s", "m", "c")
+
+
+@pytest.mark.parametrize("lang", ["bash", "sh", "shell"])
+def test_shell_commands_are_marked_up(lang):
+    html = block("cd /tmp && grep -n 'x' log.txt | wc -l  # note\nif true; then ls; fi", lang)
+
+    found = classes(html)
+    assert found["grep"] == found["wc"] == found["ls"] == "nf"
+    assert found["if"] == found["then"] == found["cd"] == "k"
+    assert (found["'x'"], found["# note\n"]) == ("s", "c")
+    assert "log.txt" not in found
+
+
+@pytest.mark.parametrize("lang", ["console", "terminal"])
+def test_terminal_session_separates_prompt_command_and_output(lang):
+    html = block("$ ls /var\nlog  tmp", lang)
+
+    found = classes(html)
+    assert (found["$ "], found["ls"]) == ("c", "nf")
+    assert "log" not in found and "tmp" not in found
+
+
 def test_other_languages_are_left_alone():
-    assert "<span" not in block("SELECT = 1", "python")
+    assert "<span" not in block("SELECT = 1", "yaml")
 
 
 def test_every_theme_has_syntax_colors():
