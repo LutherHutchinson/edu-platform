@@ -3,6 +3,7 @@ import json
 import re
 from decimal import Decimal
 
+from modules.assessment.comparison import decimal_value
 from modules.assessment.exceptions import ValidationError
 
 KEY = re.compile(r"[a-z0-9_-]{1,64}")
@@ -96,17 +97,33 @@ def _test(item):
 
 
 def _expected(expected):
-    if not isinstance(expected, dict) or set(expected) != {"columns", "rows"}:
-        raise ValidationError("expected: columns и rows")
+    if not isinstance(expected, dict) or not {"columns", "rows"} <= expected.keys() <= {
+        "columns",
+        "rows",
+        "column_types",
+    }:
+        raise ValidationError("expected: columns, rows и необязательный column_types")
     columns, rows = expected["columns"], expected["rows"]
     if not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c for c in columns):
         raise ValidationError("columns: непустой список имён")
     if not isinstance(rows, list) or len(rows) > MAX_ROWS:
         raise ValidationError(f"rows: список до {MAX_ROWS} строк")
+    types = expected.get("column_types", [None] * len(columns))
+    if (
+        not isinstance(types, list)
+        or len(types) != len(columns)
+        or any(t not in (None, "text", "numeric") for t in types)
+    ):
+        raise ValidationError("column_types: по одному null, text или numeric на столбец")
     for row in rows:
         if not isinstance(row, list) or len(row) != len(columns) or not all(_cell(c) for c in row):
             raise ValidationError("rows: каждая строка по числу столбцов, значения null, bool, целые или строки")
-    return {"columns": columns, "rows": rows}
+        for kind, value in zip(types, row, strict=True):
+            if value is None:
+                continue
+            if (kind == "text" and not isinstance(value, str)) or (kind == "numeric" and decimal_value(value) is None):
+                raise ValidationError("rows: значение не соответствует column_types")
+    return expected.copy()
 
 
 def _cell(value):

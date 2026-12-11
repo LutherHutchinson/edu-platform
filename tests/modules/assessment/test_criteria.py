@@ -208,3 +208,45 @@ def test_published_criteria_and_tests_cannot_be_changed_or_deleted(statement):
         cur.execute(statement)
 
     assert CriteriaVersion.objects.count() == 1
+
+
+def test_publication_keeps_the_declared_types_in_the_hidden_manifest():
+    env, ref = version()
+    expected = {
+        "columns": ["code", "amount", "flag"],
+        "column_types": ["text", "numeric", None],
+        "rows": [["7.00", "007.00", True], [None, None, False]],
+    }
+    tests = TESTS | {"sum": {"query": "SELECT code, amount, flag FROM t", "expected": expected}}
+
+    publish_criteria(env, ref, tests=tests)
+
+    stored = TestSet.objects.get().manifest
+    assert stored["sum"]["expected"] == expected
+    assert stored["count"] == TESTS["count"]
+
+
+@pytest.mark.parametrize(
+    ("column_types", "value"),
+    [
+        ([], "7"),
+        (None, "7"),
+        ("text", "7"),
+        (["text", "numeric"], "7"),
+        (["unknown"], "7"),
+        ([["text"]], "7"),
+        (["text"], 7),
+        (["numeric"], True),
+        (["numeric"], "NaN"),
+        (["numeric"], "abc"),
+    ],
+)
+def test_publication_rejects_invalid_column_types_and_values(column_types, value):
+    env, ref = version()
+    expected = {"columns": ["s"], "column_types": column_types, "rows": [[value]]}
+    tests = TESTS | {"sum": {"query": "SELECT s FROM t", "expected": expected}}
+
+    with pytest.raises(ValidationError):
+        publish_criteria(env, ref, tests=tests)
+
+    assert not TestSet.objects.exists()

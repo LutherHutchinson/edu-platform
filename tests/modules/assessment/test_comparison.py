@@ -113,3 +113,46 @@ def test_casting_zero_padded_codes_does_not_match(code, column_type, actual_code
     actual = table([{"name": "code", "type": column_type}], [[actual_code]])
 
     assert not matches(expected, actual, ordered=False)
+
+
+@pytest.mark.parametrize(
+    ("code", "actual_type", "value"),
+    [("7", "int4", 7), ("7.00", "numeric", "7.00"), ("-0", "int4", 0), ("7e0", "float8", 7.0)],
+)
+def test_a_declared_text_code_cannot_match_a_number(code, actual_type, value):
+    expected = table(["code"], [[code]]) | {"column_types": ["text"]}
+    actual = table([{"name": "code", "type": actual_type}], [[value]])
+
+    assert not matches(expected, actual, ordered=False)
+    assert matches(expected, table([{"name": "code", "type": "varchar"}], [[code]]), ordered=False)
+
+
+def test_declared_numeric_columns_compare_decimal_values_only():
+    expected = table(["n"], [["007.00"], [None]]) | {"column_types": ["numeric"]}
+
+    assert matches(expected, table([{"name": "n", "type": "numeric"}], [[None], ["7.000"]]), ordered=False)
+    assert matches(expected, runner(["n"], [[7], [None]]), ordered=True)
+    assert not matches(expected, table([{"name": "n", "type": "text"}], [["007.00"], [None]]), ordered=False)
+
+
+def test_types_are_checked_even_when_the_result_is_empty():
+    expected = table(["code"], []) | {"column_types": ["text"]}
+
+    assert not matches(expected, runner(["code"], []), ordered=False)
+    assert not matches(expected, table(["code"], []), ordered=False)
+    assert matches(expected, table([{"name": "code", "type": "text"}], []), ordered=False)
+
+
+def test_declared_types_are_applied_by_column_position():
+    columns = [{"name": "value", "type": "text"}, {"name": "value", "type": "numeric"}]
+    expected = table(["value", "value"], [["7.00", "7.00"]]) | {"column_types": ["text", None]}
+
+    assert matches(expected, table(columns, [["7.00", "7.0"]]), ordered=True)
+    assert not matches(expected, table(columns[::-1], [["7.0", "7.00"]]), ordered=True)
+
+
+def test_the_internal_character_type_uses_the_runner_name():
+    expected = table(["code"], [["7"]]) | {"column_types": ["text"]}
+    actual = table([{"name": "code", "type": '"char"'}], [["7"]])
+
+    assert matches(expected, actual, ordered=False)

@@ -2,6 +2,8 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 
 _NUMERIC_TYPES = {"int2", "int4", "int8", "oid", "float4", "float8", "numeric"}
+_TEXT_TYPES = {"text", "varchar", "bpchar", "name", '"char"'}
+_COLUMN_TYPES = {"numeric": _NUMERIC_TYPES, "text": _TEXT_TYPES}
 
 
 def matches(expected, actual, ordered):
@@ -9,9 +11,18 @@ def matches(expected, actual, ordered):
     columns = actual["columns"]
     if list(expected["columns"]) != [_name(c) for c in columns]:
         return False
-    numeric = {i for i, column in enumerate(columns) if _numeric(column)}
-    want = [_row(r, numeric) for r in expected["rows"]]
-    got = [_row(r, numeric) for r in actual["rows"]]
+
+    types = expected.get("column_types", [None] * len(columns))
+    modes = {}
+    for i, (kind, column) in enumerate(zip(types, columns, strict=True)):
+        actual_type = column.get("type") if isinstance(column, dict) else None
+        if kind is not None and actual_type not in _COLUMN_TYPES[kind]:
+            return False
+        # У опубликованных эталонов без типа сохраняются прежние правила
+        modes[i] = kind or ("legacy_numeric" if actual_type is None or actual_type in _NUMERIC_TYPES else None)
+
+    want = [_row(r, modes) for r in expected["rows"]]
+    got = [_row(r, modes) for r in actual["rows"]]
     return want == got if ordered else Counter(want) == Counter(got)
 
 
@@ -19,38 +30,43 @@ def _name(column):
     return column["name"] if isinstance(column, dict) else column
 
 
-def _numeric(column):
-    kind = column.get("type") if isinstance(column, dict) else None
-    return kind is None or kind in _NUMERIC_TYPES
+def _row(row, modes):
+    return tuple(_cell(value, modes.get(i)) for i, value in enumerate(row))
 
 
-def _row(row, numeric):
-    return tuple(_cell(value, i in numeric) for i, value in enumerate(row))
-
-
-def _cell(value, numeric):
+def _cell(value, mode):
     if value is None:
         return ("null",)
+    if mode == "text":
+        return ("str", value) if isinstance(value, str) else ("invalid",)
+    if mode == "numeric":
+        return ("num", decimal_value(value))
     if isinstance(value, bool):
         return ("bool", value)
     if isinstance(value, int | float):
-        return _number(value) or ("str", str(value))
-    if isinstance(value, str):
-        # Runner передаёт numeric строкой, но ведущие нули в текстовых столбцах значимы
-        return (_number(value) if numeric else None) or ("str", value)
+        return _legacy_number(str(value)) or ("str", str(value))
+    if isinstance(value, str) and mode == "legacy_numeric":
+        return _legacy_number(value) or ("str", value)
     return ("str", str(value))
 
 
-def _number(value):
-    text = str(value)
-    if not text or not text.isascii() or text != text.strip() or text[0] == "+":
-        return None
+def _legacy_number(text):
     unsigned = text.removeprefix("-")
-    # Эталон хранит и числа, и коды строками, у кодов лишний ноль значим даже после cast
-    if unsigned.startswith("0") and unsigned[1:2].isdigit():
+    if text.startswith("+") or (unsigned.startswith("0") and unsigned[1:2].isdigit()):
+        return None
+    number = decimal_value(text)
+    return ("num", number) if number is not None else None
+
+
+def decimal_value(value):
+    """Конечное десятичное значение в формате эталона или runner."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    text = str(value)
+    if not text or not text.isascii() or text != text.strip() or "_" in text:
         return None
     try:
         number = Decimal(text)
     except InvalidOperation:
         return None
-    return ("num", number) if number.is_finite() and "_" not in text else None
+    return number if number.is_finite() else None
