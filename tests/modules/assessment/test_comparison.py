@@ -77,3 +77,39 @@ def test_booleans_match_booleans():
 
 def test_plain_column_names_are_accepted_too():
     assert matches(table(["n"], [[1]]), {"columns": ["n"], "rows": [[1]]}, ordered=False)
+
+
+@pytest.mark.parametrize("column_type", ["text", "varchar", "bpchar", "99999"])
+@pytest.mark.parametrize("actual_code", ["7", 7])
+def test_text_codes_keep_leading_zeroes(column_type, actual_code):
+    expected = table(["code"], [["007"]])
+    actual = table([{"name": "code", "type": column_type}], [[actual_code]])
+
+    assert not matches(expected, actual, ordered=False)
+    assert matches(expected, table(actual["columns"], [["007"]]), ordered=False)
+
+
+def test_numeric_and_text_columns_are_compared_independently():
+    columns = [{"name": "amount", "type": "numeric"}, {"name": "code", "type": "text"}]
+    expected = table(["amount", "code"], [["7.50", "007"], ["7.50", "7"]])
+
+    assert matches(expected, table(columns, [["7.500", "7"], ["7.5", "007"]]), ordered=False)
+    assert not matches(expected, table(columns, [["7.500", "7"], ["7.5", "7"]]), ordered=False)
+
+
+@pytest.mark.parametrize(
+    ("code", "column_type", "actual_code"),
+    [
+        ("007", "int4", 7),
+        ("000", "int8", 0),
+        ("-007", "int4", -7),
+        ("007", "numeric", "7.00"),
+        ("00.7", "numeric", "0.7"),
+        ("００７", "int4", 7),
+    ],
+)
+def test_casting_zero_padded_codes_does_not_match(code, column_type, actual_code):
+    expected = table(["code"], [[code]])
+    actual = table([{"name": "code", "type": column_type}], [[actual_code]])
+
+    assert not matches(expected, actual, ordered=False)
