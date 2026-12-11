@@ -75,6 +75,12 @@ def test_the_ready_page_has_an_editor_with_the_draft(env):
     assert 'type="submit"' not in html.split('id="solution"')[1].split("</form>")[0]
 
 
+def test_the_editor_page_loads_sql_highlighting(env):
+    html = get(signed_in(env.student), url(env)).content.decode()
+
+    assert "js/sql_editor.js" in html
+
+
 def test_a_draft_is_saved_with_a_new_revision(env):
     first = send(env, "/draft", "SELECT 1\r\nFROM t")
     second = send(env, "/draft", "SELECT 2", revision="1")
