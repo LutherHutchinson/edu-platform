@@ -8,8 +8,8 @@
 | get_template(template) | роль content с MFA, admin с MFA | движок и версия шаблона, без init_script | forbidden, not_found | AC-010-11 |
 | get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check видны службе проверки и преподавателю-владельцу, студенту нет | | AC-006-06; AC-010-05 |
 | freeze(environment, expected_generation, token) | workflow отправки | запрет входа на время снимка; токен задаёт вызывающий, повтор с ним безопасен; FreezeRef(token, generation) | conflict, version_conflict, unavailable | AC-009-15 |
-| unfreeze(environment, token) | workflow отправки | снимает только свою заморозку; чужой токен ничего не меняет | unavailable | AC-009-15 |
-| snapshot(environment, token) | workflow отправки | под токеном своей заморозки; SnapshotRef(uuid, generation, size, environment): копия базы под ролью-держателем без входа, готова целиком или не создана | conflict, validation, unavailable | AC-009-01, 09, 12, 15 |
+| unfreeze(environment, token) | workflow отправки | снимает только свою заморозку; чужой токен ничего не меняет; живую недостроенную копию не убирает, пока не истекут её таймауты | unavailable, busy | AC-009-15 |
+| snapshot(environment, token) | workflow отправки | под токеном своей заморозки; SnapshotRef(uuid, generation, size, environment): копия базы под ролью-держателем без входа, готова целиком или не создана; busy, если копию строит другой процесс | conflict, busy, validation, unavailable | AC-009-01, 09, 12, 15 |
 | begin_snapshot(environment, token) | workflow отправки | то же, но операцией `environments.snapshot` с тремя доставками; результат операции: uuid снимка; после последней неудачной доставки среда размораживается | conflict, validation | AC-009-09, 12 |
 | snapshot_ref(snapshot) | владелец | SnapshotRef готового снимка без имени базы, с uuid среды, в которой он снят | not_found | AC-009-01 |
 | create_check_copy(snapshot, run) | workflow проверки: владелец снимка или преподаватель с MFA | временная среда kind check из готового снимка; повтор с тем же run возвращает ту же среду | not_found, validation | AC-010-01, 05 |
