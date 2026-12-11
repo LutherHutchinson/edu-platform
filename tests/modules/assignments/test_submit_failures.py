@@ -4,18 +4,20 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from cluster_support import clean_cluster  # noqa: F401
+from cluster_support import clean_cluster, db_of  # noqa: F401
 from django.db import connection, transaction
 from django.utils import timezone
-from submit_support import accept, accepted_events, fail_times, ready_attempt, run, set_due
+from psycopg import sql
+from submit_support import accept, accepted_events, fail_times, ready_attempt, run, set_due, student_sql
 
 from modules.assignments import commands, submitting
 from modules.assignments.exceptions import Conflict
 from modules.assignments.models import Attempt, Submission, SubmissionArtifact
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
+from modules.environments import snapshots
 from modules.environments.exceptions import Unavailable
-from modules.environments.models import Snapshot
+from modules.environments.models import Environment, Snapshot
 from modules.operations import worker
 from modules.operations.models import Operation
 from shared.actor import ActorContext, Role
@@ -64,6 +66,69 @@ def test_a_crash_after_the_snapshot_reuses_it_and_makes_no_duplicates(monkeypatc
 
     assert done.status == "succeeded"
     assert_one_clean_submission(env, box)
+
+
+@pytest.mark.parametrize("recover", ["resubmit", "unfreeze"])
+def test_edu_app_recovers_an_interrupted_snapshot_transfer(recover):
+    env, ref, box = ready_attempt()
+    source = db_of(box)
+    holder = f"snap_{uuid4().hex[:16]}"
+    prov = env_commands.provisioner
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE edu_app")
+        cursor.execute("SELECT current_user")
+        assert cursor.fetchone() == ("edu_app",)
+        op = accept(env, ref)
+        env_commands.freeze(env.student, box.uuid, box.generation, op.uuid)
+        frozen = f"{source}_frz"
+        leftover = Snapshot.objects.create(
+            environment=Environment.objects.get(uuid=box.uuid), token=op.uuid, generation=box.generation, db_name=holder
+        )
+        with prov.control() as conn:
+            prov._create_holder(conn, holder)
+            prov._copy(conn, frozen, holder)
+        prov._reassign(holder, source, holder)
+
+        if recover == "unfreeze":
+            # Сбой после возврата владельца, но до выдачи CONNECT
+            prov._return_database(frozen, source)
+            with prov.control() as conn:
+                query = sql.SQL("REVOKE CONNECT ON DATABASE {} FROM {}")
+                conn.execute(query.format(sql.Identifier(frozen), sql.Identifier(source)))
+
+        with prov.control() as conn:
+            row = conn.execute(
+                "SELECT pg_get_userbyid(datdba), has_database_privilege(%s, oid, 'CONNECT') "
+                "FROM pg_database WHERE datname = %s",
+                [source, frozen],
+            ).fetchone()
+        assert row == (source if recover == "unfreeze" else holder, False)
+
+        if recover == "resubmit":
+            with snapshots._copy_lock(leftover.environment):
+                assert run(op).status == "unknown"
+                leftover.refresh_from_db()
+                assert leftover.status == "preparing" and prov.exists(holder)
+            worker.sweep()
+            assert run(op).status == "succeeded"
+            assert_one_clean_submission(env, box)
+        else:
+            commands.fail_submit(_service(), op.uuid, "submit_failed")
+            env_commands.unfreeze(env.student, box.uuid, op.uuid)
+            assert not Submission.objects.exists()
+
+        leftover.refresh_from_db()
+        assert leftover.status == "abandoned"
+        with prov.control() as conn:
+            assert conn.execute(
+                "SELECT pg_get_userbyid(datdba), has_database_privilege(%s, oid, 'CONNECT') "
+                "FROM pg_database WHERE datname = %s",
+                [source, source],
+            ).fetchone() == (source, True)
+            assert conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", [holder]).fetchone() is None
+            assert conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [holder]).fetchone() is None
+        assert student_sql(source, "SELECT name FROM field") == [("one",)]
+        cursor.execute("RESET ROLE")
 
 
 def test_edu_app_accepts_and_finalizes_a_submission():

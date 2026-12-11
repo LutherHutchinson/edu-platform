@@ -91,6 +91,17 @@ class PostgresProvisioner(SnapshotCopier):
             self._set_login(conn, name, False)
             self._confirm_empty(conn, name, started, limits)
 
+    def has_source_access(self, name):
+        _check(name)
+        with self.control() as conn:
+            current = self._current_name(conn, name)
+            row = conn.execute(
+                "SELECT pg_get_userbyid(datdba) = %s AND has_database_privilege(%s, oid, 'CONNECT') "
+                "FROM pg_database WHERE datname = %s",
+                [name, name, current],
+            ).fetchone()
+            return bool(row and row[0])
+
     def unfreeze(self, name):
         """Возвращает имя и вход; повторный вызов безопасен."""
         _check(name)
@@ -98,6 +109,9 @@ class PostgresProvisioner(SnapshotCopier):
             if self._database_exists(conn, name + FROZEN_SUFFIX) and not self._database_exists(conn, name):
                 self._rename(conn, name + FROZEN_SUFFIX, name)
             if self._database_exists(conn, name):
+                # DROP OWNED при копировании мог отозвать CONNECT и на исходную БД
+                ident = sql.Identifier(name)
+                conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(ident, ident))
                 self._set_login(conn, name, True)
 
     def _confirm_empty(self, conn, name, started, limits):
