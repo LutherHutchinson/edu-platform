@@ -216,9 +216,13 @@ def submit(request, offering, assignment):
         revision = _revision(request)
         if request.POST.get("revision") and not revision:
             raise ValueError("invalid revision")
-        practices.submit(
-            actor, offering, assignment, attempt, _sql(request), revision, request.POST.get("submit_key", "")
-        )
+        sql = _sql(request)
+        # отправка необратима и тратит попытку
+        if not sql.strip():
+            error = "Введите запрос"
+        else:
+            practices.submit(actor, offering, assignment, attempt, sql, revision, request.POST.get("submit_key", ""))
+            return HttpResponse(headers={"HX-Refresh": "true"})
     except ValueError:
         error = BAD_REQUEST
     except AppError as err:
@@ -227,8 +231,6 @@ def submit(request, offering, assignment):
         if err.code in ("not_found", "forbidden"):
             raise Http404 from err
         error = SUBMIT_REFUSALS.get(err.code, BAD_REQUEST)
-    else:
-        return HttpResponse(headers={"HX-Refresh": "true"})
     return render(request, "workflows/practice_result.html", {"error": error})
 
 

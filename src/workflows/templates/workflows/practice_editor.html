@@ -15,7 +15,7 @@
       <button type="button" class="soft" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-target="#result" hx-disabled-elt="this"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Выполнить</button>
       <button type="button" class="quiet" hx-post="{% url 'workflows:practice_draft' offering assignment %}" hx-target="#result" hx-disabled-elt="this">Сохранить черновик</button>
       {% if submission_enabled %}
-        <button type="button" hx-post="{% url 'workflows:practice_submit' offering assignment %}" hx-target="#result" hx-disabled-elt="this">Отправить на проверку</button>
+        <button type="button" hx-post="{% url 'workflows:practice_submit' offering assignment %}" hx-target="#result" hx-disabled-elt="this" hx-confirm="Отправить работу на проверку? Изменить ответ после отправки будет нельзя.">Отправить на проверку</button>
       {% endif %}
     </p>
     <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>

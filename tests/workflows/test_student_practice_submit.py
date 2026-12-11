@@ -176,3 +176,24 @@ def test_submission_reaches_real_workers_and_shows_only_public_result(settings, 
         assert "SELECT 1 AS count" not in html and "SELECT 1 AS sum" not in html
     finally:
         app.control.purge()
+
+
+@pytest.mark.parametrize("sql", ["", " \r\n\t "])
+def test_empty_sql_is_not_submitted(practice, sql):
+    env, attempt, page = practice
+    data = {"sql": sql, "revision": "", "attempt": str(attempt.uuid), "submit_key": str(uuid4())}
+
+    response = post(signed_in(env.student), page + "/submit", data)
+
+    assert "Введите запрос" in response.content.decode()
+    assert not AttemptAnswer.objects.exists()
+    assert Attempt.objects.get().status == "in_progress"
+    assert not Operation.objects.filter(kind="assignments.submit").exists()
+
+
+def test_submit_button_asks_for_confirmation(practice):
+    env, _, page = practice
+
+    html = get(signed_in(env.student), page).content.decode()
+
+    assert 'hx-confirm="Отправить работу на проверку?' in html
