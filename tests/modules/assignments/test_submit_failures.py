@@ -5,7 +5,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from cluster_support import clean_cluster  # noqa: F401
-from django.conf import settings
+from django.db import connection, transaction
 from django.utils import timezone
 from submit_support import accept, accepted_events, fail_times, ready_attempt, run, set_due
 
@@ -13,8 +13,8 @@ from modules.assignments import commands, submitting
 from modules.assignments.exceptions import Conflict
 from modules.assignments.models import Attempt, Submission, SubmissionArtifact
 from modules.environments import commands as env_commands
-from modules.environments import maintenance
 from modules.environments import queries as environments
+from modules.environments.exceptions import Unavailable
 from modules.environments.models import Snapshot
 from modules.operations import worker
 from modules.operations.models import Operation
@@ -66,19 +66,132 @@ def test_a_crash_after_the_snapshot_reuses_it_and_makes_no_duplicates(monkeypatc
     assert_one_clean_submission(env, box)
 
 
-# F-SUB-08, AC-009-16: процесс умер после подтверждения, до разморозки
-def test_a_lost_unfreeze_after_the_commit_does_not_undo_the_submission_and_recover_thaws(monkeypatch):
+def test_edu_app_accepts_and_finalizes_a_submission():
     env, ref, box = ready_attempt()
-    fail_times(monkeypatch, env_commands, "unfreeze", 1, psycopg.OperationalError("cluster is gone"))
-    op = accept(env, ref)
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE edu_app")
+        cursor.execute("SELECT current_user")
+        assert cursor.fetchone() == ("edu_app",)
+        op = accept(env, ref)
+        done = run(op)
+        cursor.execute("RESET ROLE")
 
-    done = run(op)
-
+    row = Attempt.objects.get(uuid=ref.uuid)
+    assert row.submit_operation == op.uuid
+    assert row.submit_terms == {"late": False}
     assert done.status == "succeeded"
+    assert_one_clean_submission(env, box)
+
+
+# F-SUB-08, AC-009-16: процесс умер после подтверждения, до разморозки
+def test_reconcile_unfreezes_after_a_crash_after_submitting(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    lost = BaseException("worker stopped")
+    fail_times(monkeypatch, env_commands, "unfreeze", 1, lost)
+
+    with pytest.raises(BaseException, match="worker stopped"):
+        run(op)
     assert Submission.objects.count() == 1
     assert environments.get(env.student, box.uuid).frozen is True
-    monkeypatch.setitem(settings.SNAPSHOTS, "hold_s", 0)
-    maintenance.recover()
+    assert worker.expire(op.uuid, 1, timezone.now())
+
+    worker.sweep()
+
+    done = Operation.objects.get(uuid=op.uuid)
+    assert done.status == "succeeded"
+    assert done.attempts == 1
+    assert_one_clean_submission(env, box)
+
+
+def test_lost_unfreeze_is_retried_without_repeating_the_submission(monkeypatch):
+    env, ref, box = ready_attempt()
+    fail_times(monkeypatch, env_commands, "unfreeze", 2, psycopg.OperationalError("cluster is gone"))
+    op = accept(env, ref)
+
+    assert run(op).status == "unknown"
+    assert Submission.objects.count() == 1
+    assert environments.get(env.student, box.uuid).frozen is True
+
+    worker.sweep()
+
+    assert Operation.objects.get(uuid=op.uuid).status == "unknown"
+    assert environments.get(env.student, box.uuid).frozen is True
+
+    worker.sweep()
+
+    done = Operation.objects.get(uuid=op.uuid)
+    assert done.status == "succeeded"
+    assert done.attempts == 1
+    assert_one_clean_submission(env, box)
+
+
+class WorkerStopped(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("crash", [False, True], ids=["unfreeze-error", "worker-stopped"])
+def test_failed_submission_unfreezes_under_edu_app(monkeypatch, crash):
+    env, ref, box = ready_attempt()
+    fail_times(monkeypatch, env_commands, "snapshot", 3, psycopg.OperationalError("snapshot unavailable"))
+    err = WorkerStopped("worker stopped") if crash else psycopg.OperationalError("unfreeze unavailable")
+    fail_times(monkeypatch, env_commands, "unfreeze", 1 if crash else 2, err)
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE edu_app")
+        cursor.execute("SELECT current_user")
+        assert cursor.fetchone() == ("edu_app",)
+        op = accept(env, ref)
+
+        for _ in range(2):
+            assert run(op).status == "unknown"
+            worker.sweep()
+
+        if crash:
+            with pytest.raises(WorkerStopped):
+                run(op)
+            assert worker.expire(op.uuid, 3, timezone.now() + timedelta(seconds=1))
+        else:
+            assert run(op).status == "unknown"
+
+        assert Attempt.objects.get(uuid=ref.uuid).status == "in_progress"
+        assert environments.get(env.student, box.uuid).frozen is True
+        worker.sweep()
+
+        if not crash:
+            assert run(op).status == "unknown"
+            assert environments.get(env.student, box.uuid).frozen is True
+            worker.sweep()
+
+        done = run(op)
+        assert (done.status, done.error_code) == ("failed", "superseded")
+        assert environments.get(env.student, box.uuid).frozen is False
+        assert not Snapshot.objects.exists()
+        assert not Submission.objects.exists()
+        assert not accepted_events().exists()
+        cursor.execute("RESET ROLE")
+
+
+def test_a_new_submission_cannot_leave_the_previous_freeze_behind(monkeypatch):
+    env, ref, box = ready_attempt()
+    fail_times(monkeypatch, env_commands, "snapshot", 3, psycopg.OperationalError("snapshot unavailable"))
+    fail_times(monkeypatch, env_commands, "unfreeze", 2, Unavailable("unfreeze unavailable"))
+    old = accept(env, ref)
+
+    for _ in range(2):
+        assert run(old).status == "unknown"
+        worker.sweep()
+    assert run(old).status == "unknown"
+
+    with pytest.raises(Conflict, match="previous submission environment is still frozen"):
+        accept(env, ref, key="key-2")
+    assert Attempt.objects.get(uuid=ref.uuid).submit_operation == old.uuid
+    assert Operation.objects.filter(kind="assignments.submit").count() == 1
+    assert environments.get(env.student, box.uuid).frozen is True
+
+    new = accept(env, ref, key="key-2")
+
+    assert environments.get(env.student, box.uuid).frozen is False
+    assert run(new).status == "succeeded"
     assert_one_clean_submission(env, box)
 
 

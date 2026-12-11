@@ -51,6 +51,7 @@ from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.contracts import PRACTICE
+from modules.environments.exceptions import Unavailable as EnvironmentUnavailable
 from modules.operations import commands as operations
 from modules.operations.contracts import FAILED, Event
 from modules.operations.exceptions import IdempotencyMismatch as OperationMismatch
@@ -338,7 +339,7 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         raise Unavailable("submission is not enabled")
     with transaction.atomic():
         row = (
-            Attempt.objects.select_for_update()
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("assignment")
             .filter(uuid=attempt, user_id=actor.user_uuid)
         )
@@ -361,6 +362,12 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         # от операции отказались, но воркер мог ещё не пометить её проваленной
         if op.status == FAILED or op.uuid == row.submit_operation:
             raise Conflict("idempotency key belongs to a failed submission")
+        if row.submit_operation:
+            # Пока прежняя заморозка не снята, её токен нельзя заменить
+            try:
+                env_commands.unfreeze(actor, row.environment_id, row.submit_operation)
+            except EnvironmentUnavailable as err:
+                raise Conflict("previous submission environment is still frozen") from err
         Attempt.objects.filter(pk=row.pk).update(
             status=SUBMITTING,
             submit_accepted_at=requested,
@@ -416,7 +423,7 @@ def _require_service(actor):
 
 
 def _locked_by_operation(operation):
-    row = Attempt.objects.select_for_update().select_related("assignment", "assignment_version")
+    row = Attempt.objects.select_for_update(of=("self",)).select_related("assignment", "assignment_version")
     row = row.filter(submit_operation=operation).first()
     if row is None:
         raise NotFound("operation not found")
