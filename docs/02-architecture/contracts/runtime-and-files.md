@@ -6,7 +6,7 @@
 | ensure(owner, offering, kind, scope, template) | модули | одна Workspace и Environment на ключ; provisioning асинхронный | conflict, unavailable | AC-006-01, 02, 08, 10, 12 |
 | reset(environment, expected_generation, source) | владелец через workflow | новое поколение, старое отсекается; source: шаблон или снимок последней отправки серии, выбирает workflow | version_conflict, conflict | AC-006-03, 07, 11, 16 |
 | get_template(template) | роль content с MFA, admin с MFA | движок и версия шаблона, без init_script | forbidden, not_found | AC-010-11 |
-| catalog(environment) | владелец | TableRef(name, columns) таблиц, видимых роли среды, на момент создания базы текущего поколения; пусто, пока не прочитан | not_found | |
+| catalog(environment) | владелец | TableRef(name, columns) таблиц, видимых роли среды, на момент создания базы текущего поколения, вне схемы public с именем схемы; читается один раз, пусто, пока не прочитан или при сбое чтения | not_found | |
 | get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check видны службе проверки и преподавателю-владельцу, студенту нет | | AC-006-06; AC-010-05 |
 | freeze(environment, expected_generation, token) | workflow отправки | запрет входа на время снимка; токен задаёт вызывающий, повтор с ним безопасен; FreezeRef(token, generation) | conflict, version_conflict, unavailable | AC-009-15 |
 | unfreeze(environment, token) | workflow отправки | снимает только свою заморозку; чужой токен ничего не меняет | unavailable | AC-009-15 |

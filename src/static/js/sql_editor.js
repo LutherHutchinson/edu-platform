@@ -81,28 +81,43 @@
   box.append(list);
   area.setAttribute("aria-controls", list.id);
   let active = 0;
+  // Enter принимает подсказку, только если её выбрали стрелками, иначе он переносит строку
+  let chosen = false;
+  let typing = false;
 
-  // имена из базы задания; ключ в нижнем регистре, потому что SQL регистр без кавычек не различает
+  // имена из базы задания; вне схемы public имя приходит со схемой: shop.Items
   const tables = Object.entries(JSON.parse(document.getElementById("sql-tables")?.textContent || "{}"));
-  const schema = new Map(tables.map(([table, columns]) => [table.toLowerCase(), columns.map(quoted)]));
-  const dbNames = [...tables.map(([table]) => quoted(table)), ...[...schema.values()].flat()];
+  const columnsOf = new Map();
+  const schemaTables = new Map();
+  const dbNames = [];
 
   // имя с заглавными или пробелом PostgreSQL найдёт только в кавычках
   function quoted(name) {
     return /^[\p{Ll}_][\p{Ll}\p{N}_$]*$/u.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
   }
 
-  // столбцы таблицы, перед точкой которой стоит курсор; имя может быть псевдонимом из FROM или JOIN
-  function columnsBefore(end) {
-    const name = area.value.slice(0, end).match(/([\p{L}_][\p{L}\p{N}_$]*)\.$/u)?.[1];
-    if (!name) return null;
-    const direct = schema.get(name.toLowerCase());
+  for (const [full, columns] of tables) {
+    const [schema, table] = full.includes(".") ? full.split(/\.(.*)/s) : [null, full];
+    const shown = (schema ? `${quoted(schema)}.` : "") + quoted(table);
+    // ключ без кавычек и в нижнем регистре: так имя совпадёт с тем, что напишет студент
+    columnsOf.set(full.toLowerCase(), columns.map(quoted));
+    dbNames.push(shown, ...columns.map(quoted));
+    if (schema) schemaTables.set(schema.toLowerCase(), [...(schemaTables.get(schema.toLowerCase()) ?? []), quoted(table)]);
+  }
+
+  const NAME = `(?:"(?:[^"]|"")+"|[\\p{L}\\p{N}_$]+)`;
+  const QUALIFIER = /([\p{L}_][\p{L}\p{N}_$]*)\.$/u;
+
+  // столбцы таблицы с таким именем или псевдонимом из FROM и JOIN
+  function columnsFor(name) {
+    const direct = columnsOf.get(name.toLowerCase());
     if (direct) return direct;
     const alias = new RegExp(
-      `\\b(?:from|join)\\s+(?:[\\p{L}\\p{N}_$]+\\.)?([\\p{L}\\p{N}_$]+)\\s+(?:as\\s+)?${name.replaceAll("$", "\\$")}(?![\\p{L}\\p{N}_$])`,
+      `\\b(?:from|join)\\s+(${NAME}(?:\\.${NAME})?)\\s+(?:as\\s+)?${name.replaceAll("$", "\\$")}(?![\\p{L}\\p{N}_$])`,
       "iu",
     );
-    return schema.get(area.value.match(alias)?.[1].toLowerCase()) ?? null;
+    const table = area.value.match(alias)?.[1].replace(/"((?:[^"]|"")+)"/g, (_, inner) => inner.replaceAll('""', '"'));
+    return table && columnsOf.get(table.toLowerCase());
   }
 
   // null внутри комментария и строки: там подсказки только мешают
@@ -115,10 +130,11 @@
 
   function candidates(word) {
     const low = word.toLowerCase();
-    const columns = columnsBefore(area.selectionStart - word.length);
-    if (!columns && !word) return [];
+    const qualifier = area.value.slice(0, area.selectionStart - word.length).match(QUALIFIER)?.[1];
+    const scoped = qualifier && (columnsFor(qualifier) || schemaTables.get(qualifier.toLowerCase()));
+    if (!scoped && !word) return [];
     const found = new Map();
-    for (const item of columns ?? [...dbNames, ...otherNames(word)]) {
+    for (const item of scoped || [...dbNames, ...otherNames(word)]) {
       const key = item.replaceAll('"', "").toLowerCase();
       if (key.startsWith(low) && !found.has(key)) found.set(key, item);
     }
@@ -182,6 +198,7 @@
       }),
     );
     list.hidden = false;
+    chosen = false;
     select(0);
     place();
   }
@@ -198,19 +215,24 @@
   }
 
   area.addEventListener("input", (event) => {
+    // автопрокрутка от ввода шлёт scroll сразу после input и не должна закрывать список
+    typing = true;
+    requestAnimationFrame(() => (typing = false));
     paint();
     if (event.inputType === "insertText" || event.inputType === "deleteContentBackward") suggest();
     else close();
   });
   area.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.ctrlKey && event.code === "Space") {
       event.preventDefault();
       return suggest();
     }
     if (list.hidden || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    if (event.key === "ArrowDown") select(active + 1);
-    else if (event.key === "ArrowUp") select(active - 1);
-    else if (event.key === "Enter" || event.key === "Tab") accept(list.children[active].textContent);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      chosen = true;
+      select(active + (event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Tab" || (event.key === "Enter" && chosen)) accept(list.children[active].textContent);
     else if (event.key === "Escape") close();
     else {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) close();
@@ -225,7 +247,9 @@
   });
   area.addEventListener("blur", close);
   area.addEventListener("click", close);
-  area.addEventListener("scroll", close);
+  area.addEventListener("scroll", () => typing || close());
+  // сброс формы меняет текст без события input
+  area.form?.addEventListener("reset", () => setTimeout(paint));
   area.addEventListener("scroll", scroll);
   // браузер может восстановить текст формы уже после загрузки скрипта
   window.addEventListener("pageshow", paint);

@@ -1,14 +1,16 @@
 """Список таблиц и столбцов базы среды для подсказок редактора."""
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
 import pytest
+from django.db import DatabaseError
 from env_support import make_template, offering, student
 
 from modules.environments import commands, provisioning, queries
 from modules.environments.exceptions import NotFound
-from modules.environments.models import Environment, EnvironmentGeneration
+from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner
 from modules.operations import worker
 from modules.operations.models import Operation
@@ -56,7 +58,34 @@ def test_owner_gets_tables_and_columns_of_the_built_database():
 
     provision(ref)
 
-    assert tables(who, ref) == {"orders": ("id", "total"), "Items": ("title",)}
+    assert tables(who, ref) == {"orders": ("id", "total"), "shop.Items": ("title",)}
+
+
+def test_same_table_name_in_two_schemas_stays_apart():
+    who, ref = ensure("CREATE TABLE t (a int); CREATE SCHEMA s; CREATE TABLE s.t (b int);")
+
+    provision(ref)
+
+    assert tables(who, ref) == {"t": ("a",), "s.t": ("b",)}
+
+
+def test_catalog_is_capped_by_column_count(monkeypatch):
+    monkeypatch.setattr("modules.environments.provisioner.CATALOG_COLUMNS", 2)
+    who, ref = ensure("CREATE TABLE t (a int, b int, c int);")
+
+    provision(ref)
+
+    assert tables(who, ref) == {"t": ("a", "b")}
+
+
+def test_provisioning_twice_keeps_one_catalog():
+    who, ref = ensure()
+
+    provision(ref)
+    provision(ref)
+
+    assert EnvironmentCatalog.objects.count() == 1
+    assert "orders" in tables(who, ref)
 
 
 def test_another_student_gets_nothing():
@@ -73,6 +102,19 @@ def test_an_unread_catalog_does_not_keep_the_environment_closed(monkeypatch):
         raise psycopg.OperationalError("cluster restarted")
 
     monkeypatch.setattr(provisioning.provisioner, "catalog", broken)
+    who, ref = ensure()
+
+    provision(ref)
+
+    assert Environment.objects.get(uuid=ref.uuid).status == "ready"
+    assert tables(who, ref) == {}
+
+
+def test_any_failure_of_the_catalog_keeps_the_environment_open(monkeypatch):
+    def broken(*args, **kwargs):
+        raise DatabaseError("relation does not exist")
+
+    monkeypatch.setattr(provisioning, "EnvironmentCatalog", SimpleNamespace(objects=SimpleNamespace(filter=broken)))
     who, ref = ensure()
 
     provision(ref)

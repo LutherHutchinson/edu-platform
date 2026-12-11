@@ -1,6 +1,5 @@
 import logging
 
-import psycopg
 from django.db.models import F
 from django.db.models.functions import Now
 
@@ -81,14 +80,14 @@ def _open(gen):
 
 def _save_catalog(gen):
     """Подсказки не обязательны: без каталога среда всё равно открывается."""
-    if EnvironmentCatalog.objects.filter(generation=gen).exists():
-        return
     try:
+        if EnvironmentCatalog.objects.filter(generation=gen).exists():
+            return
         tables = provisioner.catalog(gen.db_name)
-    except psycopg.Error as err:
-        log.warning("catalog was not read: generation=%s error=%s", gen.uuid, type(err).__name__)
-        return
-    EnvironmentCatalog.objects.get_or_create(generation=gen, defaults={"tables": tables})
+        EnvironmentCatalog.objects.get_or_create(generation=gen, defaults={"tables": tables})
+    except Exception as err:
+        # миграция и код выкатываются не одним шагом, из-за подсказок среда не должна стать failed
+        log.warning("catalog was not saved: generation=%s error=%s", gen.uuid, type(err).__name__)
 
 
 def _mark(gen, status, current):

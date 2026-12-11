@@ -49,20 +49,20 @@ class PostgresProvisioner(SnapshotCopier):
             conn.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
 
     def catalog(self, name):
-        """{таблица: [столбцы]} из того, что видно самой роли среды."""
+        """{таблица: [столбцы]} из того, что видно самой роли среды; вне схемы public имя идёт со схемой."""
         _check(name)
         with self.control(name, user=name, password=role_password(name)) as conn:
             # в восстановленной базе студент мог завести свои операторы в search_path
             conn.execute("SET search_path TO pg_catalog")
             rows = conn.execute(
-                "SELECT table_name, column_name FROM information_schema.columns"
+                "SELECT table_schema, table_name, column_name FROM information_schema.columns"
                 " WHERE table_schema NOT IN ('pg_catalog', 'information_schema')"
                 " ORDER BY table_schema, table_name, ordinal_position LIMIT %s",
                 [CATALOG_COLUMNS],
             ).fetchall()
         tables = {}
-        for table, column in rows:
-            tables.setdefault(table, []).append(column)
+        for schema, table, column in rows:
+            tables.setdefault(table if schema == "public" else f"{schema}.{table}", []).append(column)
         return tables
 
     def drop(self, name):
