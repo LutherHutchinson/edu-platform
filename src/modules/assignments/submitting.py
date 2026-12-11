@@ -6,6 +6,7 @@ from modules.assignments.exceptions import NotFound, ValidationError
 from modules.assignments.models import Attempt, Submission
 from modules.environments import commands as environments
 from modules.environments import queries as env_queries
+from modules.environments.exceptions import Busy
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
@@ -24,7 +25,7 @@ def run(ref, attempt=1, beat=None):
         raise HandlerFailed("superseded")
     owner = _owner(row)
     if row.status == IN_PROGRESS:
-        _unfreeze_after_failure(owner, row, ref.uuid)
+        _unfreeze(owner, row, ref.uuid)
         raise HandlerFailed("superseded")
     if row.status == SUBMITTED:
         sub = row.submission
@@ -35,13 +36,16 @@ def run(ref, attempt=1, beat=None):
             code = "snapshot_refused" if isinstance(err, ValidationError) else "environment_missing"
             _give_up(owner, row, ref.uuid, code)
             raise HandlerFailed(code) from err
+        except Busy:
+            # копию строит другой процесс: попытку это не тратит, доставка повторится
+            raise
         except Exception as err:
             if attempt >= SUBMIT_ATTEMPTS:
                 _give_up(owner, row, ref.uuid, "submit_failed")
                 raise HandlerFailed("submit_failed") from err
             raise
     # Если разморозка не подтверждена, sweeper повторит её без новой отправки
-    environments.unfreeze(owner, row.environment_id, ref.uuid)
+    _unfreeze(owner, row, ref.uuid)
     return str(sub.uuid)
 
 
@@ -50,7 +54,7 @@ def reconcile(ref):
     if found is None:
         return Outcome(NOT_DONE)
     row = found.attempt
-    environments.unfreeze(_owner(row), row.environment_id, ref.uuid)
+    _unfreeze(_owner(row), row, ref.uuid)
     return Outcome(DONE, str(found.uuid))
 
 
@@ -63,10 +67,10 @@ def _submit(owner, row, token):
 
 def _give_up(owner, row, token, code):
     commands.fail_submit(_service(), token, code)
-    _unfreeze_after_failure(owner, row, token)
+    _unfreeze(owner, row, token)
 
 
-def _unfreeze_after_failure(owner, row, token):
+def _unfreeze(owner, row, token):
     try:
         environments.unfreeze(owner, row.environment_id, token)
     except NotFound:

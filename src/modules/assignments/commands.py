@@ -51,6 +51,7 @@ from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
 from modules.environments.contracts import PRACTICE
+from modules.environments.exceptions import Busy as EnvironmentBusy
 from modules.environments.exceptions import Unavailable as EnvironmentUnavailable
 from modules.operations import commands as operations
 from modules.operations.contracts import FAILED, Event
@@ -337,6 +338,7 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
     submit.check_input(expected_revision, idempotency_key)
     if not settings.SUBMIT_WITH_DB_ENABLED:
         raise Unavailable("submission is not enabled")
+    released = _release_previous_freeze(actor, attempt)
     with transaction.atomic():
         row = (
             Attempt.objects.select_for_update(of=("self",))
@@ -362,12 +364,8 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         # от операции отказались, но воркер мог ещё не пометить её проваленной
         if op.status == FAILED or op.uuid == row.submit_operation:
             raise Conflict("idempotency key belongs to a failed submission")
-        if row.submit_operation:
-            # Пока прежняя заморозка не снята, её токен нельзя заменить
-            try:
-                env_commands.unfreeze(actor, row.environment_id, row.submit_operation)
-            except EnvironmentUnavailable as err:
-                raise Conflict("previous submission environment is still frozen") from err
+        if row.submit_operation != released:
+            raise Conflict("submission state was changed, retry")
         Attempt.objects.filter(pk=row.pk).update(
             status=SUBMITTING,
             submit_accepted_at=requested,
@@ -380,6 +378,25 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
         data = {"revision": revision, "operation_uuid": str(op.uuid)}
         audit.record(actor, "attempt.submit_accepted", ObjectRef(ATTEMPT, row.uuid), "запрос отправки принят", data)
     return op
+
+
+def _release_previous_freeze(actor, attempt):
+    """Снимает заморозку отвергнутой отправки до транзакции: обращение к кластеру не держит блокировку попытки.
+
+    Возвращает токен, который снят (или None); внутри транзакции он сверяется с актуальным.
+    """
+    row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid, status=IN_PROGRESS).first()
+    if row is None or not row.submit_operation:
+        return None
+    # Пока прежняя заморозка не снята, её токен нельзя заменить
+    try:
+        env_commands.unfreeze(actor, row.environment_id, row.submit_operation)
+    except NotFound:
+        # среды уже нет, снимать нечего
+        pass
+    except (EnvironmentUnavailable, EnvironmentBusy) as err:
+        raise Conflict("previous submission environment is still frozen") from err
+    return row.submit_operation
 
 
 def complete_submit(actor, operation, manifest):

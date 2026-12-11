@@ -11,7 +11,8 @@ from psycopg import sql
 from submit_support import accept, accepted_events, fail_times, ready_attempt, run, set_due, student_sql
 
 from modules.assignments import commands, submitting
-from modules.assignments.exceptions import Conflict
+from modules.assignments.contracts import SUBMIT_ATTEMPTS
+from modules.assignments.exceptions import Conflict, NotFound
 from modules.assignments.models import Attempt, Submission, SubmissionArtifact
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
@@ -89,6 +90,8 @@ def test_edu_app_recovers_an_interrupted_snapshot_transfer(recover):
             prov._copy(conn, frozen, holder)
         prov._reassign(holder, source, holder)
 
+        # живую копию не трогаем, пока не истекли таймауты её шагов
+        Snapshot.objects.filter(pk=leftover.pk).update(updated_at=timezone.now() - timedelta(hours=1))
         if recover == "unfreeze":
             # Сбой после возврата владельца, но до выдачи CONNECT
             prov._return_database(frozen, source)
@@ -330,4 +333,149 @@ def test_a_redelivery_of_an_old_operation_after_a_new_submission_does_not_touch_
 
 
 def _broken(source, snap):
+    raise psycopg.OperationalError("cluster is gone")
+
+
+def _fail_in_turn(monkeypatch, errors):
+    real = env_commands.unfreeze
+    queue = list(errors)
+
+    def wrapper(*args, **kwargs):
+        if queue:
+            raise queue.pop(0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(env_commands, "unfreeze", wrapper)
+
+
+def test_a_vanished_environment_does_not_stop_the_submission_from_finishing(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    fail_times(monkeypatch, env_commands, "unfreeze", 1, NotFound("environment is gone"))
+
+    assert run(op).status == "succeeded"
+    assert Submission.objects.count() == 1
+
+
+def test_reconcile_finishes_when_the_environment_vanished_after_the_submission(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    _fail_in_turn(monkeypatch, [psycopg.OperationalError("cluster is gone"), NotFound("environment is gone")])
+
+    assert run(op).status == "unknown"
+    worker.sweep()
+
+    assert Operation.objects.get(uuid=op.uuid).status == "succeeded"
+    assert Submission.objects.count() == 1
+
+
+def test_a_new_request_is_accepted_when_the_old_environment_vanished(monkeypatch):
+    env, ref, _ = ready_attempt()
+    old = accept(env, ref)
+    commands.fail_submit(_service(), old.uuid, "submit_failed")
+    fail_times(monkeypatch, env_commands, "unfreeze", 1, NotFound("environment is gone"))
+
+    new = accept(env, ref, 1, "key-2")
+
+    assert Attempt.objects.get(uuid=ref.uuid).submit_operation == new.uuid
+
+
+def test_the_old_freeze_is_released_outside_the_attempt_transaction(monkeypatch):
+    env, ref, _ = ready_attempt()
+    old = accept(env, ref)
+    commands.fail_submit(_service(), old.uuid, "submit_failed")
+    real = env_commands.unfreeze
+    seen = []
+
+    def spy(*args, **kwargs):
+        # внутри atomic у принятия запроса был бы savepoint
+        seen.append(bool(connection.savepoint_ids))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(env_commands, "unfreeze", spy)
+    accept(env, ref, 1, "key-2")
+
+    assert seen == [False]
+
+
+def test_a_busy_copy_lock_does_not_use_up_submit_attempts():
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    row = Environment.objects.get(uuid=box.uuid)
+
+    with snapshots._copy_lock(row):
+        with pytest.raises(Conflict):
+            submitting.run(op, attempt=SUBMIT_ATTEMPTS)
+
+    assert Attempt.objects.get(uuid=ref.uuid).status == "submitting"
+    assert submitting.run(op, attempt=1)
+
+
+def test_a_fresh_unfinished_copy_is_not_abandoned_by_a_retry():
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    env_commands.freeze(env.student, box.uuid, box.generation, op.uuid)
+    leftover = Snapshot.objects.create(
+        environment=Environment.objects.get(uuid=box.uuid),
+        token=op.uuid,
+        generation=box.generation,
+        db_name=f"snap_{uuid4().hex[:16]}",
+    )
+
+    assert run(op).status == "unknown"
+    leftover.refresh_from_db()
+    assert leftover.status == "preparing"
+
+    Snapshot.objects.filter(pk=leftover.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+    worker.sweep()
+
+    assert run(op).status == "succeeded"
+    leftover.refresh_from_db()
+    assert leftover.status == "abandoned"
+
+
+def test_a_failed_unfreeze_keeps_the_abandonment_of_the_copy(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    env_commands.freeze(env.student, box.uuid, box.generation, op.uuid)
+    leftover = Snapshot.objects.create(
+        environment=Environment.objects.get(uuid=box.uuid),
+        token=op.uuid,
+        generation=box.generation,
+        db_name=f"snap_{uuid4().hex[:16]}",
+    )
+    Snapshot.objects.filter(pk=leftover.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+    prov = env_commands.provisioner
+    monkeypatch.setattr(prov, "has_source_access", lambda name: False)
+    monkeypatch.setattr(prov, "unfreeze", _broken_unfreeze)
+
+    with pytest.raises(Unavailable):
+        env_commands.unfreeze(env.student, box.uuid, op.uuid)
+
+    leftover.refresh_from_db()
+    assert leftover.status == "abandoned"
+
+
+def test_a_cluster_error_while_abandoning_is_reported_as_unavailable(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    env_commands.freeze(env.student, box.uuid, box.generation, op.uuid)
+    leftover = Snapshot.objects.create(
+        environment=Environment.objects.get(uuid=box.uuid),
+        token=op.uuid,
+        generation=box.generation,
+        db_name=f"snap_{uuid4().hex[:16]}",
+    )
+    Snapshot.objects.filter(pk=leftover.pk).update(updated_at=timezone.now() - timedelta(hours=1))
+    monkeypatch.setattr(env_commands.provisioner, "drop", _broken_drop)
+
+    with pytest.raises(Unavailable):
+        env_commands.snapshot(env.student, box.uuid, op.uuid)
+
+
+def _broken_unfreeze(name):
+    raise psycopg.OperationalError("cluster is gone")
+
+
+def _broken_drop(name):
     raise psycopg.OperationalError("cluster is gone")
