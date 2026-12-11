@@ -24,7 +24,11 @@ def relay_events():
 # сбой потребителя повторяется: сообщение в outbox уже отмечено опубликованным
 @shared_task(name="operations.deliver_event", autoretry_for=(Exception,), retry_backoff=True, max_retries=5)
 def deliver_event(event_id, event_type, payload):
-    worker.deliver(UUID(event_id), event_type, payload)
+    try:
+        worker.deliver(UUID(event_id), event_type, payload)
+    except Exception:
+        # Celery пишет текст исключения при повторе и после исчерпания попыток
+        raise RuntimeError("event delivery failed") from None
 
 
 def _send(row):
