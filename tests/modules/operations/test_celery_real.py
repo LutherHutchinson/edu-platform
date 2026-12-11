@@ -1,5 +1,6 @@
 """G1-08 на настоящих PostgreSQL, Redis и Celery-воркере: eager-режим не используется."""
 
+import logging
 from contextlib import contextmanager
 from datetime import timedelta
 from time import monotonic, sleep
@@ -16,8 +17,8 @@ from redis import Redis
 from config.celery import app
 from modules.operations import commands, registry, worker
 from modules.operations.contracts import DONE, NOT_DONE, Event, Outcome
-from modules.operations.models import OutboxMessage
-from modules.operations.tasks import execute_operation, relay_events
+from modules.operations.models import InboxMessage, OutboxMessage
+from modules.operations.tasks import deliver_event, execute_operation, relay_events
 
 pytestmark = pytest.mark.usefixtures("committed")
 
@@ -39,8 +40,8 @@ def queue_length():
 
 
 @contextmanager
-def running_worker():
-    with start_worker(app, perform_ping_check=False, loglevel="WARNING"):
+def running_worker(loglevel="WARNING"):
+    with start_worker(app, perform_ping_check=False, loglevel=loglevel):
         yield
 
 
@@ -172,3 +173,64 @@ def test_event_lost_with_the_queue_is_republished_from_postgres():
 
     assert seen == [event_id]
     assert OutboxMessage.objects.get(event_id=event_id).delivered_at is not None
+
+
+# F-OPS-19
+@pytest.mark.parametrize("exhausted", [False, True], ids=["retry", "exhausted"])
+def test_subscriber_errors_are_retried_without_logging_the_exception(exhausted, caplog):
+    name = f"evt.{uuid4().hex[:8]}"
+    marker = f"synthetic-{uuid4().hex}"
+    received = []
+
+    def consumer(event_id, payload):
+        received.append(event_id)
+        if exhausted or len(received) == 1:
+            raise RuntimeError(marker)
+
+    registry.subscribe(name, "grader", consumer)
+    with transaction.atomic():
+        event_id = commands.publish(WHO, Event(name, {}))
+
+    trace = logging.getLogger("celery.app.trace")
+    with running_worker("INFO"), caplog.at_level(logging.INFO, logger=trace.name):
+        trace.addHandler(caplog.handler)
+        try:
+            job = deliver_event.apply_async(args=(str(event_id), name, {}), retries=5 if exhausted else 0)
+            end = monotonic() + 15
+            while monotonic() < end:
+                if exhausted:
+                    done = any(str(job.id) in msg and "raised unexpected" in msg for msg in caplog.messages)
+                else:
+                    done = OutboxMessage.objects.filter(event_id=event_id, delivered_at__isnull=False).exists()
+                if done:
+                    break
+                sleep(0.05)
+            else:
+                pytest.fail("deliver_event did not finish")
+        finally:
+            trace.removeHandler(caplog.handler)
+
+    messages = [message for message in caplog.messages if str(job.id) in message]
+    assert any("retry:" in message for message in messages) is not exhausted
+    assert received == [event_id] * (1 if exhausted else 2)
+    assert InboxMessage.objects.filter(event_id=event_id, consumer="grader").exists() is not exhausted
+    assert (OutboxMessage.objects.get(event_id=event_id).delivered_at is None) is exhausted
+    assert marker not in caplog.text
+
+
+def test_failed_delivery_logs_the_event_and_the_error_class_only(caplog):
+    name = f"evt.{uuid4().hex[:8]}"
+    marker = f"synthetic-{uuid4().hex}"
+
+    def consumer(event_id, payload):
+        raise ValueError(marker)
+
+    registry.subscribe(name, "grader", consumer)
+    with transaction.atomic():
+        event_id = commands.publish(WHO, Event(name, {}))
+
+    with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError, match="event delivery failed"):
+        deliver_event.run(str(event_id), name, {})
+
+    assert f"event={event_id} type={name} error=ValueError" in caplog.text
+    assert marker not in caplog.text
