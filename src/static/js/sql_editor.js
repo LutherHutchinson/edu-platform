@@ -17,6 +17,8 @@
      text then time timestamp timestamptz to transaction trigger true truncate unbounded union unique update using
      uuid vacuum values varchar view when where window with`.split(/\s+/),
   );
+  const FUNCTIONS = `abs array_agg avg coalesce concat count date_trunc dense_rank extract greatest json_agg lag lead
+    least length lower max min now nullif rank round row_number string_agg substring sum trim upper`.split(/\s+/);
   // после этих слов имя со скобкой это таблица, а не функция
   const TABLE_AFTER = new Set(["into", "table", "references", "exists"]);
   // комментарий, строка, имя в кавычках, число, слово
@@ -71,7 +73,130 @@
     scroll();
   }
 
-  area.addEventListener("input", paint);
+  const list = document.createElement("ul");
+  list.id = "sql-hints";
+  list.className = "code-hints";
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  box.append(list);
+  area.setAttribute("aria-controls", list.id);
+  let active = 0;
+
+  function prefix() {
+    const head = area.value.slice(0, area.selectionStart);
+    const last = [...head.matchAll(TOKEN)].pop();
+    // внутри комментария и строки подсказки только мешают
+    if (last && last.index + last[0].length === head.length && (last[1] || last[2] || last[4])) return "";
+    return head.match(/[\p{L}_][\p{L}\p{N}_$]*$/u)?.[0] ?? "";
+  }
+
+  function candidates(word) {
+    const low = word.toLowerCase();
+    const upper = word === word.toUpperCase();
+    // имена таблиц и столбцов берём из самого запроса, схему задания редактор не знает
+    const names = area.value.slice(0, area.selectionStart - word.length) + " " + area.value.slice(area.selectionStart);
+    const own = [...names.matchAll(TOKEN)].map((match) => match[6]).filter(Boolean);
+    const common = [...KEYWORDS, ...FUNCTIONS].map((item) => (upper ? item.toUpperCase() : item));
+    const found = new Map();
+    for (const item of [...own, ...common]) {
+      const key = item.toLowerCase();
+      if (key.startsWith(low) && !found.has(key)) found.set(key, item);
+    }
+    // слово уже набрано целиком: Enter должен переносить строку
+    return found.has(low) ? [] : [...found.values()].slice(0, 8);
+  }
+
+  function close() {
+    list.hidden = true;
+    area.removeAttribute("aria-activedescendant");
+  }
+
+  function select(index) {
+    const items = [...list.children];
+    active = (index + items.length) % items.length;
+    items.forEach((item, i) => item.setAttribute("aria-selected", i === active));
+    area.setAttribute("aria-activedescendant", items[active].id);
+  }
+
+  // координаты курсора берём из слоя подсветки: там тот же текст с теми же переносами
+  function caret() {
+    const walker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    let left = area.selectionStart;
+    let node = walker.nextNode();
+    while (node && left > node.length) {
+      left -= node.length;
+      node = walker.nextNode();
+    }
+    const range = document.createRange();
+    range.setStart(node, left);
+    return range.getBoundingClientRect();
+  }
+
+  function place() {
+    const at = caret();
+    const outer = box.getBoundingClientRect();
+    list.style.top = `${at.bottom - outer.top + 2}px`;
+    list.style.left = `${Math.max(0, Math.min(at.left - outer.left, outer.width - list.offsetWidth))}px`;
+  }
+
+  function suggest() {
+    const word = prefix();
+    const words = word && box.classList.contains("painted") && !area.readOnly ? candidates(word) : [];
+    if (!words.length) return close();
+    list.replaceChildren(
+      ...words.map((text, i) => {
+        const item = document.createElement("li");
+        item.id = `sql-hint-${i}`;
+        item.setAttribute("role", "option");
+        item.textContent = text;
+        return item;
+      }),
+    );
+    list.hidden = false;
+    select(0);
+    place();
+  }
+
+  function accept(text) {
+    const end = area.selectionStart;
+    area.setSelectionRange(end - prefix().length, end);
+    // execCommand устарел, но только он сохраняет отмену через Ctrl+Z
+    if (!document.execCommand("insertText", false, text)) {
+      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
+      paint();
+    }
+    close();
+  }
+
+  area.addEventListener("input", (event) => {
+    paint();
+    if (event.inputType === "insertText" || event.inputType === "deleteContentBackward") suggest();
+    else close();
+  });
+  area.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.code === "Space") {
+      event.preventDefault();
+      return suggest();
+    }
+    if (list.hidden || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.key === "ArrowDown") select(active + 1);
+    else if (event.key === "ArrowUp") select(active - 1);
+    else if (event.key === "Enter" || event.key === "Tab") accept(list.children[active].textContent);
+    else if (event.key === "Escape") close();
+    else {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) close();
+      return;
+    }
+    event.preventDefault();
+  });
+  // mousedown, чтобы поле не успело потерять фокус
+  list.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    if (event.target.matches("li")) accept(event.target.textContent);
+  });
+  area.addEventListener("blur", close);
+  area.addEventListener("click", close);
+  area.addEventListener("scroll", close);
   area.addEventListener("scroll", scroll);
   // браузер может восстановить текст формы уже после загрузки скрипта
   window.addEventListener("pageshow", paint);

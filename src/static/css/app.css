@@ -2307,6 +2307,32 @@ body.special {
   caret-color: var(--tx);
 }
 
+.code-hints {
+  position: absolute;
+  z-index: 5;
+  min-width: 160px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surf);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  font: 13px/1.5 "JetBrains Mono", ui-monospace, monospace;
+}
+
+.code-hints li {
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.code-hints li[aria-selected="true"] {
+  background: var(--acs);
+  color: var(--act);
+}
+
 .editor .actions {
   display: flex;
   flex-wrap: wrap;
