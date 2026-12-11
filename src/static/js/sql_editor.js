@@ -82,28 +82,57 @@
   area.setAttribute("aria-controls", list.id);
   let active = 0;
 
+  // имена из базы задания; ключ в нижнем регистре, потому что SQL регистр без кавычек не различает
+  const tables = Object.entries(JSON.parse(document.getElementById("sql-tables")?.textContent || "{}"));
+  const schema = new Map(tables.map(([table, columns]) => [table.toLowerCase(), columns.map(quoted)]));
+  const dbNames = [...tables.map(([table]) => quoted(table)), ...[...schema.values()].flat()];
+
+  // имя с заглавными или пробелом PostgreSQL найдёт только в кавычках
+  function quoted(name) {
+    return /^[\p{Ll}_][\p{Ll}\p{N}_$]*$/u.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+  }
+
+  // столбцы таблицы, перед точкой которой стоит курсор; имя может быть псевдонимом из FROM или JOIN
+  function columnsBefore(end) {
+    const name = area.value.slice(0, end).match(/([\p{L}_][\p{L}\p{N}_$]*)\.$/u)?.[1];
+    if (!name) return null;
+    const direct = schema.get(name.toLowerCase());
+    if (direct) return direct;
+    const alias = new RegExp(
+      `\\b(?:from|join)\\s+(?:[\\p{L}\\p{N}_$]+\\.)?([\\p{L}\\p{N}_$]+)\\s+(?:as\\s+)?${name.replaceAll("$", "\\$")}(?![\\p{L}\\p{N}_$])`,
+      "iu",
+    );
+    return schema.get(area.value.match(alias)?.[1].toLowerCase()) ?? null;
+  }
+
+  // null внутри комментария и строки: там подсказки только мешают
   function prefix() {
     const head = area.value.slice(0, area.selectionStart);
     const last = [...head.matchAll(TOKEN)].pop();
-    // внутри комментария и строки подсказки только мешают
-    if (last && last.index + last[0].length === head.length && (last[1] || last[2] || last[4])) return "";
+    if (last && last.index + last[0].length === head.length && (last[1] || last[2] || last[4])) return null;
     return head.match(/[\p{L}_][\p{L}\p{N}_$]*$/u)?.[0] ?? "";
   }
 
   function candidates(word) {
     const low = word.toLowerCase();
-    const upper = word === word.toUpperCase();
-    // имена таблиц и столбцов берём из самого запроса, схему задания редактор не знает
-    const names = area.value.slice(0, area.selectionStart - word.length) + " " + area.value.slice(area.selectionStart);
-    const own = [...names.matchAll(TOKEN)].map((match) => match[6]).filter(Boolean);
-    const common = [...KEYWORDS, ...FUNCTIONS].map((item) => (upper ? item.toUpperCase() : item));
+    const columns = columnsBefore(area.selectionStart - word.length);
+    if (!columns && !word) return [];
     const found = new Map();
-    for (const item of [...own, ...common]) {
-      const key = item.toLowerCase();
+    for (const item of columns ?? [...dbNames, ...otherNames(word)]) {
+      const key = item.replaceAll('"', "").toLowerCase();
       if (key.startsWith(low) && !found.has(key)) found.set(key, item);
     }
     // слово уже набрано целиком: Enter должен переносить строку
     return found.has(low) ? [] : [...found.values()].slice(0, 8);
+  }
+
+  // слова из самого запроса, затем язык
+  function otherNames(word) {
+    const upper = word === word.toUpperCase();
+    const rest = area.value.slice(0, area.selectionStart - word.length) + " " + area.value.slice(area.selectionStart);
+    const own = [...rest.matchAll(TOKEN)].map((match) => match[6]).filter(Boolean);
+    const common = [...KEYWORDS, ...FUNCTIONS].map((item) => (upper ? item.toUpperCase() : item));
+    return [...own, ...common];
   }
 
   function close() {
@@ -141,7 +170,7 @@
 
   function suggest() {
     const word = prefix();
-    const words = word && box.classList.contains("painted") && !area.readOnly ? candidates(word) : [];
+    const words = word !== null && box.classList.contains("painted") && !area.readOnly ? candidates(word) : [];
     if (!words.length) return close();
     list.replaceChildren(
       ...words.map((text, i) => {
@@ -159,7 +188,7 @@
 
   function accept(text) {
     const end = area.selectionStart;
-    area.setSelectionRange(end - prefix().length, end);
+    area.setSelectionRange(end - (prefix()?.length ?? 0), end);
     // execCommand устарел, но только он сохраняет отмену через Ctrl+Z
     if (!document.execCommand("insertText", false, text)) {
       area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");

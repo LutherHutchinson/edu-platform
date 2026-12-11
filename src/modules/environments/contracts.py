@@ -41,6 +41,14 @@ class EnvironmentRef:
 
 
 @dataclass(frozen=True)
+class TableRef:
+    """Имена таблицы и её столбцов для подсказок редактора."""
+
+    name: str
+    columns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class FreezeRef:
     token: UUID
     generation: int

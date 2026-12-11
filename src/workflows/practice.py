@@ -32,6 +32,7 @@ def practice_page(actor, offering, assignment):
     used = attempt.ref.number if attempt else 0
     # незавершённую попытку продолжают, новую дают только после отправленной
     fresh = attempt is None or attempt.ref.status == SUBMITTED
+    database = attempt and _database(actor, attempt)
     return {
         "offering": offering,
         "assignment": assignment,
@@ -45,9 +46,15 @@ def practice_page(actor, offering, assignment):
         "can_start": is_open and fresh and used < statement.max_attempts,
         "draft": attempt and attempt.drafts.get(SLOT),
         "editable": is_open and attempt is not None and attempt.ref.status == IN_PROGRESS,
-        "database": attempt and _database(actor, attempt),
+        "database": database,
+        "tables": _tables(actor, attempt) if database == "ready" else {},
         "run_key": uuid4(),
     }
+
+
+def _tables(actor, attempt):
+    refs = environments.catalog(actor, attempt.ref.environment_uuid)
+    return {ref.name: list(ref.columns) for ref in refs}
 
 
 def database_state(actor, offering, assignment):

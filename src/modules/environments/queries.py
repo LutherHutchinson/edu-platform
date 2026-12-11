@@ -1,11 +1,20 @@
 from modules.environments.access import owned
-from modules.environments.contracts import READY, SNAPSHOT_READY, EnvTarget, TemplateRef
+from modules.environments.contracts import READY, SNAPSHOT_READY, EnvTarget, TableRef, TemplateRef
 from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
-from modules.environments.models import EnvironmentGeneration, EnvironmentTemplate, Snapshot
+from modules.environments.models import EnvironmentCatalog, EnvironmentGeneration, EnvironmentTemplate, Snapshot
 
 
 def get(actor, environment):
     return owned(actor, environment).to_ref()
+
+
+def catalog(actor, environment):
+    """Таблицы текущего поколения своей среды; пусто, пока база не создана."""
+    env = owned(actor, environment)
+    row = EnvironmentCatalog.objects.filter(
+        generation__environment=env, generation__number=env.current_generation
+    ).first()
+    return tuple(TableRef(name, tuple(columns)) for name, columns in row.tables.items()) if row else ()
 
 
 def target(actor, environment, expected_generation):

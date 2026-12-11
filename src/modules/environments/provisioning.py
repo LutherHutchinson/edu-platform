@@ -1,8 +1,11 @@
+import logging
+
+import psycopg
 from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
-from modules.environments.models import Environment, EnvironmentGeneration
+from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
 from modules.environments.provisioner import provisioner
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, NOT_DONE, Outcome
@@ -13,6 +16,7 @@ DROP = "environments.drop"
 SNAPSHOT = "environments.snapshot"
 # после этого числа неудачных попыток среда объявляется failed и ждёт сброса
 MAX_ATTEMPTS = 3
+log = logging.getLogger(__name__)
 
 
 def register_kinds():
@@ -66,12 +70,25 @@ def _build(gen):
 
 def _open(gen):
     """Среда открывается, только если это её текущее поколение; устаревшая база сносится."""
+    _save_catalog(gen)
     if _mark(gen, READY, (PROVISIONING, RESETTING)):
         return "ready"
     if Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status=READY).exists():
         return "ready"
     provisioner.drop(gen.db_name)
     return "stale"
+
+
+def _save_catalog(gen):
+    """Подсказки не обязательны: без каталога среда всё равно открывается."""
+    if EnvironmentCatalog.objects.filter(generation=gen).exists():
+        return
+    try:
+        tables = provisioner.catalog(gen.db_name)
+    except psycopg.Error as err:
+        log.warning("catalog was not read: generation=%s error=%s", gen.uuid, type(err).__name__)
+        return
+    EnvironmentCatalog.objects.get_or_create(generation=gen, defaults={"tables": tables})
 
 
 def _mark(gen, status, current):

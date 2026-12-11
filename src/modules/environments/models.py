@@ -148,3 +148,11 @@ class Snapshot(models.Model):
 
     def to_ref(self):
         return SnapshotRef(self.uuid, self.generation, self.size, self.environment.uuid)
+
+
+class EnvironmentCatalog(models.Model):
+    """Таблицы и столбцы свежесозданной базы; отдельной записью, чтобы поколение оставалось неизменяемым."""
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    generation = models.OneToOneField(EnvironmentGeneration, on_delete=models.PROTECT, related_name="catalog")
+    tables = models.JSONField(default=dict)

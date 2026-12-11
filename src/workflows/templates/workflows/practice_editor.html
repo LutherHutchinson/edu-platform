@@ -1,3 +1,4 @@
+{{ tables|json_script:"sql-tables" }}
 <form id="solution" class="editor" method="post">
   {% csrf_token %}
   <input type="hidden" name="revision" value="{{ draft.revision|default_if_none:'' }}" id="revision">
