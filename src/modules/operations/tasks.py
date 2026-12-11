@@ -1,9 +1,12 @@
+import logging
 from uuid import UUID
 
 from celery import shared_task
 
 from modules.operations import worker
 from modules.operations.relay import relay_outbox
+
+log = logging.getLogger(__name__)
 
 
 @shared_task(name="operations.execute")
@@ -26,8 +29,9 @@ def relay_events():
 def deliver_event(event_id, event_type, payload):
     try:
         worker.deliver(UUID(event_id), event_type, payload)
-    except Exception:
-        # Celery пишет текст исключения при повторе и после исчерпания попыток
+    except Exception as err:
+        # Celery пишет текст исключения при повторе и после исчерпания попыток, поэтому в лог идёт только класс
+        log.warning("event delivery failed: event=%s type=%s error=%s", event_id, event_type, type(err).__name__)
         raise RuntimeError("event delivery failed") from None
 
 

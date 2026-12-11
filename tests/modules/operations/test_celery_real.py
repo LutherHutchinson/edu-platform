@@ -216,3 +216,21 @@ def test_subscriber_errors_are_retried_without_logging_the_exception(exhausted, 
     assert InboxMessage.objects.filter(event_id=event_id, consumer="grader").exists() is not exhausted
     assert (OutboxMessage.objects.get(event_id=event_id).delivered_at is None) is exhausted
     assert marker not in caplog.text
+
+
+def test_failed_delivery_logs_the_event_and_the_error_class_only(caplog):
+    name = f"evt.{uuid4().hex[:8]}"
+    marker = f"synthetic-{uuid4().hex}"
+
+    def consumer(event_id, payload):
+        raise ValueError(marker)
+
+    registry.subscribe(name, "grader", consumer)
+    with transaction.atomic():
+        event_id = commands.publish(WHO, Event(name, {}))
+
+    with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError, match="event delivery failed"):
+        deliver_event.run(str(event_id), name, {})
+
+    assert f"event={event_id} type={name} error=ValueError" in caplog.text
+    assert marker not in caplog.text
