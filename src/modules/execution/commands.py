@@ -6,7 +6,7 @@ from modules.audit.contracts import EXECUTION, SQL_SESSION, ObjectRef
 from modules.environments import queries as environments
 from modules.environments.contracts import CHECK
 from modules.execution import jobs, sessions
-from modules.execution.contracts import ASSESSMENT, EXPIRED, FINAL, LOST, OPEN
+from modules.execution.contracts import ASSESSMENT, EXPIRED, FINAL, LOST, OPEN, input_error
 from modules.execution.exceptions import (
     Conflict,
     IdempotencyMismatch,
@@ -19,17 +19,9 @@ from modules.execution.exceptions import (
 from modules.execution.models import ExecutionJob, SQLSession
 from modules.execution.runner import RunnerUnavailable, client
 
-KEY_LIMIT = 128
-# меньше предела тела запроса runner (1 МБ): JSON раздувает управляющие символы
-SQL_LIMIT = 100_000
 # коды, после которых runner точно не начинал исполнение
 REFUSALS = (400, 401, 403, 404, 409, 413, 429)
 SESSION_LOSS = {"session_expired": EXPIRED, "session_unavailable": LOST, "not_found": LOST}
-
-
-def check_run(sql, idempotency_key):
-    """Отказ по вводу без запуска: вызывающему он нужен до действий, которые нельзя отменить."""
-    _check(sql, None, idempotency_key)
 
 
 def run(actor, environment, expected_generation, sql, session, idempotency_key):
@@ -135,12 +127,8 @@ def _refused(job, reply, sess):
 
 
 def _check(sql, session, key):
-    if not isinstance(sql, str) or not sql.strip() or "\x00" in sql:
-        raise ValidationError("sql is required")
-    if len(sql.encode()) > SQL_LIMIT:
-        raise ValidationError("sql is too long")
-    if not isinstance(key, str) or not key.strip() or len(key) > KEY_LIMIT:
-        raise ValidationError("idempotency key is required")
+    if error := input_error(sql, key):
+        raise ValidationError(error)
     return None if session is None else jobs.as_uuid(session)
 
 

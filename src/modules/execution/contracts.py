@@ -24,6 +24,21 @@ FINAL = (SUCCEEDED, SQL_ERROR, INFRA_ERROR, CANCELLED)
 # unknown сверяется с runner, пока тот не назовёт исход
 OPEN_STATUSES = (ACCEPTED, RUNNING, UNKNOWN)
 
+KEY_LIMIT = 128
+# меньше предела тела запроса runner (1 МБ): JSON раздувает управляющие символы
+SQL_LIMIT = 100_000
+
+
+def input_error(sql, key):
+    """Почему запуск с таким вводом не примут, или None: вызывающему это нужно до необратимых действий."""
+    if not isinstance(sql, str) or not sql.strip() or "\x00" in sql:
+        return "sql is required"
+    if len(sql.encode()) > SQL_LIMIT:
+        return "sql is too long"
+    if not isinstance(key, str) or not key.strip() or len(key) > KEY_LIMIT:
+        return "idempotency key is required"
+    return None
+
 
 @dataclass(frozen=True)
 class ResultRef:
