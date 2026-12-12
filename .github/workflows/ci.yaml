@@ -19,6 +19,9 @@ jobs:
       LEARNING_PROVISIONER_PASSWORD: ci-only-provisioner-password
       LEARNING_ROLE_KEY: ci-only-role-key
       LEARNING_RUNNER_PASSWORD: ci-only-runner-password
+      LEARNING_REPLICATION_PASSWORD: ci-only-replication-password
+      # тесты кластера проверок ждут несколько копий подряд
+      CHECK_COPY_MIN_INTERVAL: "10"
       RUNNER_CAPABILITY_KEY: ci-only-capability-key
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

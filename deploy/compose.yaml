@@ -32,6 +32,7 @@ services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     networks:
       - learning
+      - replication
     command:
       - postgres
       - -c
@@ -51,6 +52,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_LEARNING_PASSWORD:?set POSTGRES_LEARNING_PASSWORD}
       LEARNING_PROVISIONER_PASSWORD: ${LEARNING_PROVISIONER_PASSWORD:?set LEARNING_PROVISIONER_PASSWORD}
       LEARNING_RUNNER_PASSWORD: ${LEARNING_RUNNER_PASSWORD:?set LEARNING_RUNNER_PASSWORD}
+      LEARNING_REPLICATION_PASSWORD: ${LEARNING_REPLICATION_PASSWORD:?set LEARNING_REPLICATION_PASSWORD}
     ports:
       - "127.0.0.1:${LEARNING_DB_PORT:-55420}:5432"
     volumes:
@@ -62,6 +64,46 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+  check-db:
+    # скрытые проверки идут на физической копии учебного кластера, студенты сюда не подключаются (WORK-CR-011)
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    restart: unless-stopped
+    user: postgres
+    networks:
+      - replication
+      - checking
+    entrypoint: ["bash", "/usr/local/bin/check-db.sh"]
+    # параметры те же, что у learning-db
+    command:
+      - -c
+      - hba_file=/etc/edu/pg_hba.conf
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - max_connections=300
+      - -c
+      - max_locks_per_transaction=256
+    environment:
+      LEARNING_REPLICATION_PASSWORD: ${LEARNING_REPLICATION_PASSWORD:?set LEARNING_REPLICATION_PASSWORD}
+      CHECK_COPY_MIN_INTERVAL: ${CHECK_COPY_MIN_INTERVAL:-300}
+    ports:
+      - "127.0.0.1:${CHECK_DB_PORT:-55421}:5432"
+    volumes:
+      - checkdata:/var/lib/postgresql
+      - ./check-pg_hba.conf:/etc/edu/pg_hba.conf:ro
+      - ./check-db.sh:/usr/local/bin/check-db.sh:ro
+    depends_on:
+      learning-db:
+        condition: service_healthy
+    healthcheck:
+      # по TCP кластер отвечает только после того, как в копии закрыт вход
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+      start_period: 120s
   runner:
     # единственный путь SQL студента к учебному кластеру; Django ходит только сюда
     build: ../runner
@@ -104,7 +146,10 @@ services:
       retries: 30
 networks:
   learning:
+  replication:
+  checking:
 volumes:
   pgdata:
   learningdata:
+  checkdata:
   runnerdata:
