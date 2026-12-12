@@ -403,6 +403,39 @@ def test_reset_source_is_validated(source):
         commands.reset(who, ref.uuid, 1, source)
 
 
+# объекты в public, которую студент не получал во владение: право на неё даёт только владение базой
+PUBLIC_OBJECTS = {
+    "function": ["CREATE FUNCTION public.one() RETURNS int LANGUAGE sql AS 'SELECT 1'"],
+    "procedure": ["CREATE PROCEDURE public.noop() LANGUAGE sql AS 'SELECT 1'"],
+    "aggregate": ["CREATE AGGREGATE public.total(int) (sfunc = int4pl, stype = int)"],
+    "operator": ["CREATE OPERATOR public.=== (leftarg = int, rightarg = int, function = int4pl)"],
+    "collation": ['CREATE COLLATION public.plain FROM "C"'],
+}
+PUBLIC_STATE = (
+    "SELECT replace(coalesce(nspacl::text, ''), current_database(), 'R'), pg_get_userbyid(nspowner)"
+    " FROM pg_namespace WHERE nspname = 'public'"
+)
+PUBLIC_OWNERS = (
+    "SELECT count(*) FROM (SELECT proowner AS owner, pronamespace AS ns FROM pg_proc"
+    " UNION ALL SELECT oprowner, oprnamespace FROM pg_operator"
+    " UNION ALL SELECT collowner, collnamespace FROM pg_collation) o"
+    " WHERE ns = 'public'::regnamespace AND pg_get_userbyid(owner) = current_database()"
+)
+
+
+@pytest.mark.parametrize("kind", PUBLIC_OBJECTS)
+def test_own_objects_in_public_survive_snapshot_and_restore(kind):
+    _, who, ref = make_ready()
+    source = db_of(ref)
+    student_sql(source, *PUBLIC_OBJECTS[kind])
+
+    snap = take(who, ref)
+    target = db_of(restored(snap))
+
+    assert admin_scalar(target, PUBLIC_OWNERS) == admin_scalar(source, PUBLIC_OWNERS) > 0
+    assert admin_row(target, PUBLIC_STATE) == admin_row(source, PUBLIC_STATE)
+
+
 # F-SNP-05, N16
 TRAP = (
     "CREATE FUNCTION agro.trap(n int) RETURNS boolean LANGUAGE plpgsql {volatility} AS $$ BEGIN"
