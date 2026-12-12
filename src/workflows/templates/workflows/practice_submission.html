@@ -14,8 +14,10 @@
       <p>Проверяется</p>
     {% elif submission.check_failed %}
       <p>Технический сбой проверки</p>
-    {% elif submission.result %}
+    {% elif submission.result.status %}
       <p>Проверка завершена</p>
+    {% elif submission.result %}
+      <p>Проверено преподавателем</p>
     {% else %}
       <p>Проверка пока недоступна</p>
     {% endif %}

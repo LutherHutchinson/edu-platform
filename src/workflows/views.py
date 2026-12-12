@@ -29,6 +29,7 @@ RUN_REFUSALS = {
 GRADE_REFUSALS = {
     "version_conflict": "Оценку уже изменили. Проверьте новую и сохраните ещё раз.",
     "validation": None,
+    "conflict": "Сейчас эту работу оценить нельзя. Обновите страницу.",
 }
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
@@ -107,6 +108,9 @@ def review_grade(request, offering, submission):
                 raise
             # после ошибки ввода номер остаётся прежним, иначе следующее сохранение затрёт чужую правку
             if err.code == "version_conflict" or not form["expected_number"].isdecimal():
+                # балл за решение в поле итога потерял бы штраф за опоздание
+                if form["expected_number"] == "0":
+                    form["final_score"] = ""
                 form["expected_number"] = ""
             context = review.submission_page(actor, offering, submission)
             context |= {"form": form, "error": GRADE_REFUSALS[err.code] or str(err)}

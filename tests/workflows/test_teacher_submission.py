@@ -218,12 +218,12 @@ def test_outsiders_cannot_change_the_grade():
     assert current(env, sub).number == 1
 
 
-def test_no_grade_means_no_form():
+def test_there_is_nothing_to_correct_without_a_grade():
     env = attempt_setup()
     sub = sent(env)
     client = signed_in(env.teacher)
 
-    assert "/grade" not in get(client, path(env, sub)).content.decode()
+    assert "Изменить оценку" not in get(client, path(env, sub)).content.decode()
     assert post(client, path(env, sub) + "/grade", form()).status_code == 404
 
 
@@ -306,3 +306,94 @@ def test_long_solution_line_scrolls_inside_its_block():
     sub = sent(env)
 
     assert '<pre class="review-code">' in page(env, sub)
+
+
+def first(score="9", reason="проверено вручную"):
+    return form(score, reason, number="0")
+
+
+def failed(env, sub):
+    run = assessment.start_run(service(), sub.uuid)
+    assessment.record_failure(service(), run.uuid, "internal_error")
+
+
+def test_teacher_gives_the_first_grade_after_a_technical_failure():
+    env = attempt_setup()
+    published(env)
+    sub = sent(env)
+    failed(env, sub)
+    client = signed_in(env.teacher)
+    html = get(client, path(env, sub)).content.decode()
+    assert f'action="{path(env, sub)}/grade"' in html and 'name="expected_number" value="0"' in html
+
+    response = post(client, path(env, sub) + "/grade", first())
+
+    assert response.status_code == 302
+    html = get(client, path(env, sub)).content.decode()
+    assert "9,00 из 10" in html and "проверено вручную" in html and "Технический сбой проверки" in html
+    assert 'name="expected_number" value="1"' in html
+
+
+def test_grade_without_any_check_is_shown_on_the_page_and_in_the_list():
+    env = attempt_setup()
+    sub = sent(env)
+    client = signed_in(env.teacher)
+
+    post(client, path(env, sub) + "/grade", first())
+
+    html = get(client, path(env, sub)).content.decode()
+    assert "Проверка не запускалась" in html and "Проверка завершена" not in html
+    assert "9,00 из 10" in html
+    assert "9,00" in get(client, f"/teaching/{env.offering.uuid}/submissions").content.decode()
+
+
+def test_no_first_grade_form_while_a_check_is_waiting():
+    env = attempt_setup()
+    published(env)
+    sub = sent(env)
+    assessment.start_run(service(), sub.uuid)
+    client = signed_in(env.teacher)
+
+    assert "/grade" not in get(client, path(env, sub)).content.decode()
+    response = post(client, path(env, sub) + "/grade", first())
+
+    assert response.status_code == 422 and 'role="alert"' in response.content.decode()
+    assert grades.get_result(env.teacher, sub.uuid).grade is None
+
+
+def test_bad_first_grade_keeps_the_form():
+    env = attempt_setup()
+    sub = sent(env)
+
+    response = post(signed_in(env.teacher), path(env, sub) + "/grade", first(score="11", reason="моё"))
+    html = response.content.decode()
+
+    assert response.status_code == 422 and 'role="alert"' in html
+    assert 'value="моё"' in html and 'value="11"' in html and 'name="expected_number" value="0"' in html
+
+
+# AC-010-14
+def test_late_first_grade_gets_a_conflict_and_does_not_prefill_the_total():
+    env = attempt_setup()
+    sub = sent(env)
+    client = signed_in(env.teacher)
+    post(client, path(env, sub) + "/grade", first(score="6"))
+
+    response = post(client, path(env, sub) + "/grade", first(score="3", reason="моё"))
+    html = response.content.decode()
+
+    # балл за решение нельзя подставить в поле итога, штраф потерялся бы
+    assert response.status_code == 409 and "6,00 из 10" in html
+    assert 'value="3"' not in html and 'value="моё"' in html and 'name="expected_number" value="1"' in html
+
+
+def test_outsiders_cannot_give_the_first_grade():
+    env = attempt_setup(count=2)
+    sub = sent(env)
+    url = path(env, sub) + "/grade"
+    other_group = make_teacher(env.offering, env.offering.group_uuids[1])
+
+    assert post(signed_in(env.student), url, first()).status_code == 403
+    assert post(signed_in(env.teacher, mfa=False), url, first()).status_code == 403
+    assert post(signed_in(other_group), url, first()).status_code == 404
+    assert grades.get_result(env.teacher, sub.uuid) is None

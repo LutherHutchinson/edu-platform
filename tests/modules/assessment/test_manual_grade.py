@@ -8,7 +8,7 @@ from assignment_support import attempt_setup
 from course_support import ADMIN, make_offering, make_teacher
 from people import actor, guest
 
-from modules.assessment import commands
+from modules.assessment import commands, queries
 from modules.assessment.exceptions import Conflict, Forbidden, NotFound, ValidationError, VersionConflict
 from modules.assessment.models import Grade, GradeRevision
 from modules.assignments import commands as assignments
@@ -176,3 +176,15 @@ def test_an_unknown_submission_is_not_found():
 
     with pytest.raises(NotFound):
         commands.grade_manually(env.teacher, uuid4(), D("5"), "причина")
+
+
+def test_a_grade_without_any_run_is_part_of_the_result():
+    env = attempt_setup()
+    sub = submission_of(env)
+    assert queries.get_result(env.student, sub.uuid) is None
+
+    give(env, sub)
+
+    got = queries.get_result(env.student, sub.uuid)
+    assert (got.run_number, got.status, got.criteria) == (None, None, ())
+    assert got.grade.final_score == D("8.50")

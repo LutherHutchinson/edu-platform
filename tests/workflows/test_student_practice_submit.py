@@ -1,5 +1,6 @@
 """Отправка и статус проверки со страницы практики."""
 
+from decimal import Decimal
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -305,3 +306,19 @@ def test_autosave_racing_the_submission_never_changes_what_is_sent(settings):
     assert sorted(together(act)) == [False, True]
     state = (AttemptAnswer.objects.get().content, Attempt.objects.get().status)
     assert state in (("SELECT 2", "submitting"), ("SELECT 3", "in_progress"))
+
+
+@pytest.mark.django_db
+def test_grade_given_without_a_check_is_shown_without_the_reason(settings):
+    settings.ASSESSMENT_ENABLED = True
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env)
+    Attempt.objects.filter(pk=sub.attempt_id).update(status="submitted")
+    assessment.grade_manually(env.teacher, sub.uuid, Decimal("9"), "служебная пометка")
+    page = f"/my/courses/{env.offering.uuid}/practices/{env.assignment.uuid}/submission"
+
+    html = get(signed_in(env.student), page).content.decode()
+
+    assert "Проверено преподавателем" in html and "Оценка за попытку: 9,00" in html
+    assert "Проверка завершена" not in html and "служебная пометка" not in html and "hx-trigger" not in html
