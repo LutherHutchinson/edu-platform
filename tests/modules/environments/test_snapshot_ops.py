@@ -13,6 +13,7 @@ from modules.environments import commands, maintenance, provisioning, queries, s
 from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.operations import worker
+from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
@@ -401,3 +402,56 @@ def test_cleanup_cutoff_is_not_shorter_than_the_steps_of_a_snapshot(monkeypatch)
 
     row.refresh_from_db()
     assert row.status == "preparing"
+
+
+def test_a_snapshot_that_keeps_killing_the_worker_gives_up_and_unfreezes():
+    _, who, ref = make_ready()
+    token = freeze(who, ref)
+    op = commands.begin_snapshot(who, ref.uuid, token)
+    Operation.objects.filter(uuid=op.uuid).update(attempts=MAX_DELIVERIES)
+
+    done = run(op)
+
+    assert (done.status, done.error_code) == ("failed", "snapshot_failed")
+    assert Snapshot.objects.count() == 0 and queries.get(who, ref.uuid).frozen is False
+
+
+def failed_copy(who, ref):
+    row = abandoned_copy(who, ref, freeze(who, ref))
+    Snapshot.objects.filter(pk=row.pk).update(status="failed")
+    return row
+
+
+def test_cleanup_does_not_touch_copies_that_are_already_gone(monkeypatch):
+    _, who, ref = make_ready()
+    row = failed_copy(who, ref)
+    prov.drop(row.db_name)
+    monkeypatch.setattr(snapshots.provisioner, "drop", lambda name: pytest.fail("nothing is left to drop"))
+
+    maintenance.cleanup()
+
+
+def test_cleanup_drops_a_role_left_without_its_database():
+    _, who, ref = make_ready()
+    row = failed_copy(who, ref)
+    with prov.control() as conn:
+        conn.execute(psycopg.sql.SQL("DROP DATABASE {} WITH (FORCE)").format(psycopg.sql.Identifier(row.db_name)))
+
+    maintenance.cleanup()
+
+    assert snapshot_roles() == []
+
+
+def test_maintenance_log_names_the_environment_and_not_the_database(monkeypatch, caplog):
+    _, who, ref = make_ready()
+    row = failed_copy(who, ref)
+
+    def broken(name):
+        raise psycopg.OperationalError(f"cannot drop {name}")
+
+    monkeypatch.setattr(snapshots.provisioner, "drop", broken)
+
+    maintenance.cleanup()
+
+    assert str(ref.uuid) in caplog.text and "OperationalError" in caplog.text
+    assert row.db_name not in caplog.text
