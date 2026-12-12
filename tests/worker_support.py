@@ -1,13 +1,17 @@
 """Два пула Celery, как в рабочей системе: по умолчанию и проверок."""
 
 import multiprocessing
+import os
+import signal
 from contextlib import contextmanager
+from time import monotonic, sleep
 
 from celery.contrib.testing.worker import start_worker
-from django.db import connections
+from django.db import connection, connections
 from kombu.asynchronous import set_event_loop
 
 from config.celery import app
+from modules.operations.models import Operation
 
 
 def _serve(stop, slots, db_blocker, queues):
@@ -46,3 +50,56 @@ def workers(slots, db_blocker):
             pool.join(timeout=15)
             if pool.is_alive():
                 pool.terminate()
+
+
+@contextmanager
+def worker_process(db_blocker):
+    """Один воркер очереди по умолчанию в своём процессе, чтобы его можно было убить."""
+    ctx = multiprocessing.get_context("fork")
+    stop = ctx.Event()
+    process = ctx.Process(target=_serve, args=(stop, 1, db_blocker, None))
+    process.start()
+    try:
+        yield process
+    finally:
+        # set() при убитом ожидающем зависает навсегда
+        if process.is_alive():
+            stop.set()
+            process.join(timeout=15)
+            process.kill()
+
+
+def stop_here(reached):
+    """Подмена вызова: сообщает, что воркер дошёл до этого места, и держит его там до SIGKILL."""
+
+    def hang(*args, **kwargs):
+        reached.set()
+        sleep(600)
+
+    return hang
+
+
+def kill(process):
+    os.kill(process.pid, signal.SIGKILL)
+    process.join(timeout=15)
+    assert process.exitcode == -signal.SIGKILL
+    # PostgreSQL снимает блокировки погибшего не мгновенно
+    query = "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE locktype = 'advisory'"
+
+    def released():
+        with connection.cursor() as cur:
+            cur.execute(query + " AND datname = current_database()")
+            return not cur.fetchone()[0]
+
+    wait_until(released, timeout=15)
+
+
+def wait_until(ready, timeout):
+    end = monotonic() + timeout
+    while not ready():
+        assert monotonic() < end, "timed out"
+        sleep(0.1)
+
+
+def wait_for(operation, status, timeout):
+    wait_until(lambda: Operation.objects.get(uuid=operation).status == status, timeout)
