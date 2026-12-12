@@ -13,12 +13,15 @@ FROZEN_SUFFIX = "_frz"
 READY = "environment ready"
 
 # схема и были ли у владельца USAGE и CREATE на неё
+# public принадлежит pg_database_owner, копия под него не попадает, поэтому право новой роли выдаётся на время
 OWN_SCHEMAS = (
     "SELECT nspname, has.usage, has.make FROM pg_namespace n, LATERAL (SELECT"
     " coalesce(bool_or(a.privilege_type = 'USAGE'), false) AS usage,"
     " coalesce(bool_or(a.privilege_type = 'CREATE'), false) AS make"
-    " FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a WHERE a.grantee = n.nspowner) has"
-    " WHERE nspname NOT LIKE 'pg\\_%%' AND nspname <> 'information_schema' AND pg_get_userbyid(nspowner) = %s"
+    " FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a"
+    " WHERE a.grantee = n.nspowner AND n.nspowner <> 'pg_database_owner'::regrole) has"
+    " WHERE nspname NOT LIKE 'pg\\_%%' AND nspname <> 'information_schema'"
+    " AND pg_get_userbyid(nspowner) IN (%s, 'pg_database_owner')"
 )
 OWN_POLICIES = (
     "SELECT p.polname, n.nspname, c.relname, ARRAY(SELECT pg_get_userbyid(r) FROM unnest(p.polroles) r)"
