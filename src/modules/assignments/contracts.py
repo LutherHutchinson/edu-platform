@@ -56,6 +56,9 @@ class LatePolicyRef:
 
 
 IN_PROGRESS = "in_progress"
+# что теряет студент, запуская SQL после срока при сохранённом времени отправки
+LATE_LATER = "later"
+LATE_NEVER = "never"
 SUBMITTING = "submitting"
 SUBMITTED = "submitted"
 UNFINISHED = (IN_PROGRESS, SUBMITTING)

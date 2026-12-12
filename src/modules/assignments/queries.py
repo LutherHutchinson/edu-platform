@@ -3,9 +3,12 @@ from uuid import UUID
 from django.db.models import F
 from django.utils import timezone
 
+from modules.assignments import submit
 from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     IN_PROGRESS,
+    LATE_LATER,
+    LATE_NEVER,
     SERVICE,
     AttemptSubmission,
     AttemptView,
@@ -15,7 +18,7 @@ from modules.assignments.contracts import (
     ReviewPage,
     StatementRef,
 )
-from modules.assignments.exceptions import Forbidden, NotFound, ValidationError
+from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
@@ -32,6 +35,20 @@ def get_submission(actor, submission):
     if actor.user_uuid is None or (not _owns(actor, row) and not _reviews(actor, row)):
         raise NotFound("submission not found")
     return row.to_ref()
+
+
+def late_run_risk(actor, attempt):
+    """Что изменит запуск SQL: None, отправка станет поздней или станет невозможной."""
+    row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid).first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("attempt not found")
+    # повторная отправка могла успеть раньше, тогда менять базу уже нельзя
+    if row.status != IN_PROGRESS:
+        raise Conflict("attempt does not accept answers")
+    now = timezone.now()
+    submit.require_no_late_submission(actor, row, now)
+    risks = {submit.run_risk(actor, kept, now) for kept in submit.kept_attempts(row)}
+    return next((risk for risk in (LATE_NEVER, LATE_LATER) if risk in risks), None)
 
 
 def review_queue(actor, offering, assignment=None, page=1):

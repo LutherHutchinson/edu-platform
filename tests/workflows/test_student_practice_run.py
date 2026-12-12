@@ -7,12 +7,17 @@ from uuid import uuid4
 
 import pytest
 from assignment_support import attempt_setup
-from course_support import interval
+from course_support import ADMIN, interval
 from runner_env import SCRIPT
+from submit_support import hours, set_due
 from web import get, post, signed_in
 
 from modules.assignments import commands as attempts
+from modules.assignments import queries
+from modules.assignments.exceptions import NotFound, SubmissionPending
 from modules.assignments.models import Attempt, AttemptAnswer
+from modules.audit import queries as audit
+from modules.audit.contracts import ObjectRef
 from modules.courses import commands as courses
 from modules.courses.contracts import Target
 from modules.courses.models import Enrollment
@@ -322,3 +327,121 @@ def test_a_running_query_keeps_being_polled(env, monkeypatch):
     monkeypatch.setattr(execution, "run", lambda *args: ExecutionRef(uuid4(), "running", None))
 
     assert 'hx-trigger="every 1s"' in run(env, "SELECT 1")
+
+
+# WORK-CR-010
+DEDUCTION = {"percent_per_day": 10, "max_penalty": 50}
+KEPT = "a" * 64
+
+
+def keep_time(at):
+    Attempt.objects.update(submit_accepted_at=at, submit_content_hash=KEPT)
+
+
+def overdue(env, policy=True):
+    set_due(env, hours(-1))
+    if policy:
+        attempts.set_late_policy(env.teacher, env.offering.uuid, env.assignment.uuid, "deduction", DEDUCTION, None)
+    keep_time(hours(-2))
+
+
+def kept():
+    return Attempt.objects.get().submit_accepted_at
+
+
+def confirmed(env, sql="SELECT 1"):
+    data = {"sql": sql, "revision": "1", "key": str(uuid4()), "confirm_late": "1"}
+    return post(signed_in(env.student), url(env, "/run"), data).content.decode()
+
+
+@pytest.mark.parametrize(
+    ("policy", "warning"),
+    [(True, "будет считаться сданной позже"), (False, "отправить будет уже нельзя")],
+)
+def test_the_first_run_after_the_deadline_only_warns(env, policy, warning):
+    overdue(env, policy)
+
+    html = run(env, "SELECT 1")
+
+    assert warning in html and '"confirm_late": "1"' in html
+    assert kept() is not None and not ExecutionJob.objects.exists()
+
+
+def test_a_confirmed_run_starts_the_query_and_drops_the_kept_time(env):
+    overdue(env)
+    run(env, "SELECT 1")
+
+    html = confirmed(env)
+
+    assert "сданной позже" not in html and ExecutionJob.objects.count() == 1
+    assert kept() is None and Attempt.objects.get().submit_content_hash == ""
+    attempt = Attempt.objects.get()
+    events = audit.events_for(ADMIN, ObjectRef("attempt", attempt.uuid))
+    assert "assignment.submit_time_dropped" in [e.action for e in events]
+
+
+@pytest.mark.parametrize("case", ["before_due", "nothing_kept", "no_deadline"])
+def test_no_warning_without_something_to_lose(env, case):
+    if case == "before_due":
+        set_due(env, hours(1))
+        keep_time(hours(-2))
+    elif case == "nothing_kept":
+        set_due(env, hours(-1))
+    else:
+        keep_time(hours(-2))
+    before = kept()
+
+    html = run(env, "SELECT 1")
+
+    assert "confirm_late" not in html and ExecutionJob.objects.count() == 1
+    assert kept() == before
+
+
+def test_a_submitted_work_is_not_warned_about(env):
+    overdue(env)
+    Attempt.objects.update(status="submitted")
+
+    html = run(env, "SELECT 1")
+
+    assert "confirm_late" not in html and "сданной позже" not in html
+    assert kept() is not None and not ExecutionJob.objects.exists()
+
+
+def test_the_next_submission_after_confirming_counts_as_new(env):
+    overdue(env)
+    run(env, "SELECT 1")
+    confirmed(env)
+
+    ref = queries.get_attempt(env.student, env.offering.uuid, env.assignment.uuid)
+
+    assert queries.late_run_risk(env.student, ref.ref.uuid) is None
+
+
+def test_only_the_owner_learns_about_or_drops_the_kept_time(env):
+    overdue(env)
+    attempt = Attempt.objects.get().uuid
+
+    for stranger in (env.teacher, env.author):
+        with pytest.raises(NotFound):
+            queries.late_run_risk(stranger, attempt)
+        with pytest.raises(NotFound):
+            attempts.drop_submit_time(stranger, attempt)
+
+    assert kept() is not None
+
+
+def test_the_page_still_opens_for_the_student(env):
+    overdue(env)
+
+    assert get(signed_in(env.student), url(env)).status_code == 200
+
+
+def test_the_page_says_why_the_run_waits_for_the_submission(env, monkeypatch):
+    def pending(actor, attempt):
+        raise SubmissionPending("a submission with this database is not finished")
+
+    monkeypatch.setattr(queries, "late_run_risk", pending)
+
+    html = run(env, "SELECT 1")
+
+    assert "Отправка работы с этой базой ещё не завершена" in html and not ExecutionJob.objects.exists()
