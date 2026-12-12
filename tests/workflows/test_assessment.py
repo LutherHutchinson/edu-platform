@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from assessment_support import service, submission_of
+from check_support import ensure_copied
 from cluster_support import clean_cluster, db_of, prov  # noqa: F401
 from submit_support import accept, accepted_events, fail_times, ready_attempt, run, student_sql
 
@@ -51,6 +52,9 @@ def provisioning(monkeypatch):
 
     def pause(seconds):
         for op in Operation.objects.filter(kind="environments.provision", status="queued"):
+            gens = EnvironmentGeneration.objects.filter(uuid=op.idempotency_key.removeprefix("provision:"))
+            for db in gens.values_list("restored_from__db_name", flat=True):
+                ensure_copied(db)
             worker.execute(op.uuid)
 
     monkeypatch.setattr(process, "pause", pause)

@@ -9,6 +9,7 @@ from pathlib import Path
 import psycopg
 import pytest
 import yaml
+from check_support import INTERVAL, copy_after, fresh_copy, on_check
 from django.conf import settings
 from psycopg import sql
 
@@ -18,16 +19,6 @@ from modules.environments.provisioner import PostgresProvisioner, role_password
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = "CREATE TABLE field (id int PRIMARY KEY, name text); INSERT INTO field VALUES (1, 'north');"
 SERVICE_ROLES = {"postgres", "provisioner", "runner_control"}
-# та же переменная, что у compose: с рабочим значением 300 тесты ждали бы по пять минут
-INTERVAL = int(os.environ.get("CHECK_COPY_MIN_INTERVAL", "300"))
-COPY_WAIT = INTERVAL + 60
-
-
-@pytest.fixture(scope="module", autouse=True)
-def short_interval():
-    assert INTERVAL <= 30, "set CHECK_COPY_MIN_INTERVAL=10 for the check-db service and the tests"
-
-
 @pytest.fixture
 def env():
     prov = PostgresProvisioner()
@@ -50,44 +41,12 @@ def connect(cfg, db, user, password, **kw):
     )
 
 
-def on_check(query, params=None):
-    with check_cluster.control() as conn:
-        return conn.execute(query, params).fetchall()
-
-
 def superuser():
     return connect(settings.LEARNING_DB, "postgres", "postgres", os.environ["POSTGRES_LEARNING_PASSWORD"])
 
 
 def replicator(db, **kw):
     return connect(settings.LEARNING_DB, db, "replicator", os.environ["LEARNING_REPLICATION_PASSWORD"], **kw)
-
-
-def started():
-    """None, пока кластер подменяется и не отвечает."""
-    try:
-        return check_cluster.copy_started_at()
-    except psycopg.OperationalError:
-        return None
-
-
-def copy_after(moment):
-    """Просит копию, начатую позже moment; запрос во время идущей копии пропадает, поэтому повторяется."""
-    deadline = time.monotonic() + COPY_WAIT
-    while time.monotonic() < deadline:
-        current = started()
-        if current and current > moment:
-            return current
-        try:
-            check_cluster.request_copy()
-        except psycopg.OperationalError:
-            pass
-        time.sleep(0.5)
-    raise AssertionError(f"no copy started after {moment} within {COPY_WAIT}s")
-
-
-def fresh_copy():
-    return copy_after(datetime.now(UTC))
 
 
 def test_requested_copy_contains_what_was_committed_before_its_start(env):
@@ -124,8 +83,17 @@ def test_student_runner_password_does_not_open_the_check_cluster():
     connect(settings.LEARNING_DB, "postgres", "runner_control", password).close()
     fresh_copy()
 
-    with pytest.raises(psycopg.OperationalError, match="no pg_hba.conf entry"):
+    with pytest.raises(psycopg.OperationalError, match="password authentication failed"):
         connect(settings.CHECK_DB, "postgres", "runner_control", password).close()
+
+
+def test_check_runner_password_opens_only_the_check_cluster():
+    password = os.environ["CHECK_RUNNER_PASSWORD"]
+    fresh_copy()
+
+    connect(settings.CHECK_DB, "postgres", "runner_control", password).close()
+    with pytest.raises(psycopg.OperationalError, match="password authentication failed"):
+        connect(settings.LEARNING_DB, "postgres", "runner_control", password).close()
 
 
 def test_check_cluster_gives_no_replication(env):
@@ -203,3 +171,19 @@ def test_compose_keeps_the_check_cluster_away_from_the_student_runner():
     assert not set(check["networks"]) & set(runner["networks"])
     assert set(check["networks"]) & set(learning["networks"])
     assert all(port.startswith("127.0.0.1:") for port in check["ports"])
+
+
+def test_compose_gives_the_check_runner_the_check_cluster_only():
+    compose = yaml.safe_load((ROOT / "deploy" / "compose.yaml").read_text())
+    services = compose["services"]
+    check_runner, gate = services["check-runner"], services["check-runner-gate"]
+
+    assert check_runner["build"] == services["runner"]["build"]
+    assert list(check_runner["networks"]) == ["checking"]
+    assert compose["networks"]["checking"] == {"internal": True}
+    assert check_runner["environment"]["LEARNING_DB_HOST"] == "check-db"
+    for key in ("LEARNING_RUNNER_PASSWORD", "RUNNER_CAPABILITY_KEY"):
+        assert check_runner["environment"][key] != services["runner"]["environment"][key]
+    for name in ("runner", "runner-gate"):
+        assert "checking" not in services[name]["networks"]
+    assert all(port.startswith("127.0.0.1:") for port in gate["ports"])

@@ -11,6 +11,7 @@ from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
 from modules.environments.exceptions import Conflict, NotFound
 from modules.environments.models import Environment
+from modules.environments.provisioner import check_provisioner
 from modules.operations import worker
 from modules.operations.models import Operation
 from shared.actor import Role
@@ -70,9 +71,9 @@ def test_dropping_a_check_copy_closes_it_and_removes_the_database():
     assert done.status == "archived"
     with pytest.raises(Conflict):
         queries.target(serviced(who), box.uuid, 1)
-    assert prov.exists(name)
+    assert check_provisioner.exists(name)
     worker.execute(drop_op(box).uuid)
-    assert not prov.exists(name)
+    assert not check_provisioner.exists(name)
     assert AuditEvent.objects.filter(action="environment.check_copy_dropped").count() == 1
 
 
@@ -100,6 +101,7 @@ def test_a_copy_that_is_still_provisioning_can_be_dropped_and_is_not_reopened():
     run_provision(box, 1)
 
     assert Environment.objects.get(uuid=box.uuid).status == "archived"
+    assert not check_provisioner.exists(db_of(box))
     assert not prov.exists(db_of(box))
 
 
