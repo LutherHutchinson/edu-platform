@@ -6,7 +6,9 @@
 {% block alerts %}{% if error %}<p role="alert">{{ error }}</p>{% endif %}{% endblock %}
 {% block content %}
 <p class="place">
-  {% if not is_open %}<span class="badge mute">Доступ закрыт</span>
+  {% if submission.sending %}<span class="badge soon">Отправляется</span>
+  {% elif submission.sent %}<span class="badge ok">Отправлено</span>
+  {% elif not is_open %}<span class="badge mute">Доступ закрыт</span>
   {% elif not attempt %}<span class="badge mute">Не начато</span>
   {% elif attempt.ref.status == "in_progress" %}<span class="badge soon">В работе</span>
   {% else %}<span class="badge ok">Отправлено</span>{% endif %}
@@ -38,7 +40,7 @@
       <div class="panel-body">
         <dl class="status">
           <dt>Статус</dt>
-          <dd>{% if not is_open %}Доступ закрыт{% elif not attempt %}Не начато{% elif attempt.ref.status == "in_progress" %}В работе{% else %}Отправлено{% endif %}</dd>
+          <dd>{% if submission.sending %}Отправляется{% elif submission.sent %}Отправлено{% elif not is_open %}Доступ закрыт{% elif not attempt %}Не начато{% elif attempt.ref.status == "submitted" %}Отправлено{% else %}В работе{% endif %}</dd>
           {% if due_at %}<dt>Срок</dt><dd>{{ due_at|date:"j E, H:i T" }}</dd>{% endif %}
           <dt>Попытки</dt>
           <dd>{{ used }} из {{ max_attempts }} использовано</dd>
@@ -49,7 +51,8 @@
             <button type="submit">{% if attempt %}Начать новую попытку{% else %}Начать{% endif %}</button>
           </form>
         {% endif %}
-        <p class="hint">Отправка работы на проверку пока не включена.</p>
+        {% if submission %}{% include "workflows/practice_submission.html" %}{% endif %}
+        {% if not submission_enabled %}<p class="hint">Отправка работы на проверку пока не включена.</p>{% endif %}
       </div>
     </section>
   </aside>

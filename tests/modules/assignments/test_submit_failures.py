@@ -479,3 +479,24 @@ def _broken_unfreeze(name):
 
 def _broken_drop(name):
     raise psycopg.OperationalError("cluster is gone")
+
+
+def test_a_resubmission_from_the_form_releases_the_old_freeze_outside_the_transaction(monkeypatch):
+    env, ref, box = ready_attempt()
+    old = accept(env, ref)
+    env_commands.freeze(env.student, box.uuid, box.generation, old.uuid)
+    commands.fail_submit(_service(), old.uuid, "submit_failed")
+    prov = env_commands.provisioner
+    real = prov.unfreeze
+    seen = []
+
+    def spy(name):
+        seen.append(len(connection.savepoint_ids))
+        return real(name)
+
+    monkeypatch.setattr(prov, "unfreeze", spy)
+    new = commands.submit_answer(env.student, ref.uuid, "main", "SELECT 2", 1, "key-2")
+
+    # один savepoint это транзакция самой разморозки, блокировки попытки над ней нет
+    assert seen == [1]
+    assert Attempt.objects.get(uuid=ref.uuid).submit_operation == new.uuid

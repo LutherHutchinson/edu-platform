@@ -113,6 +113,12 @@ class AttemptView:
 
 
 @dataclass(frozen=True)
+class AttemptSubmission:
+    submission: UUID | None
+    failed: bool
+
+
+@dataclass(frozen=True)
 class ArtifactRef:
     kind: str
     entry: dict
