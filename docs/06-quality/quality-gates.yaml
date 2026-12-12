@@ -68,15 +68,15 @@ gates:
   - id: G1-07
     release: M1a
     requirement: Assessment
-    evidence: null
+    evidence: docs/07-delivery/evidence/WORK-M1A-020/g1-07.md (6b65bbc, локальный объём), отмечено владельцем 2026-12-12
     blocks: включение автоматической оценки
-    status: not_verified
+    status: verified
   - id: G1-08
     release: M1a
     requirement: Idempotency/reconciliation
-    evidence: docs/07-delivery/evidence/WORK-M1A-004/report.md, review.md, без CI
+    evidence: docs/07-delivery/evidence/gates/g1-06-08.md, WORK-M1A-004/report.md и review.md, отмечено владельцем 2026-12-12
     blocks: включение асинхронных академических операций
-    status: not_verified
+    status: verified
   - id: G1-09
     release: M1a
     requirement: Performance
