@@ -19,6 +19,7 @@ from modules.execution import queries as execution
 from modules.execution.exceptions import NotFound
 from modules.execution.models import ExecutionJob
 from modules.operations import registry, worker
+from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation, OutboxMessage
 from workflows import assessment as process
 
@@ -288,3 +289,20 @@ def test_a_failure_before_the_copy_exists_does_not_create_it_just_to_drop_it(mon
 
     assert AssessmentRun.objects.get(submission=sub.uuid).failure_kind == "internal_error"
     assert not Environment.objects.filter(workspace__kind="check").exists()
+
+
+def test_a_check_that_keeps_killing_the_worker_ends_as_a_technical_failure():
+    env, sub = submitted()
+    op = begin(sub)
+    Operation.objects.filter(uuid=op.uuid).update(attempts=MAX_DELIVERIES)
+
+    done = run(op)
+
+    row = AssessmentRun.objects.get(submission=sub.uuid)
+    assert (done.result_ref, row.status, row.failure_kind) == (
+        "technical_failure",
+        "technical_failure",
+        "internal_error",
+    )
+    assert not Grade.objects.filter(submission=sub.uuid).exists()
+    assert not ExecutionJob.objects.filter(purpose="assessment").exists()

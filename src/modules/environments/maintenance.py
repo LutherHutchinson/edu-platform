@@ -23,9 +23,13 @@ def cleanup():
     age = max(limits["abandon_s"], limits["queue_s"] + limits["transfer_s"] + limits["copy_s"])
     cutoff = timezone.now() - timedelta(seconds=age)
     for snap in Snapshot.objects.select_related("environment").filter(status=PREPARING, updated_at__lt=cutoff):
-        _safely(snapshots.abandon, snap)
-    for snap in Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED)):
-        _safely(snapshots.provisioner.drop, snap.db_name)
+        _safely(snap.environment.uuid, snapshots.abandon, snap)
+    # строки неудачных снимков остаются навсегда, в кластер идём только за тем, что там ещё лежит
+    dead = Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED))
+    if not (envs := dict(dead.values_list("db_name", "environment__uuid"))):
+        return
+    for name in envs.keys() & (_safely(None, snapshots.provisioner.snapshot_leftovers) or set()):
+        _safely(envs[name], snapshots.provisioner.drop, name)
 
 
 def recover():
@@ -33,7 +37,7 @@ def recover():
     cutoff = timezone.now() - timedelta(seconds=settings.SNAPSHOTS["hold_s"])
     for env in Environment.objects.filter(frozen_by__isnull=False, frozen_at__lt=cutoff):
         token = env.frozen_by
-        _safely(_thaw, env, token)
+        _safely(env.uuid, _thaw, env, token)
 
 
 def _thaw(env, token):
@@ -55,9 +59,11 @@ def _building(env, token):
     return Snapshot.objects.filter(environment=env, token=token, status=PREPARING).exists()
 
 
-def _safely(call, *args):
+def _safely(environment, call, *args):
     # сбой одной среды не должен останавливать остальные, повтор придёт со следующим запуском
     try:
-        call(*args)
-    except Exception:
-        log.exception("maintenance step failed: step=%s", getattr(call, "__name__", "call"))
+        return call(*args)
+    except Exception as err:
+        # текст ошибки и traceback не пишем: в них имена баз и ролей
+        step = getattr(call, "__name__", "call")
+        log.error("maintenance step failed: step=%s environment=%s error=%s", step, environment, type(err).__name__)

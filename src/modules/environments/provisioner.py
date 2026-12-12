@@ -85,6 +85,15 @@ class PostgresProvisioner(SnapshotCopier):
             if db != name and conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [owner]).fetchone():
                 conn.execute(sql.SQL("ALTER DATABASE {} OWNER TO {}").format(sql.Identifier(db), sql.Identifier(owner)))
 
+    def snapshot_leftovers(self):
+        """Имена баз и ролей снимков, которые ещё есть в кластере."""
+        query = (
+            "SELECT datname FROM pg_database WHERE datname ~ '^snap_' "
+            "UNION SELECT rolname FROM pg_roles WHERE rolname ~ '^snap_'"
+        )
+        with self.control() as conn:
+            return {row[0] for row in conn.execute(query).fetchall()}
+
     def exists(self, name):
         _check(name)
         with self.control() as conn:

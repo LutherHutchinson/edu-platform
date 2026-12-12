@@ -1,15 +1,17 @@
 import threading
 import time
+from datetime import timedelta
 from uuid import uuid4
 
 import psycopg
 import pytest
 from cluster_support import clean_cluster, connect_as, db_names, db_of, make_ready  # noqa: F401
 from django.db import connection
+from django.utils import timezone
 from people import actor, guest
 
 from modules.audit.models import AuditEvent
-from modules.environments import commands, queries
+from modules.environments import commands, maintenance, queries
 from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError, VersionConflict
 from modules.environments.models import Environment, EnvironmentGeneration
 
@@ -314,3 +316,16 @@ def test_source_access_check_does_not_fail_when_the_environment_role_is_missing(
     finally:
         with prov.control() as conn:
             conn.execute(f'DROP DATABASE IF EXISTS "{name}"')
+
+
+# повтор отправки после долгого простоя: recover не должен разморозить базу перед снимком
+def test_repeated_freeze_with_the_same_token_restarts_the_hold_time():
+    _, who, ref = make_ready()
+    token = uuid4()
+    commands.freeze(who, ref.uuid, ref.generation, token)
+    Environment.objects.filter(uuid=ref.uuid).update(frozen_at=timezone.now() - timedelta(hours=1))
+
+    commands.freeze(who, ref.uuid, ref.generation, token)
+    maintenance.recover()
+
+    assert queries.get(who, ref.uuid).frozen is True

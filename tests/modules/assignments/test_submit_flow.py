@@ -29,6 +29,7 @@ from modules.environments import queries as environments
 from modules.environments.copying import CopyRefused
 from modules.environments.models import Snapshot
 from modules.operations import worker
+from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
@@ -226,3 +227,26 @@ def test_reconcile_finds_the_submission_of_an_operation_that_lost_its_mark():
 
     done = Operation.objects.get(uuid=op.uuid)
     assert (done.status, done.result_ref) == ("succeeded", str(Submission.objects.get().uuid))
+
+
+# воркер гибнет каждый раз: до обработки исключения дело не доходит, счёт идёт по захватам
+def test_a_submission_that_keeps_killing_the_worker_reopens_the_attempt_without_new_work(monkeypatch):
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    env_commands.freeze(env.student, box.uuid, box.generation, op.uuid)
+    Operation.objects.filter(uuid=op.uuid).update(attempts=MAX_DELIVERIES)
+    monkeypatch.setattr(env_commands.provisioner, "take", lambda *a: pytest.fail("no more copies"))
+
+    done = run(op)
+
+    row = Attempt.objects.get(uuid=ref.uuid)
+    assert (done.status, done.error_code, row.status) == ("failed", "submit_failed", "in_progress")
+    assert environments.get(env.student, box.uuid).frozen is False
+
+
+def test_the_last_allowed_delivery_still_submits():
+    env, ref, box = ready_attempt()
+    op = accept(env, ref)
+    Operation.objects.filter(uuid=op.uuid).update(attempts=MAX_DELIVERIES - 1)
+
+    assert run(op).status == "succeeded"

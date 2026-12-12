@@ -149,6 +149,8 @@ OPERATIONS_QUEUES = {"assessment.check": "assessment"}
 CELERY_BEAT_SCHEDULE = {
     "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
     "operations-relay": {"task": "operations.relay", "schedule": 5.0},
+    "environments-recover": {"task": "environments.recover", "schedule": 60.0, "options": {"expires": 60}},
+    "environments-cleanup": {"task": "environments.cleanup", "schedule": 600.0, "options": {"expires": 600}},
 }
 
 # учебный кластер отдельный сервер; провижининг под учётной записью без прав суперпользователя

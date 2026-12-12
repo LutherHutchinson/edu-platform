@@ -8,7 +8,7 @@ from modules.environments import commands as environments
 from modules.environments import queries as env_queries
 from modules.environments.exceptions import Busy
 from modules.operations import commands as operations
-from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 from shared.actor import ActorContext, Role
 
@@ -29,6 +29,9 @@ def run(ref, attempt=1, beat=None):
         raise HandlerFailed("superseded")
     if row.status == SUBMITTED:
         sub = row.submission
+    elif attempt > MAX_DELIVERIES:
+        _give_up(owner, row, ref.uuid, "submit_failed")
+        raise HandlerFailed("submit_failed")
     else:
         try:
             sub = _submit(owner, row, ref.uuid)
@@ -37,7 +40,7 @@ def run(ref, attempt=1, beat=None):
             _give_up(owner, row, ref.uuid, code)
             raise HandlerFailed(code) from err
         except Busy:
-            # копию строит другой процесс: попытку это не тратит, доставка повторится
+            # копию строит другой процесс: доставка повторится, отправку этим не проваливаем
             raise
         except Exception as err:
             if attempt >= SUBMIT_ATTEMPTS:
