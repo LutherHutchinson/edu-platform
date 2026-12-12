@@ -157,8 +157,9 @@ def freeze(actor, environment, expected_generation, token):
             raise VersionConflict("generation is not current")
         if row.frozen_by not in (None, token):
             raise Conflict("environment is frozen by another operation")
+        # повтор тем же токеном заново отсчитывает срок, иначе recover разморозит базу прямо перед снимком
+        Environment.objects.filter(pk=row.pk).update(frozen_by=token, frozen_at=Now(), updated_at=Now())
         if row.frozen_by is None:
-            Environment.objects.filter(pk=row.pk).update(frozen_by=token, frozen_at=Now(), updated_at=Now())
             audit.record(
                 actor,
                 "environment.frozen",

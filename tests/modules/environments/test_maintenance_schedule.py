@@ -28,3 +28,10 @@ def test_scheduled_recover_task_unfreezes_an_abandoned_environment_in_a_worker(d
     with worker_process(django_db_blocker):
         app.send_task("environments.recover")
         wait_until(lambda: not queries.get(who, ref.uuid).frozen, timeout=20)
+
+
+@pytest.mark.parametrize("name", ["environments-recover", "environments-cleanup"])
+def test_maintenance_runs_do_not_pile_up_while_workers_are_down(name):
+    entry = settings.CELERY_BEAT_SCHEDULE[name]
+
+    assert entry["options"]["expires"] <= entry["schedule"]
