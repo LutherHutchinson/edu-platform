@@ -80,7 +80,10 @@ def _student_page(request, template, build):
 def review_list(request, offering):
     page = request.GET.get("page", "1")
     number = int(page) if page.isdecimal() and len(page) < 6 else 0
-    return _student_page(request, "workflows/review_list.html", lambda actor: review.list_page(actor, offering, number))
+    assignment = request.GET.get("assignment", "")
+    return _student_page(
+        request, "workflows/review_list.html", lambda actor: review.list_page(actor, offering, number, assignment)
+    )
 
 
 @require_GET

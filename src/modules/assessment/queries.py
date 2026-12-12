@@ -1,5 +1,7 @@
 from uuid import UUID
 
+from django.db.models import F
+
 from modules.assessment.access import require_service
 from modules.assessment.comparison import matches
 from modules.assessment.contracts import (
@@ -9,6 +11,7 @@ from modules.assessment.contracts import (
     CriterionResultRef,
     GradeRevisionRef,
     ResultRef,
+    ReviewSummary,
 )
 from modules.assessment.exceptions import Conflict, NotFound, ValidationError
 from modules.assessment.models import AssessmentRun, CriteriaVersion, Grade, GradeRevision
@@ -39,6 +42,16 @@ def get_result(actor, submission):
         return None
     done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
     return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), _grade(submission))
+
+
+def review_summaries(actor, submissions):
+    """{отправка: ReviewSummary} только для отправок из области преподавателя."""
+    allowed = assignments.reviewable(actor, submissions)
+    runs = AssessmentRun.objects.filter(submission__in=allowed).order_by("number")
+    statuses = dict(runs.values_list("submission", "status"))
+    current = GradeRevision.objects.filter(grade__submission__in=allowed, number=F("grade__current_revision"))
+    scores = dict(current.values_list("grade__submission", "final_score"))
+    return {uuid: ReviewSummary(statuses.get(uuid), scores.get(uuid)) for uuid in allowed}
 
 
 def grade_revisions(actor, submission):

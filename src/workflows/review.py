@@ -1,6 +1,7 @@
 """Проверка работ преподавателем."""
 
 from decimal import Decimal, InvalidOperation
+from uuid import UUID
 
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
@@ -15,12 +16,33 @@ from modules.identity import queries as identity
 from shared.highlight import highlight
 
 
-def list_page(actor, offering, page):
-    found = assignments.review_queue(actor, offering, page=page)
+def list_page(actor, offering, page, assignment=""):
+    chosen = _assignment(assignment)
+    found = assignments.review_queue(actor, offering, chosen, page)
     names = _names(actor, [i.student for i in found.items])
-    titles = _titles(actor, offering, [i.assignment for i in found.items])
-    rows = [(i, names.get(i.student, ""), titles.get(i.assignment, "")) for i in found.items]
-    return {"offering": offering, "rows": rows, "page": found.page, "has_next": found.has_next}
+    options = assignments.review_assignments(actor, offering)
+    titles = _titles(actor, offering, options)
+    summaries = assessment.review_summaries(actor, [i.submission for i in found.items])
+    rows = [
+        (i, names.get(i.student, ""), titles.get(i.assignment, ""), summaries.get(i.submission)) for i in found.items
+    ]
+    return {
+        "offering": offering,
+        "rows": rows,
+        "page": found.page,
+        "has_next": found.has_next,
+        "assignments": sorted(titles.items(), key=lambda t: t[1]),
+        "chosen": chosen,
+    }
+
+
+def _assignment(text):
+    if not text:
+        return None
+    try:
+        return UUID(text)
+    except ValueError:
+        raise NotFound("assignment not found") from None
 
 
 def submission_page(actor, offering, submission):

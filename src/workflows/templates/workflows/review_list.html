@@ -3,15 +3,28 @@
 {% block heading %}Отправленные работы{% endblock %}
 {% block content %}
 <p><a class="quiet" href="{% url 'courses:offering' offering %}">К потоку</a></p>
+{% if assignments %}
+  <form method="get">
+    <label>Задание
+      <select name="assignment">
+        <option value="">Все задания</option>
+        {% for uuid, name in assignments %}<option value="{{ uuid }}"{% if uuid == chosen %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="quiet" type="submit">Показать</button>
+  </form>
+{% endif %}
 {% if rows %}
   <table>
-    <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th><th></th></tr></thead>
+    <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th><th>Проверка</th><th>Оценка</th><th></th></tr></thead>
     <tbody>
-      {% for item, student, title in rows %}
+      {% for item, student, title, summary in rows %}
         <tr>
           <td>{{ student }}</td>
           <td>{{ title }}</td>
           <td>{{ item.accepted_at|date:"j E, H:i T" }}{% if item.is_late %} <span class="badge mute">с опозданием</span>{% endif %}</td>
+          <td>{% if summary.status == "completed" %}Проверено{% elif summary.status == "technical_failure" %}Сбой проверки{% elif summary.status == "running" %}Проверяется{% elif summary.status == "queued" %}Ожидает{% else %}Не проверялась{% endif %}</td>
+          <td>{{ summary.final_score|default_if_none:"" }}</td>
           <td><a class="quiet" href="{% url 'workflows:review_submission' offering item.submission %}">Открыть</a></td>
         </tr>
       {% endfor %}
@@ -23,7 +36,7 @@
   <p class="lead">На этой странице работ нет</p>
 {% endif %}
 <p>
-  {% if page > 1 %}<a class="quiet" href="?page={{ page|add:-1 }}">Новее</a>{% endif %}
-  {% if has_next %}<a class="quiet" href="?page={{ page|add:1 }}">Раньше</a>{% endif %}
+  {% if page > 1 %}<a class="quiet" href="?page={{ page|add:-1 }}{% if chosen %}&amp;assignment={{ chosen }}{% endif %}">Новее</a>{% endif %}
+  {% if has_next %}<a class="quiet" href="?page={{ page|add:1 }}{% if chosen %}&amp;assignment={{ chosen }}{% endif %}">Раньше</a>{% endif %}
 </p>
 {% endblock %}

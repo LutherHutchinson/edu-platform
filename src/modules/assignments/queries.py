@@ -49,6 +49,34 @@ def review_queue(actor, offering, assignment=None, page=1):
     return ReviewPage(items, page, len(found) > REVIEW_PAGE)
 
 
+def review_assignments(actor, offering):
+    """Задания, по которым есть отправки студентов области; для фильтра списка."""
+    students = courses.reviewed_students(actor, offering)
+    rows = Submission.objects.filter(attempt__offering_id=offering, attempt__user_id__in=students)
+    return tuple(rows.values_list("attempt__assignment__uuid", flat=True).distinct())
+
+
+def reviewable(actor, submissions):
+    """Подмножество отправок из области преподавателя; правило то же, что у can_review, но одним проходом."""
+    rows = Submission.objects.filter(uuid__in=submissions).values_list(
+        "uuid", "attempt__offering_id", "attempt__user_id"
+    )
+    areas, found = {}, set()
+    for uuid, offering, student in rows:
+        if offering not in areas:
+            areas[offering] = _area(actor, offering)
+        if student in areas[offering]:
+            found.add(uuid)
+    return found
+
+
+def _area(actor, offering):
+    try:
+        return set(courses.reviewed_students(actor, offering))
+    except (Forbidden, CourseNotFound):
+        return set()
+
+
 def review_item(actor, offering, submission):
     """Одна строка списка; чужая, другого потока и неизвестная дают один not_found."""
     students = courses.reviewed_students(actor, offering)

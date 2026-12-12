@@ -94,3 +94,11 @@ class GradeRevisionRef:
     reason: str
     author: UUID | None
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class ReviewSummary:
+    """Статус последнего запуска и текущий итог; None значит, что запуска или оценки нет."""
+
+    status: str | None
+    final_score: Decimal | None
