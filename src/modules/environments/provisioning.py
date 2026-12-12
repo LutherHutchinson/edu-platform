@@ -7,7 +7,7 @@ from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTIN
 from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
 from modules.environments.provisioner import provisioner
 from modules.operations import commands as operations
-from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 
 PROVISION = "environments.provision"
@@ -32,6 +32,9 @@ def provision(ref, attempt=1, beat=None):
     gen = _generation(ref.key, "provision:")
     if provisioner.ready(gen.db_name):
         return _open(gen)
+    if attempt > MAX_DELIVERIES:
+        _mark(gen, FAILED, (PROVISIONING, RESETTING))
+        raise HandlerFailed("provision_failed")
     try:
         _build(gen)
     except Exception as err:

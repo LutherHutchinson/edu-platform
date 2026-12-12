@@ -11,6 +11,7 @@ from modules.environments import commands, provisioning, queries
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner, role_password
 from modules.operations import worker
+from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation
 
 pytestmark = pytest.mark.django_db
@@ -262,3 +263,16 @@ def test_generation_role_must_match_the_database_name():
 
     with pytest.raises(IntegrityError), transaction.atomic():
         EnvironmentGeneration.objects.filter(environment__uuid=ref.uuid).update(db_role="env_0000000000000000")
+
+
+def test_provisioning_that_keeps_killing_the_worker_marks_the_environment_failed(monkeypatch):
+    user, who = student()
+    ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
+    op = provision_op(ref)
+    Operation.objects.filter(uuid=op.uuid).update(attempts=MAX_DELIVERIES)
+    monkeypatch.setattr(commands.provisioner, "create", lambda *a: pytest.fail("no more builds"))
+
+    worker.execute(op.uuid)
+
+    assert Operation.objects.get(uuid=op.uuid).error_code == "provision_failed"
+    assert queries.get(who, ref.uuid).status == "failed"

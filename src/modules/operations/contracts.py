@@ -12,6 +12,10 @@ NOT_DONE = "not_done"
 UNDETERMINED = "undetermined"
 STATUSES = (QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED)
 
+# после стольких захватов обработчик сдаётся: воркер, гибнущий на операции, до except не доходит
+# с запасом: пока ждут таймауты брошенной копии, набегает около 12 пустых захватов
+MAX_DELIVERIES = 30
+
 
 @dataclass(frozen=True)
 class OperationRef:

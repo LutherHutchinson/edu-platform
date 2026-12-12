@@ -17,7 +17,7 @@ from modules.execution import commands as execution
 from modules.execution import queries as jobs
 from modules.execution.contracts import FINAL
 from modules.operations import commands as operations
-from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from shared.actor import ActorContext, Role
 
 log = logging.getLogger(__name__)
@@ -87,6 +87,8 @@ def run(ref, attempt=1, beat=None):
     terms = assignments.get_grading_terms(svc, submission)
     # копия принадлежит студенту, но видит её и пишет в неё только служба проверки
     owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
+    if attempt > MAX_DELIVERIES:
+        return _fail(svc, owner, started.uuid, "internal_error", [])
     if terms.snapshot is None:
         return _fail(svc, owner, started.uuid, "no_snapshot", [])
     made = []

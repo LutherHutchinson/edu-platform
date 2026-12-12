@@ -5,7 +5,7 @@ from modules.environments import snapshots
 from modules.environments.exceptions import ValidationError
 from modules.environments.models import Environment, Snapshot
 from modules.environments.provisioning import MAX_ATTEMPTS
-from modules.operations.contracts import DONE, NOT_DONE, Outcome
+from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 from shared.actor import ActorContext
 
@@ -15,6 +15,9 @@ log = logging.getLogger(__name__)
 def run(ref, attempt=1, beat=None):
     """Снимок под токеном заморозки; после последней неудачной доставки среда размораживается."""
     env, token = _target(ref.key)
+    if attempt > MAX_DELIVERIES:
+        _give_up(env, token)
+        raise HandlerFailed("snapshot_failed")
     snapshots.abandon_unfinished(env, token)
     try:
         snap = snapshots.take_snapshot(ActorContext(user_uuid=None, correlation_id=uuid4()), env, token)
