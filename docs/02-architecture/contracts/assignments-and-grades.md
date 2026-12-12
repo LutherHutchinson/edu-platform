@@ -20,6 +20,7 @@
 | get_statement(offering, assignment) | студент с доступом к цели | StatementRef: условие, движок и число попыток текущей версии | not_found, forbidden | WORK-M1A-019 |
 | get_attempt(offering, assignment) | студент-владелец | AttemptView последней своей попытки с условием её версии и черновиками или пусто; закрытое задание остаётся видно | not_found, forbidden | AC-003-11 |
 | get_attempt_submission(attempt) | владелец | UUID отправки и признак неподтверждённой отправки после сбоя; без артефактов и технической диагностики | not_found | WORK-M1A-020 |
+| review_queue(offering, assignment, page) | преподаватель потока с MFA | страница по 50: отправка, студент, задание, время приёма, опоздание; новые сверху; только студенты области | forbidden, not_found, validation | AC-009-12, AC-010-06 |
 | get_grading_terms(submission) | владелец, преподаватель области, сервисная роль | GradingTerms: задание, версия, максимум баллов, время приёма, срок, закреплённая политика опоздания и зачисление | not_found | AC-010-03, 16, 17 |
 
 Команд изменения и удаления Submission не существует. closed, too_late, attempts_exhausted, session_open это коды conflict.

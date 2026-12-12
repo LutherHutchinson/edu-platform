@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import password_reset, student
+from workflows import password_reset, review, student
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -69,6 +69,13 @@ def _student_page(request, template, build):
             raise PermissionDenied from err
         raise Http404 from err
     return render(request, template, context)
+
+
+@require_GET
+def review_list(request, offering):
+    page = request.GET.get("page", "1")
+    number = int(page) if page.isdecimal() and len(page) < 6 else 0
+    return _student_page(request, "workflows/review_list.html", lambda actor: review.list_page(actor, offering, number))
 
 
 @require_GET

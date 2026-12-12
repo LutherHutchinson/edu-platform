@@ -11,6 +11,13 @@ def current_group(actor, user):
     return row.group.to_ref() if row else None
 
 
+def current_students(actor, groups):
+    """UUID студентов с действующим членством в этих группах; область проверяет вызывающий."""
+    require_staff(actor)
+    rows = GroupMembership.objects.filter(group__uuid__in=groups, ended_at=None)
+    return tuple(rows.values_list("user_id", flat=True))
+
+
 def get_groups(actor, groups):
     if actor.user_uuid is None:
         raise Forbidden("sign in to read groups")

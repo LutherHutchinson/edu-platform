@@ -5,6 +5,7 @@ from workflows import views
 app_name = "workflows"
 
 urlpatterns = [
+    path("teaching/<uuid:offering>/submissions", views.review_list, name="review_list"),
     path("password/issue", views.issue, name="issue"),
     path("reference", views.reference, name="reference"),
     path("reference/<uuid:article>", views.article, name="article"),

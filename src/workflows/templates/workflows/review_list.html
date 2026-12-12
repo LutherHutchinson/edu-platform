@@ -1,0 +1,28 @@
+{% extends "courses/base.html" %}
+{% block title %}Отправленные работы{% endblock %}
+{% block heading %}Отправленные работы{% endblock %}
+{% block content %}
+<p><a class="quiet" href="{% url 'courses:offering' offering %}">К потоку</a></p>
+{% if rows %}
+  <table>
+    <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th></tr></thead>
+    <tbody>
+      {% for item, student, title in rows %}
+        <tr>
+          <td>{{ student }}</td>
+          <td>{{ title }}</td>
+          <td>{{ item.accepted_at|date:"j E, H:i T" }}{% if item.is_late %} <span class="badge mute">с опозданием</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% elif page == 1 %}
+  <p class="lead">Отправленных работ пока нет</p>
+{% else %}
+  <p class="lead">На этой странице работ нет</p>
+{% endif %}
+<p>
+  {% if page > 1 %}<a class="quiet" href="?page={{ page|add:-1 }}">Новее</a>{% endif %}
+  {% if has_next %}<a class="quiet" href="?page={{ page|add:1 }}">Раньше</a>{% endif %}
+</p>
+{% endblock %}
