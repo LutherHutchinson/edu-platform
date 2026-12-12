@@ -52,6 +52,25 @@ docker compose --env-file .env -f deploy/compose.yaml exec learning-db /docker-e
 ```
 Вход ролей сред разрешён только в одноимённую базу (`deploy/learning-pg_hba.conf`). Без этих переменных не стартуют ни compose, ни приложение, ни тесты.
 
+## Кластер проверок
+`check-db` в `deploy/compose.yaml` (`127.0.0.1:55421`) это физическая копия учебного кластера для скрытых проверок (WORK-M1A-025). Копирует сценарий `deploy/check-db.sh`: при каждом старте контейнера и по запросу платформы, но не чаще интервала. Всем ролям копии, кроме `postgres`, `provisioner` и `runner_control`, вход закрыт.
+- `LEARNING_REPLICATION_PASSWORD`: пароль роли `replicator`, которой `check-db` читает учебный кластер; обязательна для compose
+- `CHECK_COPY_MIN_INTERVAL` (необязательная, 300): минимум секунд между копиями; тестам нужно не больше 30, в CI стоит 10. Значение читают и compose, и тесты
+- `CHECK_DB_HOST`, `CHECK_DB_PORT` (необязательные, `127.0.0.1` и `55421`): адрес для платформы
+
+Тесты кластера проверок также читают `POSTGRES_LEARNING_PASSWORD`, `LEARNING_RUNNER_PASSWORD` и `LEARNING_REPLICATION_PASSWORD`.
+
+На томе учебного кластера, созданном раньше, роли `replicator` нет. Добавьте переменную в `.env`, пересоздайте `learning-db`, выполните скрипт и поднимите `check-db`:
+```bash
+docker compose --env-file .env -f deploy/compose.yaml up -d --wait --force-recreate learning-db
+```
+```bash
+docker compose --env-file .env -f deploy/compose.yaml exec -e POSTGRES_USER=postgres learning-db bash /docker-entrypoint-initdb.d/10-provisioner.sh
+```
+```bash
+docker compose --env-file .env -f deploy/compose.yaml up -d --wait check-db
+```
+
 ## Очередь задач
 Redis поднимается тем же `docker compose up`, слушает только `127.0.0.1:56379` и ничего не сохраняет на диск: это очередь доставки Celery, состояние операций хранится в PostgreSQL. Адрес задаётся `REDIS_URL`. Тесты используют базу Redis 1 и требуют запущенного Redis.
 
