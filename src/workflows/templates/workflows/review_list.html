@@ -4,7 +4,7 @@
 {% block content %}
 <p><a class="quiet" href="{% url 'courses:offering' offering %}">К потоку</a></p>
 {% if assignments %}
-  <form method="get">
+  <form class="review-filter" method="get">
     <label>Задание
       <select name="assignment">
         <option value="">Все задания</option>
@@ -15,7 +15,7 @@
   </form>
 {% endif %}
 {% if rows %}
-  <table>
+  <table class="review">
     <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th><th>Проверка</th><th>Оценка</th><th></th></tr></thead>
     <tbody>
       {% for item, student, title, summary in rows %}
@@ -23,9 +23,9 @@
           <td>{{ student }}</td>
           <td>{{ title }}</td>
           <td>{{ item.accepted_at|date:"j E, H:i T" }}{% if item.is_late %} <span class="badge mute">с опозданием</span>{% endif %}</td>
-          <td>{% if summary.status == "completed" %}Проверено{% elif summary.status == "technical_failure" %}Сбой проверки{% elif summary.status == "running" %}Проверяется{% elif summary.status == "queued" %}Ожидает{% else %}Не проверялась{% endif %}</td>
+          <td class="short">{% if summary.status == "completed" %}Проверено{% elif summary.status == "technical_failure" %}Сбой проверки{% elif summary.status == "running" %}Проверяется{% elif summary.status == "queued" %}Ожидает{% else %}Не проверялась{% endif %}</td>
           <td>{{ summary.final_score|default_if_none:"" }}</td>
-          <td><a class="quiet" href="{% url 'workflows:review_submission' offering item.submission %}">Открыть</a></td>
+          <td class="short"><a class="quiet" href="{% url 'workflows:review_submission' offering item.submission %}">Открыть</a></td>
         </tr>
       {% endfor %}
     </tbody>
