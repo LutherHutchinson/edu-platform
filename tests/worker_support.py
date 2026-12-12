@@ -6,6 +6,7 @@ import signal
 from contextlib import contextmanager
 from time import monotonic, sleep
 
+import billiard
 from celery.contrib.testing.worker import start_worker
 from django.db import connection, connections
 from kombu.asynchronous import set_event_loop
@@ -16,6 +17,15 @@ from modules.operations.models import Operation
 
 def _serve(stop, slots, db_blocker, queues):
     """Воркер в своём процессе: два воркера в одном делят цикл kombu и падают, а queues меняет состояние app."""
+    _reset_inherited(db_blocker)
+    opts = {"perform_ping_check": False, "loglevel": "WARNING", "pool": "threads", "concurrency": slots}
+    if queues:
+        opts["queues"] = queues
+    with start_worker(app, **opts):
+        stop.wait()
+
+
+def _reset_inherited(db_blocker):
     # соединения родителя унаследованы по fork; закрывать их нельзя, иначе оборвём родителю
     for conn in connections.all():
         conn.connection = None
@@ -27,11 +37,13 @@ def _serve(stop, slots, db_blocker, queues):
     set_event_loop(None)
     # блокировка БД pytest-django скопирована по fork, а у родителя её снимает фикстура committed
     db_blocker.unblock()
-    opts = {"perform_ping_check": False, "loglevel": "WARNING", "pool": "threads", "concurrency": slots}
-    if queues:
-        opts["queues"] = queues
-    with start_worker(app, **opts):
-        stop.wait()
+
+
+def _serve_prefork(db_blocker):
+    _reset_inherited(db_blocker)
+    # на macOS billiard по умолчанию spawn, в проде на Linux fork
+    billiard.set_start_method("fork", force=True)
+    app.worker_main(["worker", "--pool=prefork", "--concurrency=1", "-l", "WARNING"])
 
 
 @contextmanager
@@ -66,6 +78,20 @@ def worker_process(db_blocker):
         if process.is_alive():
             stop.set()
             process.join(timeout=15)
+            process.kill()
+
+
+@contextmanager
+def prefork_worker(db_blocker):
+    """Воркер с пулом prefork, как в проде: потомок может погибнуть, главный процесс живёт."""
+    process = multiprocessing.get_context("fork").Process(target=_serve_prefork, args=(db_blocker,))
+    process.start()
+    try:
+        yield process
+    finally:
+        process.terminate()
+        process.join(timeout=20)
+        if process.is_alive():
             process.kill()
 
 
