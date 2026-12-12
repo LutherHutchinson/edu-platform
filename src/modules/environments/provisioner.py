@@ -8,6 +8,7 @@ from django.conf import settings
 from psycopg import sql
 
 from modules.environments.blockers import unblocking
+from modules.environments.contracts import CHECK
 from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
 
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
@@ -233,3 +234,8 @@ _check = check_name
 
 provisioner = PostgresProvisioner()
 check_provisioner = PostgresProvisioner("CHECK_DB")
+
+
+def for_kind(kind):
+    """Кластер, в котором живут среды этого вида."""
+    return check_provisioner if kind == CHECK else provisioner

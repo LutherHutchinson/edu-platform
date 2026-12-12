@@ -73,6 +73,7 @@ class EnvTarget:
     generation_uuid: UUID
     engine: str
     engine_version: str
+    kind: str
 
 
 @dataclass(frozen=True)

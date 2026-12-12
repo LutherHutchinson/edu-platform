@@ -2,7 +2,7 @@
 # Кластер проверок живёт внутри этого сценария: копирует учебный кластер и подменяет им свой
 set -euo pipefail
 
-: "${LEARNING_REPLICATION_PASSWORD:?}"
+: "${LEARNING_REPLICATION_PASSWORD:?}" "${CHECK_RUNNER_PASSWORD:?}"
 interval=${CHECK_COPY_MIN_INTERVAL:-300}
 data=/var/lib/postgresql/data
 next=/var/lib/postgresql/next
@@ -17,7 +17,10 @@ prepare() {
     pg_ctl -D "$next" -w -t 600 -o "$server_opts -c listen_addresses= -k /tmp" start || return 1
     local status=0
     # копия приносит роли студентов с их паролями: вход остаётся только служебным
+    # пароль runner_control меняется: учебный есть у студенческого runner и здесь работать не должен
     query -h /tmp -v started="$1" <<'SQL' || status=1
+\getenv runner_password CHECK_RUNNER_PASSWORD
+ALTER ROLE runner_control PASSWORD :'runner_password';
 SELECT format('ALTER ROLE %I NOLOGIN', rolname) FROM pg_roles
 WHERE rolcanlogin AND rolname NOT IN ('postgres', 'provisioner', 'runner_control') \gexec
 COMMENT ON DATABASE postgres IS :'started';

@@ -170,7 +170,7 @@ def test_the_check_copy_is_closed_and_its_database_dropped_after_the_result():
 # AC-010-09
 def test_an_unreachable_runner_is_a_technical_failure_without_a_grade(settings):
     env, sub = submitted()
-    settings.RUNNER_URL = "http://127.0.0.1:9"
+    settings.CHECK_RUNNER_URL = "http://127.0.0.1:9"
 
     done = run(begin(sub))
 
@@ -231,7 +231,7 @@ def test_reconcile_finds_the_finished_run():
 
 def test_a_failed_run_is_restarted_by_the_teacher_not_by_a_new_delivery(settings):
     env, sub = submitted()
-    settings.RUNNER_URL = "http://127.0.0.1:9"
+    settings.CHECK_RUNNER_URL = "http://127.0.0.1:9"
     run(begin(sub))
 
     again = process.run(Operation.objects.get(kind="assessment.check").to_ref(), 2)
@@ -265,10 +265,10 @@ def test_the_student_surfaces_hold_neither_the_hidden_queries_nor_the_reference(
 # AC-010-09: преподаватель повторяет проверку после технического сбоя
 def test_a_teacher_restart_after_a_failure_is_executed_by_a_new_operation(settings):
     env, sub = submitted()
-    good = settings.RUNNER_URL
-    settings.RUNNER_URL = "http://127.0.0.1:9"
+    good = settings.CHECK_RUNNER_URL
+    settings.CHECK_RUNNER_URL = "http://127.0.0.1:9"
     run(begin(sub))
-    settings.RUNNER_URL = good
+    settings.CHECK_RUNNER_URL = good
     second = assessment.start_run(env.teacher, sub.uuid)
     event = OutboxMessage.objects.get(type="AssessmentRunRequested")
 

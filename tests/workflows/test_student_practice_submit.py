@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from assessment_support import outcomes, published, service, submission_of
 from assignment_support import attempt_setup
+from check_support import ensure_copied
 from cluster_support import clean_cluster  # noqa: F401
 from concurrency import together
 from submit_support import ready_attempt
@@ -21,13 +22,24 @@ from modules.assignments import commands
 from modules.assignments.exceptions import AttemptsExhausted, Conflict, NotFound, TooLate
 from modules.assignments.models import Attempt, AttemptAnswer, Submission
 from modules.environments.contracts import READY
-from modules.environments.models import Environment
+from modules.environments.models import Environment, Snapshot
 from modules.operations import worker
 from modules.operations.models import Operation, OutboxMessage
 from modules.operations.tasks import relay_events
 from workflows import assessment as assessment_workflow
 from workflows import practice as practices
 from workflows.views import SUBMIT_REFUSALS
+
+
+def wait_for_copy(monkeypatch):
+    # TODO срез 3 WORK-M1A-025: ожидание копии появится в самом процессе проверки
+    real = assessment_workflow.environments.create_check_copy
+
+    def create(actor, snapshot, run):
+        ensure_copied(Snapshot.objects.get(uuid=snapshot).db_name)
+        return real(actor, snapshot, run)
+
+    monkeypatch.setattr(assessment_workflow.environments, "create_check_copy", create)
 
 
 @pytest.fixture
@@ -150,11 +162,12 @@ def test_technical_failure_is_shown_without_a_zero(settings):
 
 
 @pytest.mark.usefixtures("committed", "clean_cluster")
-def test_submission_reaches_real_workers_and_shows_only_public_result(settings, serve, django_db_blocker):
+def test_submission_reaches_real_workers_and_shows_only_public_result(settings, serve, django_db_blocker, monkeypatch):
     settings.SUBMIT_WITH_DB_ENABLED = True
     settings.ASSESSMENT_ENABLED = True
     serve()
     assessment_workflow.register()
+    wait_for_copy(monkeypatch)
     app.control.purge()
     env, attempt, _ = ready_attempt(answers=())
     published(env)

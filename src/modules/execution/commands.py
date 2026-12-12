@@ -74,7 +74,7 @@ def cancel(actor, execution):
     if job.status not in FINAL:
         target = environments.generation_target(actor, job.generation_id)
         try:
-            reply = client().cancel(str(job.uuid), target.db_name, target.generation)
+            reply = client(target.kind).cancel(str(job.uuid), target.db_name, target.generation)
         except RunnerUnavailable as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 200:
@@ -99,7 +99,7 @@ def _send(job, target, sql, sess):
     if sess:
         req["session_id"] = str(sess.uuid)
     try:
-        reply = client().execute(req)
+        reply = client(target.kind).execute(req)
     except RunnerUnavailable as err:
         # после отправки исход неизвестен, до отправки запрос не исполнялся
         if err.sent:
@@ -153,7 +153,7 @@ def open_session(actor, environment, expected_generation):
             {"environment": str(environment), "generation": target.generation},
         )
     try:
-        reply = client().open_session(str(sess.uuid), target.db_name, target.generation)
+        reply = client(target.kind).open_session(str(sess.uuid), target.db_name, target.generation)
     except RunnerUnavailable as err:
         sessions.set_status(sess, LOST)
         raise Unavailable("runner is unavailable") from err
@@ -169,7 +169,7 @@ def close_session(actor, session):
     if sess.status == OPEN:
         target = environments.generation_target(actor, sess.generation_id)
         try:
-            reply = client().close_session(str(sess.uuid), target.db_name, target.generation)
+            reply = client(target.kind).close_session(str(sess.uuid), target.db_name, target.generation)
         except RunnerUnavailable as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 409:

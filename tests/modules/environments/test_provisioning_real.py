@@ -12,9 +12,9 @@ from django.conf import settings
 from env_support import make_template, offering, student
 
 from config.celery import app
-from modules.environments import commands, provisioning, queries
+from modules.environments import commands, queries
 from modules.environments.models import EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner, role_password
+from modules.environments.provisioner import PostgresProvisioner, provisioner, role_password
 from modules.operations import worker
 
 pytestmark = pytest.mark.usefixtures("committed")
@@ -91,7 +91,7 @@ def test_two_workers_taking_one_operation_build_the_database_once(monkeypatch):
     user, who = student()
     ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
     op = Operation.objects.get(kind="environments.provision")
-    real = provisioning.provisioner.create
+    real = provisioner.create
     builds = []
 
     def slow(name, script):
@@ -99,7 +99,7 @@ def test_two_workers_taking_one_operation_build_the_database_once(monkeypatch):
         sleep(0.5)
         return real(name, script)
 
-    monkeypatch.setattr(provisioning.provisioner, "create", slow)
+    monkeypatch.setattr(provisioner, "create", slow)
 
     together(lambda: worker.execute(op.uuid), 2)
 

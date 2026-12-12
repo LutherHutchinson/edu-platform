@@ -5,7 +5,7 @@ from django.db.models.functions import Now
 
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
 from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
-from modules.environments.provisioner import provisioner
+from modules.environments.provisioner import for_kind
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
@@ -30,7 +30,7 @@ def register_kinds():
 
 def provision(ref, attempt=1, beat=None):
     gen = _generation(ref.key, "provision:")
-    if provisioner.ready(gen.db_name):
+    if _cluster(gen).ready(gen.db_name):
         return _open(gen)
     if attempt > MAX_DELIVERIES:
         _mark(gen, FAILED, (PROVISIONING, RESETTING))
@@ -47,27 +47,29 @@ def provision(ref, attempt=1, beat=None):
 
 def reconcile_provision(ref):
     gen = _generation(ref.key, "provision:")
-    if provisioner.ready(gen.db_name):
+    if _cluster(gen).ready(gen.db_name):
         return Outcome(DONE, _open(gen))
     return Outcome(NOT_DONE)
 
 
 def drop(ref, attempt=1, beat=None):
-    provisioner.drop(_generation(ref.key, "drop:").db_name)
+    gen = _generation(ref.key, "drop:")
+    _cluster(gen).drop(gen.db_name)
     return "dropped"
 
 
 def reconcile_drop(ref):
-    if provisioner.exists(_generation(ref.key, "drop:").db_name):
+    gen = _generation(ref.key, "drop:")
+    if _cluster(gen).exists(gen.db_name):
         return Outcome(NOT_DONE)
     return Outcome(DONE, "dropped")
 
 
 def _build(gen):
     if gen.restored_from_id:
-        provisioner.restore(gen.restored_from.db_name, gen.db_name)
+        _cluster(gen).restore(gen.restored_from.db_name, gen.db_name)
     else:
-        provisioner.create(gen.db_name, gen.environment.template.init_script)
+        _cluster(gen).create(gen.db_name, gen.environment.template.init_script)
 
 
 def _open(gen):
@@ -77,7 +79,7 @@ def _open(gen):
         return "ready"
     if Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status=READY).exists():
         return "ready"
-    provisioner.drop(gen.db_name)
+    _cluster(gen).drop(gen.db_name)
     return "stale"
 
 
@@ -86,7 +88,7 @@ def _save_catalog(gen):
     try:
         if EnvironmentCatalog.objects.filter(generation=gen).exists():
             return
-        tables = provisioner.catalog(gen.db_name)
+        tables = _cluster(gen).catalog(gen.db_name)
         EnvironmentCatalog.objects.get_or_create(generation=gen, defaults={"tables": tables})
     except Exception as err:
         # миграция и код выкатываются не одним шагом, из-за подсказок среда не должна стать failed
@@ -99,6 +101,12 @@ def _mark(gen, status, current):
     )
 
 
+def _cluster(gen):
+    return for_kind(gen.environment.workspace.kind)
+
+
 def _generation(key, prefix):
     uuid = key.removeprefix(prefix)
-    return EnvironmentGeneration.objects.select_related("environment__template", "restored_from").get(uuid=uuid)
+    return EnvironmentGeneration.objects.select_related(
+        "environment__template", "environment__workspace", "restored_from"
+    ).get(uuid=uuid)

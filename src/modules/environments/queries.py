@@ -32,7 +32,7 @@ def target(actor, environment, expected_generation):
 def generation_target(actor, generation):
     """Адрес любого поколения своей среды, в том числе отсечённого: нужен для сверки уже начатых запусков."""
     gen = (
-        EnvironmentGeneration.objects.select_related("environment")
+        EnvironmentGeneration.objects.select_related("environment__workspace")
         .filter(uuid=generation, environment__workspace__owner_id=actor.user_uuid)
         .first()
     )
@@ -42,7 +42,7 @@ def generation_target(actor, generation):
 
 
 def _target(gen, env):
-    return EnvTarget(gen.db_name, gen.number, gen.uuid, env.engine, env.engine_version)
+    return EnvTarget(gen.db_name, gen.number, gen.uuid, env.engine, env.engine_version, env.workspace.kind)
 
 
 def snapshot_ref(actor, snapshot):

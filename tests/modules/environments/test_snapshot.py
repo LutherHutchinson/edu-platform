@@ -3,7 +3,17 @@ from uuid import uuid4
 import psycopg
 import pytest
 from check_support import ensure_copied
-from cluster_support import clean_cluster, connect_as, db_names, db_of, home, make_ready, make_teacher, prov, run_provision  # noqa: F401
+from cluster_support import (  # noqa: F401
+    clean_cluster,
+    connect_as,
+    db_names,
+    db_of,
+    home,
+    make_ready,
+    make_teacher,
+    prov,
+    run_provision,
+)
 from django.conf import settings
 from django.db import ProgrammingError, connection, transaction
 from people import actor, guest

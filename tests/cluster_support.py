@@ -10,9 +10,9 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from check_support import ensure_copied
 from django.conf import settings
 from django.db import connection
-from check_support import ensure_copied
 from env_support import make_template, offering, student
 from people import actor, make_user
 

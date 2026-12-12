@@ -19,6 +19,8 @@ from modules.environments.provisioner import PostgresProvisioner, role_password
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = "CREATE TABLE field (id int PRIMARY KEY, name text); INSERT INTO field VALUES (1, 'north');"
 SERVICE_ROLES = {"postgres", "provisioner", "runner_control"}
+
+
 @pytest.fixture
 def env():
     prov = PostgresProvisioner()

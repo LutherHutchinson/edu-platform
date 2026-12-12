@@ -54,6 +54,10 @@ docker compose --env-file .env -f deploy/compose.yaml exec learning-db /docker-e
 
 ## Кластер проверок
 `check-db` в `deploy/compose.yaml` (`127.0.0.1:55421`) это физическая копия учебного кластера для скрытых проверок (WORK-M1A-025). Копирует сценарий `deploy/check-db.sh`: при каждом старте контейнера и по запросу платформы, но не чаще интервала. Всем ролям копии, кроме `postgres`, `provisioner` и `runner_control`, вход закрыт.
+Запросы в `check-db` выполняет `check-runner` (тот же образ, что `runner`): он в отдельной `internal`-сети, его порт `127.0.0.1:55431` отдаёт `check-runner-gate`. Без двух переменных ниже не стартуют ни compose, ни приложение.
+- `CHECK_RUNNER_PASSWORD`: пароль `runner_control` в копии; `check-db.sh` ставит его вместо учебного, поэтому студенческий runner в `check-db` не входит
+- `CHECK_RUNNER_CAPABILITY_KEY`: ключ подписи capability для `check-runner`, отдельный от `RUNNER_CAPABILITY_KEY`
+- `CHECK_RUNNER_URL`, `CHECK_RUNNER_PORT` (необязательные, `http://127.0.0.1:55431` и `55431`): адрес для платформы и порт прокси
 - `LEARNING_REPLICATION_PASSWORD`: пароль роли `replicator`, которой `check-db` читает учебный кластер; обязательна для compose
 - `CHECK_COPY_MIN_INTERVAL` (необязательная, 300): минимум секунд между копиями; тестам нужно не больше 30, в CI стоит 10. Значение читают и compose, и тесты
 - `CHECK_DB_HOST`, `CHECK_DB_PORT` (необязательные, `127.0.0.1` и `55421`): адрес для платформы
