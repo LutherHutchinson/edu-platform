@@ -1,0 +1,90 @@
+#!/bin/bash
+# Проба WORK-CR-011: перенос снимка на другой кластер. Две временные базы без портов и томов хоста.
+set -u
+IMG=postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+SRC=cr011-src
+DST=cr011-dst
+
+cleanup() { docker rm -f -v "$SRC" "$DST" >/dev/null 2>&1; }
+trap cleanup EXIT
+cleanup
+
+for c in $SRC $DST; do
+    docker run -d --name "$c" --network none -e POSTGRES_HOST_AUTH_METHOD=trust "$IMG" >/dev/null || exit 1
+done
+for c in $SRC $DST; do
+    until docker exec "$c" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do docker exec "$c" true; done
+done
+
+q() { docker exec -i -u postgres "$1" psql -X -q -At -v ON_ERROR_STOP=1 -d "$2" "${@:3}"; }
+
+CASES="plain unqualified expired matview rls lobject"
+q $SRC postgres -c "CREATE ROLE student LOGIN" && q $DST postgres -c "CREATE ROLE student LOGIN"
+
+setup() {
+    case $1 in
+        plain) echo "CREATE TABLE t (id serial PRIMARY KEY, n int); INSERT INTO t (n) VALUES (1), (2);
+            CREATE FUNCTION public.total() RETURNS bigint LANGUAGE sql AS 'SELECT sum(n) FROM public.t';
+            CREATE VIEW v AS SELECT n FROM t; REVOKE DELETE ON t FROM student;" ;;
+        unqualified) echo "CREATE FUNCTION public.positive(int) RETURNS boolean LANGUAGE sql AS 'SELECT \$1 > 0';
+            CREATE FUNCTION public.ok(int) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RETURN positive(\$1); END';
+            CREATE TABLE t (n int CHECK (public.ok(n))); INSERT INTO t VALUES (1);" ;;
+        expired) echo "CREATE TABLE t (until timestamptz CHECK (until > now()));
+            INSERT INTO t VALUES (now() + interval '1 second'); SELECT pg_sleep(2);" ;;
+        matview) echo "CREATE TABLE t (n int); INSERT INTO t VALUES (1);
+            CREATE MATERIALIZED VIEW m AS SELECT count(*) AS c FROM t; INSERT INTO t VALUES (2);" ;;
+        rls) echo "CREATE TABLE t (n int); INSERT INTO t VALUES (1), (2);
+            ALTER TABLE t ENABLE ROW LEVEL SECURITY; ALTER TABLE t FORCE ROW LEVEL SECURITY;
+            CREATE POLICY odd ON t USING (n % 2 = 1);" ;;
+        lobject) echo "CREATE TABLE t (o oid); INSERT INTO t VALUES (lo_from_bytea(0, 'hello'));" ;;
+    esac
+}
+
+# что увидит проверка: данные от имени студента и сырые данные от администратора
+state() {
+    case $1 in
+        plain) echo "SELECT public.total(), (SELECT count(*) FROM v), has_table_privilege('student', 't', 'DELETE')" ;;
+        matview) echo "SELECT c, (SELECT count(*) FROM t) FROM m" ;;
+        rls) echo "SELECT count(*), relforcerowsecurity FROM t, pg_class WHERE relname = 't' GROUP BY 2" ;;
+        lobject) echo "SELECT convert_from(lo_get(o), 'UTF8') FROM t" ;;
+        *) echo "SELECT count(*) FROM t" ;;
+    esac
+}
+
+for k in $CASES; do
+    q $SRC postgres -c "CREATE DATABASE $k OWNER student"
+    { echo "SET ROLE student;"; setup "$k"; } | q $SRC "$k" >/dev/null || echo "setup failed: $k"
+done
+
+echo "== logical: pg_dump -Fc, pg_restore"
+for k in $CASES; do
+    q $DST postgres -c "CREATE DATABASE $k OWNER student"
+    err=$(docker exec -u postgres $SRC pg_dump -Fc "$k" |
+        docker exec -i -u postgres $DST pg_restore --exit-on-error -d "$k" 2>&1 | grep -m1 -E 'error:' | cut -c1-160)
+    before=$(q $SRC "$k" -c "$(state "$k")")
+    after=$(q $DST "$k" -c "$(state "$k")" 2>&1 | head -1)
+    if [ -z "$err" ] && [ "$before" = "$after" ]; then echo "$k: ok ($after)"; else echo "$k: FAIL before=$before after=$after $err"; fi
+done
+
+echo "== physical: pg_basebackup of the whole cluster, then CREATE DATABASE TEMPLATE"
+q $SRC postgres -c "ALTER DATABASE plain ALLOW_CONNECTIONS false"
+docker exec -u postgres $SRC sh -c 'pg_basebackup -D /tmp/clone -X stream -c fast &&
+    pg_ctl -D /tmp/clone -l /tmp/clone.log -o "-p 5433 -k /tmp" -w start >/dev/null && du -sh /tmp/clone | cut -f1' || exit 1
+c() { q $SRC "$1" -h /tmp -p 5433 "${@:2}"; }
+# после копии меняем источник: клон не должен это увидеть
+q $SRC unqualified -c "INSERT INTO t VALUES (5)"
+q $SRC postgres -c "ALTER DATABASE plain ALLOW_CONNECTIONS true"
+for k in $CASES; do
+    c postgres -c "CREATE DATABASE chk_$k TEMPLATE $k" || { echo "$k: FAIL create"; continue; }
+    before=$(q $SRC "$k" -c "$(state "$k")")
+    [ "$k" = unqualified ] && before=1
+    after=$(c "chk_$k" -c "$(state "$k")" 2>&1 | head -1)
+    if [ "$before" = "$after" ]; then echo "$k: ok ($after)"; else echo "$k: FAIL before=$before after=$after"; fi
+done
+
+echo "== isolation"
+q $SRC postgres -c "SET application_name = 'src-marker'; SELECT pg_sleep(3)" &
+echo "clone session seen from source: $(c postgres -c "SELECT set_config('application_name', 'clone-marker', false); SELECT pg_sleep(2)" >/dev/null &
+    sleep_probe=$(q $SRC postgres -c "SELECT pg_sleep(1); SELECT count(*) FROM pg_stat_activity WHERE application_name = 'clone-marker'" | tail -1); echo "$sleep_probe")"
+wait
+q $SRC postgres -c "SHOW server_version"
