@@ -7,14 +7,17 @@ import pytest
 from assessment_support import published, service, submission_of
 from assignment_support import attempt_setup
 from cluster_support import clean_cluster  # noqa: F401
+from concurrency import together
 from submit_support import ready_attempt
 from web import get, post, signed_in
 from worker_support import workers
 
 from config.celery import app
 from modules.assessment import commands as assessment
+from modules.assessment import queries
 from modules.assessment.models import AssessmentRun
 from modules.assignments import commands
+from modules.assignments.exceptions import AttemptsExhausted, Conflict, NotFound, TooLate
 from modules.assignments.models import Attempt, AttemptAnswer, Submission
 from modules.environments.contracts import READY
 from modules.environments.models import Environment
@@ -22,6 +25,8 @@ from modules.operations import worker
 from modules.operations.models import Operation, OutboxMessage
 from modules.operations.tasks import relay_events
 from workflows import assessment as assessment_workflow
+from workflows import practice as practices
+from workflows.views import SUBMIT_REFUSALS
 
 
 @pytest.fixture
@@ -197,3 +202,106 @@ def test_submit_button_asks_for_confirmation(practice):
     html = get(signed_in(env.student), page).content.decode()
 
     assert 'hx-confirm="Отправить работу на проверку?' in html
+
+
+def _form(attempt, sql="SELECT 42", revision=""):
+    return {"sql": sql, "revision": revision, "attempt": str(attempt.uuid), "submit_key": str(uuid4())}
+
+
+def test_teacher_cannot_open_or_send_a_students_submission(practice):
+    env, attempt, page = practice
+    teacher = signed_in(env.teacher)
+
+    assert post(teacher, page + "/submit", _form(attempt)).status_code == 404
+    assert get(teacher, page + "/submission").status_code == 404
+    assert not AttemptAnswer.objects.exists()
+
+
+def test_form_with_another_attempt_is_refused(practice):
+    env, _, page = practice
+    other = attempt_setup()
+    foreign = commands.start_attempt(other.student, other.offering.uuid, other.assignment.uuid)
+
+    response = post(signed_in(env.student), page + "/submit", _form(foreign))
+
+    assert SUBMIT_REFUSALS["conflict"] in response.content.decode()
+    assert not AttemptAnswer.objects.exists()
+
+
+def test_submission_needs_the_database_flag_too(practice, settings):
+    env, attempt, page = practice
+    settings.SUBMIT_WITH_DB_ENABLED = False
+
+    response = post(signed_in(env.student), page + "/submit", _form(attempt))
+
+    assert SUBMIT_REFUSALS["unavailable"] in response.content.decode()
+    assert not AttemptAnswer.objects.exists()
+
+
+@pytest.mark.parametrize("error", [TooLate, AttemptsExhausted])
+def test_refusals_of_the_submission_are_explained(practice, monkeypatch, error):
+    env, attempt, page = practice
+
+    def refuse(*args):
+        raise error("refused")
+
+    monkeypatch.setattr(practices, "submit", refuse)
+    response = post(signed_in(env.student), page + "/submit", _form(attempt))
+
+    assert SUBMIT_REFUSALS[error.code] in response.content.decode()
+
+
+def test_after_a_failed_submission_the_student_can_send_again_with_a_new_key(practice):
+    env, attempt, page = practice
+    client = signed_in(env.student)
+    post(client, page + "/submit", _form(attempt))
+    first = Attempt.objects.get().submit_operation
+    commands.fail_submit(service(), first, "submit_failed")
+
+    html = get(client, page).content.decode()
+    assert "Работу не удалось отправить" in html and f'hx-post="{page}/submit"' in html
+    revision = str(AttemptAnswer.objects.get().revision)
+    response = post(client, page + "/submit", _form(attempt, revision=revision))
+
+    assert response["HX-Refresh"] == "true"
+    row = Attempt.objects.get()
+    assert row.status == "submitting" and row.submit_operation != first
+
+
+@pytest.mark.django_db
+def test_published_criteria_are_visible_only_through_an_accessible_submission():
+    env = attempt_setup()
+    sub = submission_of(env)
+
+    assert queries.has_published_criteria(env.student, sub.uuid) is False
+    published(env)
+    assert queries.has_published_criteria(env.student, sub.uuid) is True
+    assert queries.has_published_criteria(service(), sub.uuid) is True
+    with pytest.raises(NotFound):
+        queries.has_published_criteria(attempt_setup().student, sub.uuid)
+
+
+@pytest.mark.usefixtures("committed")
+def test_autosave_racing_the_submission_never_changes_what_is_sent(settings):
+    settings.SUBMIT_WITH_DB_ENABLED = True
+    env = attempt_setup()
+    ref = commands.start_attempt(env.student, env.offering.uuid, env.assignment.uuid)
+    Environment.objects.filter(uuid=ref.environment_uuid).update(status=READY)
+    commands.save_answer(env.student, ref.uuid, "sql", "SELECT 1", None)
+    calls = iter(
+        [
+            lambda: commands.submit_answer(env.student, ref.uuid, "sql", "SELECT 2", 1, "key-1"),
+            lambda: commands.save_answer(env.student, ref.uuid, "sql", "SELECT 3", 1),
+        ]
+    )
+
+    def act():
+        try:
+            next(calls)()
+            return True
+        except Conflict:
+            return False
+
+    assert sorted(together(act)) == [False, True]
+    state = (AttemptAnswer.objects.get().content, Attempt.objects.get().status)
+    assert state in (("SELECT 2", "submitting"), ("SELECT 3", "in_progress"))

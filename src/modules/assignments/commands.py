@@ -336,6 +336,8 @@ def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_
         raise Forbidden("sign in first")
     _uuid(attempt)
     _check_answer(slot, content, expected_revision)
+    # здесь, а не в accept_submit: внутри этой транзакции кластер держал бы блокировку попытки
+    _release_previous_freeze(actor, attempt)
     with transaction.atomic():
         row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
         if row is None:
