@@ -17,6 +17,7 @@ from cluster_support import (  # noqa: F401
 )
 from django.conf import settings
 
+from modules.audit.models import AuditEvent
 from modules.environments import commands
 from modules.environments.exceptions import Unavailable
 from modules.environments.models import Snapshot
@@ -149,6 +150,23 @@ def test_own_uncommitted_role_change_does_not_stop_the_freeze():
     completed(lambda: commands.freeze(who, ref.uuid, 1, uuid4()), lock)
 
     terminated(lock)
+
+
+# WORK-CR-004: обрыв сессии другого студента допустим только с записью в аудит
+def test_terminated_foreign_session_is_audited():
+    _, who, victim = make_ready()
+    _, _, other = make_ready()
+    victim_db, other_db = db_of(victim), db_of(other)
+    lock = uncommitted(other_db, f"ALTER ROLE {other_db} IN DATABASE {victim_db} SET work_mem = '1MB'")
+    token = uuid4()
+    commands.freeze(who, victim.uuid, 1, token)
+
+    completed(lambda: commands.snapshot(who, victim.uuid, token), lock)
+
+    event = AuditEvent.objects.get(action="environment.session_terminated")
+    assert (event.object_uuid, event.actor_uuid, event.reason) == (other.uuid, None, "holds a lock")
+    assert event.data == {"generation": 1}
+    lock.close()
 
 
 # F-SNP-11, P2

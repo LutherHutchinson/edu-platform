@@ -2,8 +2,15 @@ import logging
 import threading
 import time
 from contextlib import contextmanager
+from uuid import uuid4
 
+from django.db import DatabaseError, connection, transaction
 from psycopg import sql
+
+from modules.audit import commands as audit
+from modules.audit.contracts import ENVIRONMENT, ObjectRef
+from modules.environments.models import EnvironmentGeneration
+from shared.actor import ActorContext
 
 # меньше клиентских дедлайнов: сервер сам снимает ожидание и не копит брошенные backend
 LOCK_TIMEOUT_MS = 8000
@@ -78,3 +85,25 @@ def _end_stalled(conn, waiter, seen):
 def _terminate(conn, pid, role, reason):
     log.warning("terminating blocking session: pid=%s role=%s reason=%s", pid, role, reason)
     conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
+    _audit(role, reason)
+
+
+def _audit(role, reason):
+    # своя транзакция в потоке наблюдателя: запись остаётся, даже если операция платформы откатится
+    try:
+        gen = EnvironmentGeneration.objects.select_related("environment").filter(db_name=role).first()
+        if gen is None:
+            return
+        with transaction.atomic():
+            audit.record(
+                ActorContext(user_uuid=None, correlation_id=uuid4()),
+                "environment.session_terminated",
+                ObjectRef(ENVIRONMENT, gen.environment.uuid),
+                reason,
+                {"generation": gen.number},
+            )
+    except DatabaseError as err:
+        # обрыв уже сделан, наблюдатель должен разбирать остальные блокировки
+        log.error("session termination is not audited: role=%s err=%s", role, type(err).__name__)
+    finally:
+        connection.close()
