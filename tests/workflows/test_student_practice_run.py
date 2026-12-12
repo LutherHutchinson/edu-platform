@@ -14,7 +14,7 @@ from web import get, post, signed_in
 
 from modules.assignments import commands as attempts
 from modules.assignments import queries
-from modules.assignments.exceptions import NotFound
+from modules.assignments.exceptions import NotFound, SubmissionPending
 from modules.assignments.models import Attempt, AttemptAnswer
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
@@ -434,3 +434,14 @@ def test_the_page_still_opens_for_the_student(env):
     overdue(env)
 
     assert get(signed_in(env.student), url(env)).status_code == 200
+
+
+def test_the_page_says_why_the_run_waits_for_the_submission(env, monkeypatch):
+    def pending(actor, attempt):
+        raise SubmissionPending("a submission with this database is not finished")
+
+    monkeypatch.setattr(queries, "late_run_risk", pending)
+
+    html = run(env, "SELECT 1")
+
+    assert "Отправка работы с этой базой ещё не завершена" in html and not ExecutionJob.objects.exists()

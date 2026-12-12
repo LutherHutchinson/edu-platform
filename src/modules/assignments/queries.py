@@ -46,6 +46,7 @@ def late_run_risk(actor, attempt):
     if row.status != IN_PROGRESS:
         raise Conflict("attempt does not accept answers")
     now = timezone.now()
+    submit.require_no_late_submission(actor, row, now)
     risks = {submit.run_risk(actor, kept, now) for kept in submit.kept_attempts(row)}
     return next((risk for risk in (LATE_NEVER, LATE_LATER) if risk in risks), None)
 

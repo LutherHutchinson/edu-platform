@@ -7,6 +7,7 @@ __all__ = [
     "Forbidden",
     "IdempotencyMismatch",
     "NotFound",
+    "SubmissionPending",
     "TooLate",
     "Unavailable",
     "ValidationError",
@@ -24,6 +25,10 @@ class Closed(Conflict):
 
 class AttemptsExhausted(Conflict):
     code = "attempts_exhausted"
+
+
+class SubmissionPending(Conflict):
+    code = "submission_pending"
 
 
 class TooLate(Conflict):

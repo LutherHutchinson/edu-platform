@@ -8,7 +8,7 @@ from env_support import make_template
 from submit_support import hours, set_due
 
 from modules.assignments import commands, queries
-from modules.assignments.exceptions import Conflict
+from modules.assignments.exceptions import Conflict, SubmissionPending
 from modules.assignments.models import Attempt
 
 pytestmark = pytest.mark.django_db
@@ -77,3 +77,33 @@ def test_a_run_is_refused_when_the_work_has_just_been_sent(series, status):
         commands.drop_submit_time(env.student, first.attempt)
 
     assert kept(first) is not None
+
+
+def send(work, at=None):
+    """Отправка этой работы идёт прямо сейчас."""
+    Attempt.objects.filter(uuid=work.attempt).update(
+        status="submitting", submit_accepted_at=at or hours(-2), submit_content_hash="a" * 64
+    )
+
+
+def test_the_neighbour_cannot_change_the_database_of_a_late_submission_in_flight(series):
+    env, first, second = series
+    fail_in_time(first)
+    send(first)
+
+    with pytest.raises(SubmissionPending):
+        queries.late_run_risk(env.student, second.attempt)
+    with pytest.raises(SubmissionPending):
+        commands.drop_submit_time(env.student, second.attempt)
+
+    assert kept(first) is not None
+
+
+@pytest.mark.parametrize("due", [hours, None], ids=["before_due", "no_deadline"])
+def test_a_submission_in_flight_does_not_block_the_neighbour_before_the_deadline(series, due):
+    env, first, second = series
+    if due:
+        set_due(first.env, due(1))
+    send(first)
+
+    assert queries.late_run_risk(env.student, second.attempt) is None

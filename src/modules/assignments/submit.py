@@ -4,8 +4,8 @@ import re
 from datetime import datetime
 from uuid import UUID
 
-from modules.assignments.contracts import IN_PROGRESS, LATE_LATER, LATE_NEVER, MANUAL
-from modules.assignments.exceptions import TooLate, ValidationError
+from modules.assignments.contracts import IN_PROGRESS, LATE_LATER, LATE_NEVER, MANUAL, SUBMITTING
+from modules.assignments.exceptions import SubmissionPending, TooLate, ValidationError
 from modules.assignments.models import Attempt, AttemptAnswer, LatePolicyVersion
 from modules.courses import queries as courses
 
@@ -86,6 +86,15 @@ def run_risk(actor, attempt, now):
     except TooLate:
         return LATE_NEVER
     return LATE_LATER if terms["late"] else None
+
+
+def require_no_late_submission(actor, attempt, now):
+    """Пока просроченная отправка с этой базой не завершена, изменения попали бы в её снимок."""
+    rows = Attempt.objects.select_related("assignment").filter(
+        user_id=attempt.user_id, environment_id=attempt.environment_id, status=SUBMITTING
+    )
+    if any(run_risk(actor, row, now) for row in rows):
+        raise SubmissionPending("a submission with this database is not finished")
 
 
 def parse_time(value):
