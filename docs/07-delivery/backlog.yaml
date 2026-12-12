@@ -187,7 +187,7 @@ items:
   - WORK-M1A-010
   - WORK-M1A-013
   - WORK-M1A-018
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-019 - условие, черновик, запуск SQL и результат; без отправки и оценки
 - id: WORK-M1A-020
   title: Отправка практики на проверку
