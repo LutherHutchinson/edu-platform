@@ -2,7 +2,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -63,6 +63,7 @@ def start_run(actor, submission):
         raise Forbidden("the submission is outside of the teacher area")
     terms = assignments.get_grading_terms(actor, submission)
     with transaction.atomic():
+        _lock_checking(submission)
         version = CriteriaVersion.objects.filter(assignment_version=terms.assignment_version).first()
         if version is None:
             raise Conflict("criteria are not published for this version")
@@ -145,6 +146,7 @@ def grade_manually(actor, submission, raw_score, reason):
     raw = check.check_score(raw_score, terms.max_score)
     score = final_score(raw, terms.max_score, terms.accepted_at, terms.due_at, terms.late_policy)
     with transaction.atomic():
+        _lock_checking(submission)
         last = AssessmentRun.objects.filter(submission=submission).order_by("-number").first()
         # оценка уже есть тоже у завершённого запуска, это конфликт версии ниже
         if last is not None and last.status in ACTIVE:
@@ -262,6 +264,12 @@ def _grade_of(submission, terms):
     except IntegrityError:
         pass
     return Grade.objects.select_for_update().get(submission=submission)
+
+
+def _lock_checking(submission):
+    # запуска и оценки может ещё не быть, строку заблокировать не на чем
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"assessment:{submission}"])
 
 
 def _next_number(grade):
