@@ -50,6 +50,9 @@ def submission_page(actor, offering, submission):
     ref = assignments.get_submission(actor, submission)
     result = assessment.get_result(actor, submission)
     revisions = assessment.grade_revisions(actor, submission)
+    terms = assignments.get_grading_terms(actor, submission)
+    checking = result is not None and result.status in ACTIVE
+    graded = result is not None and result.grade is not None
     names = _names(actor, [item.student, *(r.author for r in revisions if r.author)])
     return {
         "offering": offering,
@@ -57,9 +60,10 @@ def submission_page(actor, offering, submission):
         "student": names.get(item.student, ""),
         "title": _titles(actor, offering, [item.assignment]).get(item.assignment, ""),
         "solution": _solution(ref),
-        "max_score": assignments.get_grading_terms(actor, submission).max_score,
+        "max_score": terms.max_score,
         "result": result,
-        "checking": result is not None and result.status in ACTIVE,
+        "checking": checking,
+        "gradable": not graded and not checking and terms.enrollment is not None,
         "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
         "history": [(r, names.get(r.author, "")) for r in revisions],
     }
@@ -67,6 +71,10 @@ def submission_page(actor, offering, submission):
 
 def set_grade(actor, offering, submission, final_score, reason, expected_number):
     assignments.review_item(actor, offering, submission)
+    # номер 0 шлёт форма первой оценки, там вводят балл за решение, а не итог
+    if expected_number == "0":
+        grading.grade_manually(actor, submission, _score(final_score), reason)
+        return
     result = assessment.get_result(actor, submission)
     if result is None or result.grade is None:
         raise NotFound("grade not found")
@@ -82,7 +90,7 @@ def _score(text):
     except InvalidOperation:
         score = None
     if score is None or not score.is_finite():
-        raise ValidationError("итог: число")
+        raise ValidationError("балл: число")
     return score
 
 

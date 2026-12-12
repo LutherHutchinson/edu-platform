@@ -58,9 +58,9 @@ def check_reason(reason):
 
 def check_score(score, max_score):
     if not isinstance(score, Decimal) or not score.is_finite():
-        raise ValidationError("итог: Decimal")
+        raise ValidationError("балл: Decimal")
     if not 0 <= score <= max_score or score != score.quantize(CENT):
-        raise ValidationError("итог: от нуля до максимума задания с двумя знаками")
+        raise ValidationError("балл: от нуля до максимума задания с двумя знаками")
     return score
 
 

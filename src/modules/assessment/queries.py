@@ -38,10 +38,11 @@ def get_result(actor, submission):
     """Баллы и публичные сообщения владельцу и преподавателю области; запросов и эталона нет."""
     assignments.get_submission(actor, submission)
     last = AssessmentRun.objects.filter(submission=submission).order_by("-number").first()
+    grade = _grade(submission)
     if last is None:
-        return None
+        return ResultRef(submission, None, None, (), grade) if grade else None
     done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
-    return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), _grade(submission))
+    return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), grade)
 
 
 def review_summaries(actor, submissions):

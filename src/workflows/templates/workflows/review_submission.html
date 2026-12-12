@@ -17,7 +17,7 @@
   <p>{% if result.status == "queued" %}Ожидает проверки{% else %}Проверяется{% endif %}</p>
 {% elif check_failed %}
   <p>Технический сбой проверки</p>
-{% elif result %}
+{% elif result.status %}
   <p>Проверка завершена</p>
 {% else %}
   <p>Проверка не запускалась</p>
@@ -65,5 +65,21 @@
   </form>
 {% else %}
   <p>Оценки пока нет</p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if gradable %}
+    <h3>Выставить оценку</h3>
+    {% if item.is_late %}<p>Работа отправлена с опозданием: штраф потока, если он задан, посчитается сам.</p>{% endif %}
+    <form class="stack" method="post" action="{% url 'workflows:review_grade' offering item.submission %}">
+      {% csrf_token %}
+      <input type="hidden" name="expected_number" value="0">
+      <label>Балл за решение, от 0 до {{ max_score|floatformat:"-2" }}
+        <input name="final_score" inputmode="decimal" maxlength="10" required value="{{ form.final_score }}">
+      </label>
+      <label>Причина
+        <input name="reason" maxlength="2000" required value="{{ form.reason }}">
+      </label>
+      <button class="primary" type="submit">Выставить оценку</button>
+    </form>
+  {% endif %}
 {% endif %}
 {% endblock %}

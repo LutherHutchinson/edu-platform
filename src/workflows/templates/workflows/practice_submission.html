@@ -8,7 +8,9 @@
   {% elif submission.failed %}
     <p>Работу не удалось отправить. Можно повторить отправку.</p>
   {% elif submission.sent %}
-    {% if submission.waiting or submission.result.status == "queued" %}
+    {% if submission.manual %}
+      <p>Проверено преподавателем</p>
+    {% elif submission.waiting or submission.result.status == "queued" %}
       <p>Ожидает проверки</p>
     {% elif submission.checking %}
       <p>Проверяется</p>

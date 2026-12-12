@@ -2,7 +2,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -63,6 +63,7 @@ def start_run(actor, submission):
         raise Forbidden("the submission is outside of the teacher area")
     terms = assignments.get_grading_terms(actor, submission)
     with transaction.atomic():
+        _lock_checking(submission)
         version = CriteriaVersion.objects.filter(assignment_version=terms.assignment_version).first()
         if version is None:
             raise Conflict("criteria are not published for this version")
@@ -131,6 +132,41 @@ def record_failure(actor, run, kind):
             )
             row.refresh_from_db()
     return row.to_ref()
+
+
+def grade_manually(actor, submission, raw_score, reason):
+    """Первая оценка, когда автопроверка её не выставила; штраф считается так же, как при автопроверке."""
+    _uuid(submission)
+    reason = check.check_reason(reason)
+    if actor.user_uuid is None or not assignments.can_review(actor, submission):
+        raise Forbidden("the submission is outside of the teacher area")
+    terms = assignments.get_grading_terms(actor, submission)
+    if terms.enrollment is None:
+        raise Conflict("the submission has no enrollment")
+    raw = check.check_score(raw_score, terms.max_score)
+    score = final_score(raw, terms.max_score, terms.accepted_at, terms.due_at, terms.late_policy)
+    with transaction.atomic():
+        _lock_checking(submission)
+        last = AssessmentRun.objects.filter(submission=submission).order_by("-number").first()
+        # оценка уже есть тоже у завершённого запуска, это конфликт версии ниже
+        if last is not None and last.status in ACTIVE:
+            raise Conflict("a check is still running")
+        row = _grade_of(submission, terms)
+        if row.revisions.exists():
+            raise VersionConflict("the submission already has a grade")
+        rev = GradeRevision.objects.create(
+            grade=row,
+            number=1,
+            source=MANUAL,
+            raw_score=raw,
+            penalty_percent=score.penalty_percent.quantize(SIX, rounding=ROUND_HALF_UP),
+            final_score=score.final,
+            reason=reason,
+            author=actor.user_uuid,
+        )
+        data = {"submission": str(submission), "final_score": str(score.final)}
+        audit.record(actor, "grade.given", ObjectRef(GRADE, row.uuid), reason, data)
+    return rev.to_grade_ref()
 
 
 def revise_grade(actor, grade, final_score, reason, expected_number):
@@ -228,6 +264,12 @@ def _grade_of(submission, terms):
     except IntegrityError:
         pass
     return Grade.objects.select_for_update().get(submission=submission)
+
+
+def _lock_checking(submission):
+    # запуска и оценки может ещё не быть, строку заблокировать не на чем
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"assessment:{submission}"])
 
 
 def _next_number(grade):

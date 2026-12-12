@@ -68,8 +68,8 @@ class CriterionResultRef:
 @dataclass(frozen=True)
 class ResultRef:
     submission: UUID
-    run_number: int
-    status: str
+    run_number: int | None
+    status: str | None
     criteria: tuple[CriterionResultRef, ...]
     grade: GradeRef | None
 
