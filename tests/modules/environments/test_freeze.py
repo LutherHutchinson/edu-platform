@@ -284,3 +284,33 @@ def test_application_role_can_freeze_and_unfreeze():
     commands.unfreeze(who, ref.uuid, token)
 
     assert queries.get(who, ref.uuid).frozen is False
+
+
+def test_unfreeze_gives_back_temporary_privilege_too():
+    _, who, ref = make_ready()
+    db = db_of(ref)
+    token, _ = freeze(who, ref)
+    prov = commands.provisioner
+    with prov.control() as conn:
+        conn.execute(f'REVOKE TEMPORARY ON DATABASE "{frozen(db)}" FROM "{db}"')
+
+    commands.unfreeze(who, ref.uuid, token)
+
+    with prov.control() as conn:
+        row = conn.execute(
+            "SELECT has_database_privilege(%s, %s, 'CONNECT'), has_database_privilege(%s, %s, 'TEMPORARY')",
+            [db, db, db, db],
+        ).fetchone()
+    assert row == (True, True)
+
+
+def test_source_access_check_does_not_fail_when_the_environment_role_is_missing():
+    prov = commands.provisioner
+    name = f"env_{uuid4().hex[:16]}"
+    with prov.control() as conn:
+        conn.execute(f'CREATE DATABASE "{name}"')
+    try:
+        assert prov.has_source_access(name) is False
+    finally:
+        with prov.control() as conn:
+            conn.execute(f'DROP DATABASE IF EXISTS "{name}"')

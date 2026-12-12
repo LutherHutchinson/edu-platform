@@ -1,16 +1,20 @@
 import logging
 import secrets
+from contextlib import contextmanager, suppress
+from datetime import timedelta
 from uuid import uuid4
 
 import psycopg
-from django.db import transaction
+from django.conf import settings
+from django.db import DatabaseError, connections, transaction
 from django.db.models.functions import Now
+from django.utils import timezone
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
 from modules.environments.contracts import ABANDONED, PREPARING, SNAPSHOT_FAILED, SNAPSHOT_READY
 from modules.environments.copying import CopyRefused
-from modules.environments.exceptions import Conflict, Unavailable, ValidationError
+from modules.environments.exceptions import Busy, Conflict, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.environments.provisioner import provisioner
 from shared.actor import ActorContext
@@ -24,20 +28,44 @@ class NotFrozen(Conflict):
 
 def take_snapshot(actor, env, token):
     """Сам снимок без проверки владельца: им пользуются команда и обработчик операции."""
-    with transaction.atomic():
-        row = Environment.objects.select_for_update().get(pk=env.pk)
-        if row.frozen_by != token:
-            raise NotFrozen("environment is not frozen by this token")
-        done = Snapshot.objects.filter(environment=env, token=token).exclude(status__in=(SNAPSHOT_FAILED, ABANDONED))
-        if done := done.first():
-            if done.status == SNAPSHOT_READY:
-                return done.to_ref()
-            raise Conflict("snapshot is being prepared")
-        gen = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation)
-        snap = Snapshot.objects.create(
-            environment=env, generation=gen.number, db_name=f"snap_{secrets.token_hex(8)}", token=token
-        )
-    return _take(actor, env, gen, snap)
+    with _copy_lock(env):
+        with transaction.atomic():
+            row = Environment.objects.select_for_update().get(pk=env.pk)
+            if row.frozen_by != token:
+                raise NotFrozen("environment is not frozen by this token")
+            done = Snapshot.objects.filter(environment=env, token=token).exclude(
+                status__in=(SNAPSHOT_FAILED, ABANDONED)
+            )
+            if done := done.first():
+                if done.status == SNAPSHOT_READY:
+                    return done.to_ref()
+                _abandon_stale(done)
+            gen = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation)
+            snap = Snapshot.objects.create(
+                environment=env, generation=gen.number, db_name=f"snap_{secrets.token_hex(8)}", token=token
+            )
+        return _take(actor, env, gen, snap)
+
+
+@contextmanager
+def _copy_lock(env):
+    # Сессионный lock переживает коммиты и освобождается, если процесс погиб
+    key = f"environment-snapshot:{env.uuid}"
+    conn = connections["default"].copy()
+    # Lock живёт всё копирование, поэтому не держим соединение из пула приложения
+    conn.settings_dict["OPTIONS"].pop("pool", None)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", [key])
+            if not cur.fetchone()[0]:
+                raise Busy("snapshot is being prepared")
+            try:
+                yield
+            finally:
+                with suppress(DatabaseError):
+                    cur.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", [key])
+    finally:
+        conn.close()
 
 
 def _take(actor, env, gen, snap):
@@ -93,17 +121,49 @@ def release(env, token, unless=None):
 
     Проверка и действие идут под блокировкой строки: запоздавший вызов не заденет более новую заморозку.
     """
+    failure = None
     with transaction.atomic():
         row = Environment.objects.select_for_update().get(pk=env.pk)
         if row.frozen_by != token or (unless and unless()):
             return False
         name = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation).db_name
-        try:
-            provisioner.unfreeze(name)
-        except psycopg.Error as err:
-            raise Unavailable("unfreeze is not confirmed") from err
-        Environment.objects.filter(pk=env.pk).update(frozen_by=None, frozen_at=None, updated_at=Now())
+        with _copy_lock(row):
+            try:
+                _drop_unfinished_copies(row, token, name)
+                provisioner.unfreeze(name)
+            except (psycopg.Error, Busy, Unavailable) as err:
+                # сбой фиксируется после коммита: уже убранные копии и их аудит не откатываются
+                failure = err
+            else:
+                Environment.objects.filter(pk=env.pk).update(frozen_by=None, frozen_at=None, updated_at=Now())
+    if failure is not None:
+        if isinstance(failure, (Busy, Unavailable)):
+            raise failure
+        raise Unavailable("unfreeze is not confirmed") from failure
     return True
+
+
+def _drop_unfinished_copies(env, token, name):
+    unfinished = list(Snapshot.objects.filter(environment=env, token=token, status=PREPARING))
+    if unfinished and not provisioner.has_source_access(name):
+        for snap in unfinished:
+            _abandon_stale(snap)
+
+
+def _abandon_stale(snap):
+    """Копию, чьи шаги ещё могут идти на сервере, не трогаем: у них свои таймауты, после них она станет брошенной."""
+    if not _settled(snap):
+        raise Busy("snapshot copy is still running")
+    try:
+        _abandon_locked(snap)
+    except psycopg.Error as err:
+        raise Unavailable("snapshot copy is not removed") from err
+
+
+def _settled(snap):
+    limits = settings.SNAPSHOTS
+    wait = limits["queue_s"] + limits["transfer_s"] + limits["copy_s"]
+    return snap.updated_at < timezone.now() - timedelta(seconds=wait)
 
 
 def abandon_unfinished(env, token):
@@ -113,6 +173,13 @@ def abandon_unfinished(env, token):
 
 
 def abandon(snap):
+    with _copy_lock(snap.environment):
+        _abandon_locked(snap)
+
+
+def _abandon_locked(snap):
+    if not Snapshot.objects.filter(pk=snap.pk, status=PREPARING).exists():
+        return
     provisioner.drop(snap.db_name)
     with transaction.atomic():
         moved = Snapshot.objects.filter(pk=snap.pk, status=PREPARING).update(status=ABANDONED, updated_at=Now())

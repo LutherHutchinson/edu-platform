@@ -174,7 +174,12 @@ def _request(actor, run):
 
 
 def _locked_run(run):
-    row = AssessmentRun.objects.select_for_update().select_related("criteria_version").filter(uuid=run).first()
+    row = (
+        AssessmentRun.objects.select_for_update(of=("self",))
+        .select_related("criteria_version")
+        .filter(uuid=run)
+        .first()
+    )
     if row is None:
         raise NotFound("run not found")
     return row

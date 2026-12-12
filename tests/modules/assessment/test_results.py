@@ -6,6 +6,7 @@ import pytest
 from assessment_support import DUE, hidden_tests, outcomes, published, service, submission_of
 from assignment_support import attempt_setup, content
 from course_support import ADMIN, make_offering, make_teacher
+from django.db import connection, transaction
 from people import actor, guest
 
 from modules.assessment import commands, queries
@@ -46,6 +47,17 @@ def test_a_result_creates_the_criterion_results_the_grade_and_the_first_automati
     assert scores == {"count": D("3"), "sum": D("7")}
     actions = [e.action for e in audit.events_for(ADMIN, ObjectRef("assessment_run", run.uuid))]
     assert actions == ["assessment.run_started", "assessment.result_recorded"]
+
+
+def test_edu_app_records_a_result_for_published_criteria():
+    _, sub, run = started()
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL ROLE edu_app")
+        got = commands.record_result(service(), run.uuid, outcomes())
+        cursor.execute("RESET ROLE")
+
+    assert (got.submission, got.final_score) == (sub.uuid, D("10.00"))
+    assert AssessmentRun.objects.get(uuid=run.uuid).status == "completed"
 
 
 def test_the_raw_score_is_the_share_of_the_weights_of_the_passed_criteria():
