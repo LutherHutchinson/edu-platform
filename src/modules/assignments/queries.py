@@ -11,14 +11,19 @@ from modules.assignments.contracts import (
     AttemptView,
     DraftRef,
     GradingTerms,
+    ReviewItem,
+    ReviewPage,
     StatementRef,
 )
-from modules.assignments.exceptions import Forbidden, NotFound
+from modules.assignments.exceptions import Forbidden, NotFound, ValidationError
 from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound as CourseNotFound
 from shared.headings import heading
+
+REVIEW_PAGE = 50
+MAX_PAGE = 10_000
 
 
 def get_submission(actor, submission):
@@ -27,6 +32,66 @@ def get_submission(actor, submission):
     if actor.user_uuid is None or (not _owns(actor, row) and not _reviews(actor, row)):
         raise NotFound("submission not found")
     return row.to_ref()
+
+
+def review_queue(actor, offering, assignment=None, page=1):
+    """Отправки потока от студентов области преподавателя, новые сверху."""
+    if type(page) is not int or not 1 <= page <= MAX_PAGE:
+        raise ValidationError("page: целое число от 1")
+    students = courses.reviewed_students(actor, offering)
+    rows = Submission.objects.filter(attempt__offering_id=offering, attempt__user_id__in=students)
+    if assignment is not None:
+        rows = rows.filter(attempt__assignment__uuid=assignment)
+    start = (page - 1) * REVIEW_PAGE
+    rows = rows.select_related("attempt__assignment").order_by("-accepted_at", "-id")[start : start + REVIEW_PAGE + 1]
+    found = list(rows)
+    items = tuple(_review_item(s) for s in found[:REVIEW_PAGE])
+    return ReviewPage(items, page, len(found) > REVIEW_PAGE)
+
+
+def review_assignments(actor, offering):
+    """Задания, по которым есть отправки студентов области; для фильтра списка."""
+    students = courses.reviewed_students(actor, offering)
+    rows = Submission.objects.filter(attempt__offering_id=offering, attempt__user_id__in=students)
+    return tuple(rows.values_list("attempt__assignment__uuid", flat=True).distinct())
+
+
+def reviewable(actor, submissions):
+    """Подмножество отправок из области преподавателя; правило то же, что у can_review, но одним проходом."""
+    rows = Submission.objects.filter(uuid__in=submissions).values_list(
+        "uuid", "attempt__offering_id", "attempt__user_id"
+    )
+    areas, found = {}, set()
+    for uuid, offering, student in rows:
+        if offering not in areas:
+            areas[offering] = _area(actor, offering)
+        if student in areas[offering]:
+            found.add(uuid)
+    return found
+
+
+def _area(actor, offering):
+    try:
+        return set(courses.reviewed_students(actor, offering))
+    except (Forbidden, CourseNotFound):
+        return set()
+
+
+def review_item(actor, offering, submission):
+    """Одна строка списка; чужая, другого потока и неизвестная дают один not_found."""
+    students = courses.reviewed_students(actor, offering)
+    row = (
+        Submission.objects.select_related("attempt__assignment")
+        .filter(uuid=submission, attempt__offering_id=offering, attempt__user_id__in=students)
+        .first()
+    )
+    if row is None:
+        raise NotFound("submission not found")
+    return _review_item(row)
+
+
+def _review_item(row):
+    return ReviewItem(row.uuid, row.attempt.user_id, row.attempt.assignment.uuid, row.accepted_at, row.is_late)
 
 
 def can_review(actor, submission):

@@ -32,6 +32,7 @@
 | transfer(user, to_group, reason, expected_version) | transfer_officer или admin, оба с MFA | закрывает старое членство, открывает новое, пишет StudentTransfer; expected_version это версия действующего членства; перевод в текущую группу возвращает действующее членство без записи; студент без членства или неизвестный даёт not_found | validation, forbidden, not_found, conflict, version_conflict | AC-002-01, 04, 06, 07, 10 |
 | current_membership(user) | transfer_officer, admin или teacher с MFA | действующее членство с версией или пусто | forbidden | AC-002-10 |
 | current_group(user) | модули | группа или пусто | | AC-002-03, 05, 08 |
+| current_students(groups) | teacher или admin с MFA; область проверяет вызывающий | UUID студентов с действующим членством в группах | forbidden | AC-009-12 |
 | transfer_history(user) | transfer_officer, admin или teacher с MFA; область проверяет workflow, прямого веб-доступа нет | записи переводов по порядку | forbidden | AC-002-01 |
 
 ## courses
@@ -62,6 +63,7 @@
 | effective_deadline(user, offering, assignment) | модули от имени самого студента | последняя личная версия, иначе последняя групповая версия текущей группы; DeadlineRef или None; user должен совпадать с актором (forbidden); без зачисления None | forbidden, validation | AC-003-08, 09, 13; AC-002-08, 09; AC-009-19 |
 | enrollment_of(user, offering) | модули от имени самого студента | uuid активного зачисления студента в потоке или None; нужен событию SubmissionAccepted; user должен совпадать с актором (forbidden) | forbidden, validation | AC-009-03 |
 | teaches(user, offering) | workflows; teacher с MFA | да, если у студента есть активное зачисление на поток преподавателя и текущая группа студента в области преподавателя (назначение на весь поток покрывает любую группу); offering можно не указывать, тогда учитывается любой поток преподавателя; с offering только зачисление в этом потоке, так отправку смотрит преподаватель её потока | forbidden | AC-002-03, 05; AC-001-19, 20 |
+| reviewed_students(offering) | преподаватель потока с MFA | UUID студентов с активным зачислением из его групп; преподаватель всего потока видит всех зачисленных | forbidden, not_found | AC-009-12, AC-010-06 |
 
 Правило доступности с целью `article` принимается, но на чтение статей не влияет (решение WORK-M1A-018).
 

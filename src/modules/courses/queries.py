@@ -111,6 +111,19 @@ def teaches(actor, user, offering=None):
     return group is not None and mine.filter(group_id=group.uuid).exists()
 
 
+def reviewed_students(actor, offering):
+    """UUID студентов потока в области преподавателя: то же правило, что у teaches, одной выборкой."""
+    require_teacher(actor)
+    target = CourseOffering.objects.filter(uuid=offering).first()
+    if target is None:
+        raise NotFound("offering not found")
+    groups = area(actor, target)
+    enrolled = Enrollment.objects.filter(offering=target, status="active")
+    if groups is not None:
+        enrolled = enrolled.filter(user_id__in=academic.current_students(actor, groups))
+    return tuple(enrolled.values_list("user_id", flat=True))
+
+
 def check_access(actor, user, offering, target, at):
     """Один not_found на любой отказ, чтобы по ответу нельзя было узнать причину."""
     if actor.user_uuid is None or actor.user_uuid != user:

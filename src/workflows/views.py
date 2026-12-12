@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import password_reset, student
+from workflows import password_reset, review, student
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -24,6 +24,11 @@ RUN_REFUSALS = {
     "version_conflict": "Черновик изменён в другой вкладке. Обновите страницу, чтобы не потерять изменения.",
     "rate_limited": "Сейчас выполняется слишком много запросов. Попробуйте через несколько секунд.",
     "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
+}
+# None значит, что текст ошибки команды уже понятен преподавателю
+GRADE_REFUSALS = {
+    "version_conflict": "Оценку уже изменили. Проверьте новую и сохраните ещё раз.",
+    "validation": None,
 }
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
@@ -69,6 +74,51 @@ def _student_page(request, template, build):
             raise PermissionDenied from err
         raise Http404 from err
     return render(request, template, context)
+
+
+@require_GET
+def review_list(request, offering):
+    page = request.GET.get("page", "1")
+    number = int(page) if page.isdecimal() and len(page) < 6 else 0
+    assignment = request.GET.get("assignment", "")
+    return _student_page(
+        request, "workflows/review_list.html", lambda actor: review.list_page(actor, offering, number, assignment)
+    )
+
+
+@require_GET
+def review_submission(request, offering, submission):
+    return _student_page(
+        request,
+        "workflows/review_submission.html",
+        lambda actor: review.submission_page(actor, offering, submission),
+    )
+
+
+@require_POST
+def review_grade(request, offering, submission):
+    form = {name: request.POST.get(name, "") for name in ("final_score", "reason", "expected_number")}
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            review.set_grade(actor, offering, submission, **form)
+        except AppError as err:
+            if err.code not in GRADE_REFUSALS:
+                raise
+            # после ошибки ввода номер остаётся прежним, иначе следующее сохранение затрёт чужую правку
+            if err.code == "version_conflict" or not form["expected_number"].isdecimal():
+                form["expected_number"] = ""
+            context = review.submission_page(actor, offering, submission)
+            context |= {"form": form, "error": GRADE_REFUSALS[err.code] or str(err)}
+            status = 409 if err.code == "version_conflict" else 422
+            return render(request, "workflows/review_submission.html", context, status=status)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code == "forbidden":
+            raise PermissionDenied from err
+        raise Http404 from err
+    return redirect("workflows:review_submission", offering, submission)
 
 
 @require_GET

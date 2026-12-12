@@ -2374,3 +2374,33 @@ body.special {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* без этого глобальный overflow-wrap рвёт слова посередине на узком экране; таблица прокручивается сама */
+.review th,
+.review td {
+  overflow-wrap: normal;
+}
+
+.review th,
+.review .short,
+.review .badge {
+  white-space: nowrap;
+}
+
+.review-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.review-filter label {
+  margin: 0;
+}
+
+.review-code {
+  max-width: 100%;
+  overflow-x: auto;
+}
+

@@ -151,3 +151,21 @@ class GradingTerms:
     enrollment: UUID | None
     user: UUID
     snapshot: UUID | None
+
+
+@dataclass(frozen=True)
+class ReviewItem:
+    """Строка списка работ преподавателя."""
+
+    submission: UUID
+    student: UUID
+    assignment: UUID
+    accepted_at: datetime
+    is_late: bool
+
+
+@dataclass(frozen=True)
+class ReviewPage:
+    items: tuple[ReviewItem, ...]
+    page: int
+    has_next: bool
