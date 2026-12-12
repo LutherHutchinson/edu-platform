@@ -160,6 +160,12 @@ LEARNING_DB = {
     "USER": "provisioner",
     "PASSWORD": secret("LEARNING_PROVISIONER_PASSWORD"),
 }
+# кластер проверок это физическая копия учебного, поэтому учётная запись та же
+CHECK_DB = {
+    **LEARNING_DB,
+    "HOST": os.environ.get("CHECK_DB_HOST", "127.0.0.1"),
+    "PORT": os.environ.get("CHECK_DB_PORT", "55421"),
+}
 # пароли ролей сред считаются из этого ключа и нигде не хранятся
 LEARNING_ROLE_KEY = secret("LEARNING_ROLE_KEY")
 
