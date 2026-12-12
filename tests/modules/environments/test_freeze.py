@@ -329,3 +329,20 @@ def test_repeated_freeze_with_the_same_token_restarts_the_hold_time():
     maintenance.recover()
 
     assert queries.get(who, ref.uuid).frozen is True
+
+
+# срок вышел на момент отбора, но повтор заморозил заново раньше, чем recover взял блокировку
+def test_recover_keeps_a_freeze_renewed_after_selection(monkeypatch):
+    _, who, ref = make_ready()
+    token, _ = freeze(who, ref)
+    Environment.objects.filter(uuid=ref.uuid).update(frozen_at=timezone.now() - timedelta(hours=1))
+    release = maintenance.snapshots.release
+
+    def refreeze_then_release(*args, **kwargs):
+        freeze(who, ref, token)
+        return release(*args, **kwargs)
+
+    monkeypatch.setattr(maintenance.snapshots, "release", refreeze_then_release)
+    maintenance.recover()
+
+    assert queries.get(who, ref.uuid).frozen is True
