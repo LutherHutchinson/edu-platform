@@ -7,7 +7,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from modules.assessment import queries as assessment
-from modules.assessment.contracts import ACTIVE, TECHNICAL_FAILURE
+from modules.assessment.contracts import ACTIVE, MANUAL, TECHNICAL_FAILURE
 from modules.assignments import commands as attempts
 from modules.assignments import queries as assignments
 from modules.assignments.contracts import IN_PROGRESS, SUBMITTED, SUBMITTING
@@ -126,12 +126,15 @@ def _submission(actor, offering, assignment, attempt):
         and settings.ASSESSMENT_ENABLED
         and assessment.has_published_criteria(actor, ref.submission)
     )
+    # ручную оценку запуск проверки уже не меняет, его статус студента только путает
+    manual = result is not None and result.grade is not None and result.grade.source == MANUAL
     return {
+        "manual": manual,
         "sending": status == SUBMITTING and not ref.submission and not ref.failed,
         "sent": ref.submission is not None,
         "failed": ref.failed,
         "waiting": waiting,
-        "checking": result is not None and result.status in ACTIVE,
+        "checking": not manual and result is not None and result.status in ACTIVE,
         "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
         "result": result,
         "counted_grade": grade,

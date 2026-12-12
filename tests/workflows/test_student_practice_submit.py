@@ -5,7 +5,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
-from assessment_support import published, service, submission_of
+from assessment_support import outcomes, published, service, submission_of
 from assignment_support import attempt_setup
 from cluster_support import clean_cluster  # noqa: F401
 from concurrency import together
@@ -322,3 +322,31 @@ def test_grade_given_without_a_check_is_shown_without_the_reason(settings):
 
     assert "Проверено преподавателем" in html and "Оценка за попытку: 9,00" in html
     assert "Проверка завершена" not in html and "служебная пометка" not in html and "hx-trigger" not in html
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("state", ["failed", "queued", "corrected"])
+def test_a_manual_grade_replaces_the_check_status_for_the_student(settings, state):
+    settings.ASSESSMENT_ENABLED = True
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env)
+    Attempt.objects.filter(pk=sub.attempt_id).update(status="submitted")
+    if state == "queued":
+        assessment.grade_manually(env.teacher, sub.uuid, Decimal("9"), "проверено вручную")
+        assessment.start_run(service(), sub.uuid)
+    else:
+        run = assessment.start_run(service(), sub.uuid)
+        if state == "failed":
+            assessment.record_failure(service(), run.uuid, "internal_error")
+            assessment.grade_manually(env.teacher, sub.uuid, Decimal("9"), "проверено вручную")
+        else:
+            auto = assessment.record_result(service(), run.uuid, outcomes(total=False))
+            assessment.revise_grade(env.teacher, auto.uuid, Decimal("9"), "проверено вручную", 1)
+    page = f"/my/courses/{env.offering.uuid}/practices/{env.assignment.uuid}/submission"
+
+    html = get(signed_in(env.student), page).content.decode()
+
+    assert "Проверено преподавателем" in html and "Оценка за попытку: 9,00" in html
+    for stale in ("Технический сбой проверки", "Ожидает проверки", "Проверка завершена", "hx-trigger"):
+        assert stale not in html
