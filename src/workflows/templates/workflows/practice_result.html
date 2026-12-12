@@ -1,7 +1,7 @@
 {% if revision %}<input type="hidden" name="revision" value="{{ revision }}" hx-swap-oob="true" id="revision">{% endif %}
 {% if key %}<input type="hidden" name="key" value="{{ key }}" hx-swap-oob="true" id="key">{% endif %}
 {% if late_run %}
-  <p role="alert">{% if late_run == "never" %}После запуска отправить эту работу будет уже нельзя.{% else %}После запуска работа будет считаться сданной позже: время первой отправки не сохранится.{% endif %}</p>
+  <p role="alert">{% if late_run == "never" %}После запуска работу, которая не ушла на проверку, отправить будет уже нельзя.{% else %}После запуска работа, которая не ушла на проверку, будет считаться сданной позже: время первой отправки не сохранится.{% endif %}</p>
   <button type="button" class="quiet" hx-post="{% url 'workflows:practice_run' offering assignment %}" hx-include="#solution" hx-vals='{"confirm_late": "1"}' hx-target="#result" hx-disabled-elt="this">Всё равно выполнить</button>
 {% elif error %}
   <p role="alert">{{ error }}</p>

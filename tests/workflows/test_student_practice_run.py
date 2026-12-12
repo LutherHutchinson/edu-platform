@@ -356,7 +356,7 @@ def confirmed(env, sql="SELECT 1"):
 
 @pytest.mark.parametrize(
     ("policy", "warning"),
-    [(True, "будет считаться сданной позже"), (False, "отправить эту работу будет уже нельзя")],
+    [(True, "будет считаться сданной позже"), (False, "отправить будет уже нельзя")],
 )
 def test_the_first_run_after_the_deadline_only_warns(env, policy, warning):
     overdue(env, policy)

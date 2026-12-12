@@ -18,7 +18,7 @@ from modules.assignments.contracts import (
     ReviewPage,
     StatementRef,
 )
-from modules.assignments.exceptions import Forbidden, NotFound, TooLate, ValidationError
+from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
 from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
@@ -39,16 +39,15 @@ def get_submission(actor, submission):
 
 def late_run_risk(actor, attempt):
     """Что изменит запуск SQL: None, отправка станет поздней или станет невозможной."""
-    row = Attempt.objects.select_related("assignment").filter(uuid=attempt, user_id=actor.user_uuid).first()
+    row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid).first()
     if row is None or actor.user_uuid is None:
         raise NotFound("attempt not found")
-    if row.status != IN_PROGRESS or row.submit_accepted_at is None:
-        return None
-    try:
-        terms = submit.check_in_time(actor, row, timezone.now())
-    except TooLate:
-        return LATE_NEVER
-    return LATE_LATER if terms["late"] else None
+    # повторная отправка могла успеть раньше, тогда менять базу уже нельзя
+    if row.status != IN_PROGRESS:
+        raise Conflict("attempt does not accept answers")
+    now = timezone.now()
+    risks = {submit.run_risk(actor, kept, now) for kept in submit.kept_attempts(row)}
+    return next((risk for risk in (LATE_NEVER, LATE_LATER) if risk in risks), None)
 
 
 def review_queue(actor, offering, assignment=None, page=1):
