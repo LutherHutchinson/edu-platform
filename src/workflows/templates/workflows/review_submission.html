@@ -41,7 +41,7 @@
     <tbody>
       {% for rev, author in history %}
         <tr>
-          <td>{{ rev.number }}</td>
+          <td>{{ rev.number }}{% if rev.number == result.grade.number %} <span class="badge mute">действует</span>{% endif %}</td>
           <td>{{ rev.final_score }}{% if rev.penalty_percent %} (штраф {{ rev.penalty_percent|floatformat:"-2" }}%){% endif %}</td>
           <td>{% if rev.source == "auto" %}Автопроверка{% else %}{{ author }}{% endif %}</td>
           <td>{{ rev.created_at|date:"j E, H:i T" }}</td>
@@ -50,6 +50,19 @@
       {% endfor %}
     </tbody>
   </table>
+  <h3>Изменить оценку</h3>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form class="stack" method="post" action="{% url 'workflows:review_grade' offering item.submission %}">
+    {% csrf_token %}
+    <input type="hidden" name="expected_number" value="{{ result.grade.number }}">
+    <label>Итог, от 0 до {{ max_score|floatformat:"-2" }}
+      <input name="final_score" inputmode="decimal" maxlength="10" required value="{{ form.final_score }}">
+    </label>
+    <label>Причина
+      <input name="reason" maxlength="2000" required value="{{ form.reason }}">
+    </label>
+    <button class="primary" type="submit">Сохранить оценку</button>
+  </form>
 {% else %}
   <p>Оценки пока нет</p>
 {% endif %}

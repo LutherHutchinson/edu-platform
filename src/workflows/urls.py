@@ -11,6 +11,11 @@ urlpatterns = [
         views.review_submission,
         name="review_submission",
     ),
+    path(
+        "teaching/<uuid:offering>/submissions/<uuid:submission>/grade",
+        views.review_grade,
+        name="review_grade",
+    ),
     path("password/issue", views.issue, name="issue"),
     path("reference", views.reference, name="reference"),
     path("reference/<uuid:article>", views.article, name="article"),

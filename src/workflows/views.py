@@ -25,6 +25,11 @@ RUN_REFUSALS = {
     "rate_limited": "Сейчас выполняется слишком много запросов. Попробуйте через несколько секунд.",
     "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
 }
+# None значит, что текст ошибки команды уже понятен преподавателю
+GRADE_REFUSALS = {
+    "version_conflict": "Оценку уже изменили. Проверьте новую и сохраните ещё раз.",
+    "validation": None,
+}
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
     "closed": START_REFUSALS["closed"],
@@ -85,6 +90,29 @@ def review_submission(request, offering, submission):
         "workflows/review_submission.html",
         lambda actor: review.submission_page(actor, offering, submission),
     )
+
+
+@require_POST
+def review_grade(request, offering, submission):
+    form = {name: request.POST.get(name, "") for name in ("final_score", "reason", "expected_number")}
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            review.set_grade(actor, offering, submission, **form)
+        except AppError as err:
+            if err.code not in GRADE_REFUSALS:
+                raise
+            context = review.submission_page(actor, offering, submission)
+            context |= {"form": form, "error": GRADE_REFUSALS[err.code] or str(err)}
+            status = 409 if err.code == "version_conflict" else 422
+            return render(request, "workflows/review_submission.html", context, status=status)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code == "forbidden":
+            raise PermissionDenied from err
+        raise Http404 from err
+    return redirect("workflows:review_submission", offering, submission)
 
 
 @require_GET

@@ -7,7 +7,7 @@ import pytest
 from assessment_support import outcomes, published, service, submission_of
 from assignment_support import attempt_setup
 from course_support import make_offering, make_teacher
-from web import get, signed_in
+from web import get, post, signed_in
 
 from modules.assessment import commands as assessment
 from modules.assessment import queries as grades
@@ -122,3 +122,98 @@ def test_list_opens_the_submission():
     html = get(signed_in(env.teacher), f"/teaching/{env.offering.uuid}/submissions").content.decode()
 
     assert f'class="quiet" href="{path(env, sub)}"' in html
+
+
+def graded_submission(env):
+    published(env)
+    sub = sent(env)
+    return sub, checked(env, sub, total=False)
+
+
+def form(score="8,5", reason="засчитано за подход", number="1"):
+    return {"final_score": score, "reason": reason, "expected_number": number}
+
+
+def current(env, sub):
+    return grades.get_result(env.teacher, sub.uuid).grade
+
+
+# AC-010-03
+def test_teacher_changes_the_grade_and_the_previous_one_stays():
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+    client = signed_in(env.teacher)
+    assert f'action="{path(env, sub)}/grade"' in get(client, path(env, sub)).content.decode()
+
+    response = post(client, path(env, sub) + "/grade", form())
+
+    assert response.status_code == 302 and response["Location"] == path(env, sub)
+    assert (current(env, sub).number, current(env, sub).final_score) == (2, Decimal("8.50"))
+    assert [r.number for r in grades.grade_revisions(env.teacher, sub.uuid)] == [2, 1]
+    html = get(client, path(env, sub)).content.decode()
+    assert "8,50 из 10" in html and 'name="expected_number" value="2"' in html
+
+
+# AC-010-07
+@pytest.mark.parametrize(
+    "data",
+    [
+        form(reason="  "),
+        form(score="-1"),
+        form(score="10,01"),
+        form(score="7,123"),
+        form(score="NaN"),
+        form(score="abc"),
+        form(score=""),
+        form(number="x"),
+    ],
+)
+def test_bad_input_creates_no_revision_and_keeps_the_form(data):
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+
+    response = post(signed_in(env.teacher), path(env, sub) + "/grade", data)
+
+    assert response.status_code == 422 and 'role="alert"' in response.content.decode()
+    assert f'value="{data["reason"]}"' in response.content.decode()
+    assert current(env, sub).number == 1
+
+
+# AC-010-14
+def test_second_of_two_edits_gets_a_conflict_with_the_fresh_grade():
+    env = attempt_setup()
+    sub, grade = graded_submission(env)
+    assessment.revise_grade(env.teacher, grade.uuid, Decimal("9"), "первое исправление", 1)
+
+    response = post(signed_in(env.teacher), path(env, sub) + "/grade", form(score="2", reason="моё"))
+    html = response.content.decode()
+
+    assert response.status_code == 409 and "Оценку уже изменили" in html
+    assert "9,00 из 10" in html and 'value="моё"' in html and 'name="expected_number" value="2"' in html
+    assert current(env, sub).final_score == Decimal("9.00")
+
+
+# AC-010-06, 08
+def test_outsiders_cannot_change_the_grade():
+    env = attempt_setup(count=2)
+    sub, _ = graded_submission(env)
+    url = path(env, sub) + "/grade"
+    other_group = make_teacher(env.offering, env.offering.group_uuids[1])
+
+    assert post(signed_in(), url, form()).status_code == 302
+    assert post(signed_in(env.student), url, form()).status_code == 403
+    assert post(signed_in(env.teacher, mfa=False), url, form()).status_code == 403
+    assert post(signed_in(other_group), url, form()).status_code == 404
+    assert post(signed_in(make_teacher(make_offering())), url, form()).status_code == 404
+    assert post(signed_in(env.teacher, enforce_csrf_checks=True), url, form()).status_code == 403
+    assert get(signed_in(env.teacher), url).status_code == 405
+    assert current(env, sub).number == 1
+
+
+def test_no_grade_means_no_form():
+    env = attempt_setup()
+    sub = sent(env)
+    client = signed_in(env.teacher)
+
+    assert "/grade" not in get(client, path(env, sub)).content.decode()
+    assert post(client, path(env, sub) + "/grade", form()).status_code == 404

@@ -1,11 +1,15 @@
 """Проверка работ преподавателем."""
 
+from decimal import Decimal, InvalidOperation
+
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
+from modules.assessment import commands as grading
 from modules.assessment import queries as assessment
 from modules.assessment.contracts import ACTIVE, TECHNICAL_FAILURE
 from modules.assignments import queries as assignments
+from modules.assignments.exceptions import NotFound, ValidationError
 from modules.courses import queries as courses
 from modules.identity import queries as identity
 from shared.highlight import highlight
@@ -37,6 +41,27 @@ def submission_page(actor, offering, submission):
         "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
         "history": [(r, names.get(r.author, "")) for r in revisions],
     }
+
+
+def set_grade(actor, offering, submission, final_score, reason, expected_number):
+    assignments.review_item(actor, offering, submission)
+    result = assessment.get_result(actor, submission)
+    if result is None or result.grade is None:
+        raise NotFound("grade not found")
+    if not expected_number.isdecimal() or len(expected_number) > 6:
+        raise ValidationError("Страница устарела, откройте работу заново")
+    grading.revise_grade(actor, result.grade.uuid, _score(final_score), reason, int(expected_number))
+
+
+def _score(text):
+    text = text.strip().replace(",", ".")
+    try:
+        score = Decimal(text) if len(text) <= 10 else None
+    except InvalidOperation:
+        score = None
+    if score is None or not score.is_finite():
+        raise ValidationError("итог: число")
+    return score
 
 
 def _names(actor, users):
