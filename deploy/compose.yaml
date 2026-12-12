@@ -32,6 +32,8 @@ services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     networks:
       - learning
+      # из internal-сети порт не публикуется
+      - ingress
     command:
       - postgres
       - -c
@@ -87,10 +89,28 @@ services:
       LEARNING_ROLE_KEY: ${LEARNING_ROLE_KEY:?set LEARNING_ROLE_KEY}
       LEARNING_DB_HOST: learning-db
       LEARNING_RUNNER_PASSWORD: ${LEARNING_RUNNER_PASSWORD:?set LEARNING_RUNNER_PASSWORD}
+    volumes:
+      - runnerdata:/data
+  runner-gate:
+    # у runner нет выхода из своей сети, поэтому его порт наружу отдаёт прокси
+    image: nginx:alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+    restart: unless-stopped
+    mem_limit: 128m
+    networks:
+      - learning
+      - ingress
     ports:
       - "127.0.0.1:${RUNNER_PORT:-55430}:8080"
     volumes:
-      - runnerdata:/data
+      - ./runner-gate.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      runner:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
   redis:
     image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     # только очередь доставки Celery, истины здесь нет: без сохранения на диск
@@ -104,6 +124,9 @@ services:
       retries: 30
 networks:
   learning:
+    # без маршрута наружу: иначе по IP и через хост видны чужие опубликованные порты
+    internal: true
+  ingress:
 volumes:
   pgdata:
   learningdata:
