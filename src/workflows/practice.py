@@ -89,6 +89,21 @@ def save_draft(actor, offering, assignment, sql, revision):
         return draft.revision
 
 
+def check_late_run(actor, offering, assignment, sql, key, confirmed):
+    """Ничего не меняет: сохранение черновика и запуск после срока отнимают время прежней отправки."""
+    attempt = _writable_attempt(actor, offering, assignment)
+    risk = assignments.late_run_risk(actor, attempt.ref.uuid)
+    if not risk:
+        return
+    if not confirmed:
+        raise LateRunUnconfirmed(risk)
+    # отказ runner заранее не узнать, остальные причины видны до стирания времени
+    executions.check_run(sql, key)
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    if env.status != READY or env.frozen:
+        raise Conflict("environment is not ready")
+
+
 def run_sql(actor, offering, assignment, sql, key, confirmed=False):
     # execution сроков не знает, доступ проверяется здесь
     attempt = _writable_attempt(actor, offering, assignment)

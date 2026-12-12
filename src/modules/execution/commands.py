@@ -27,6 +27,11 @@ REFUSALS = (400, 401, 403, 404, 409, 413, 429)
 SESSION_LOSS = {"session_expired": EXPIRED, "session_unavailable": LOST, "not_found": LOST}
 
 
+def check_run(sql, idempotency_key):
+    """Отказ по вводу без запуска: вызывающему он нужен до действий, которые нельзя отменить."""
+    _check(sql, None, idempotency_key)
+
+
 def run(actor, environment, expected_generation, sql, session, idempotency_key):
     """Запись запуска и аудит одной транзакцией до вызова runner; повторной отправки нет ни при каком исходе."""
     session = _check(sql, session, idempotency_key)

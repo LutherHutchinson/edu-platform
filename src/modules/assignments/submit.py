@@ -69,14 +69,18 @@ def check_in_time(actor, attempt, now):
     return terms | {"policy": str(policy.uuid)}
 
 
-def kept_attempts(attempt):
-    """Неотправленные попытки с сохранённым временем на той же базе: у заданий серии она общая."""
-    return Attempt.objects.select_related("assignment").filter(
-        user_id=attempt.user_id,
-        environment_id=attempt.environment_id,
-        status=IN_PROGRESS,
-        submit_accepted_at__isnull=False,
+def database_attempts(attempt):
+    """Незавершённые попытки на той же базе: у заданий серии она общая."""
+    # одним запросом: между двумя чтениями повторная отправка сменит статус и выпадет из обоих
+    rows = Attempt.objects.select_related("assignment").filter(
+        user_id=attempt.user_id, environment_id=attempt.environment_id, status__in=(IN_PROGRESS, SUBMITTING)
     )
+    return list(rows)
+
+
+def kept_attempts(rows):
+    """Неотправленные попытки с сохранённым временем."""
+    return [a for a in rows if a.status == IN_PROGRESS and a.submit_accepted_at is not None]
 
 
 def run_risk(actor, attempt, now):
@@ -88,12 +92,9 @@ def run_risk(actor, attempt, now):
     return LATE_LATER if terms["late"] else None
 
 
-def require_no_late_submission(actor, attempt, now):
+def require_no_late_submission(actor, rows, now):
     """Пока просроченная отправка с этой базой не завершена, изменения попали бы в её снимок."""
-    rows = Attempt.objects.select_related("assignment").filter(
-        user_id=attempt.user_id, environment_id=attempt.environment_id, status=SUBMITTING
-    )
-    if any(run_risk(actor, row, now) for row in rows):
+    if any(run_risk(actor, a, now) for a in rows if a.status == SUBMITTING):
         raise SubmissionPending("a submission with this database is not finished")
 
 
