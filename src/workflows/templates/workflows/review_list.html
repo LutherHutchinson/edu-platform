@@ -5,13 +5,14 @@
 <p><a class="quiet" href="{% url 'courses:offering' offering %}">К потоку</a></p>
 {% if rows %}
   <table>
-    <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th></tr></thead>
+    <thead><tr><th>Студент</th><th>Задание</th><th>Отправлено</th><th></th></tr></thead>
     <tbody>
       {% for item, student, title in rows %}
         <tr>
           <td>{{ student }}</td>
           <td>{{ title }}</td>
           <td>{{ item.accepted_at|date:"j E, H:i T" }}{% if item.is_late %} <span class="badge mute">с опозданием</span>{% endif %}</td>
+          <td><a class="quiet" href="{% url 'workflows:review_submission' offering item.submission %}">Открыть</a></td>
         </tr>
       {% endfor %}
     </tbody>

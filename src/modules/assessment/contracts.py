@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -79,3 +80,17 @@ class CheckRef:
 
     key: str
     query: str
+
+
+@dataclass(frozen=True)
+class GradeRevisionRef:
+    """Ревизия оценки для преподавателя; у автоматической нет автора и причины."""
+
+    number: int
+    source: str
+    raw_score: Decimal
+    penalty_percent: Decimal
+    final_score: Decimal
+    reason: str
+    author: UUID | None
+    created_at: datetime

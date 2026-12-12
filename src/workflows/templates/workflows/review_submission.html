@@ -1,0 +1,56 @@
+{% extends "courses/base.html" %}
+{% block title %}Работа студента{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<p><a class="quiet" href="{% url 'workflows:review_list' offering %}">К списку работ</a></p>
+<p class="lead">{{ student }}, отправлено {{ item.accepted_at|date:"j E, H:i T" }}{% if item.is_late %} <span class="badge mute">с опозданием</span>{% endif %}</p>
+
+<h2>Решение</h2>
+{% for code in solution %}
+  <pre><code>{{ code }}</code></pre>
+{% empty %}
+  <p>Текста решения нет</p>
+{% endfor %}
+
+<h2>Проверка</h2>
+{% if checking %}
+  <p>{% if result.status == "queued" %}Ожидает проверки{% else %}Проверяется{% endif %}</p>
+{% elif check_failed %}
+  <p>Технический сбой проверки</p>
+{% elif result %}
+  <p>Проверка завершена</p>
+{% else %}
+  <p>Проверка не запускалась</p>
+{% endif %}
+{% if result.criteria %}
+  <ul>
+    {% for criterion in result.criteria %}
+      <li>
+        {{ criterion.title }}: {% if criterion.timed_out %}превышено время{% elif criterion.passed %}выполнен{% else %}не выполнен{% endif %}
+        {% if criterion.public_message %}<br>{{ criterion.public_message }}{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+<h2>Оценка</h2>
+{% if result.grade %}
+  <p><strong>{{ result.grade.final_score }} из {{ max_score|floatformat:"-2" }}</strong></p>
+  <table>
+    <thead><tr><th>№</th><th>Итог</th><th>Кто</th><th>Когда</th><th>Причина</th></tr></thead>
+    <tbody>
+      {% for rev, author in history %}
+        <tr>
+          <td>{{ rev.number }}</td>
+          <td>{{ rev.final_score }}{% if rev.penalty_percent %} (штраф {{ rev.penalty_percent|floatformat:"-2" }}%){% endif %}</td>
+          <td>{% if rev.source == "auto" %}Автопроверка{% else %}{{ author }}{% endif %}</td>
+          <td>{{ rev.created_at|date:"j E, H:i T" }}</td>
+          <td>{{ rev.reason }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p>Оценки пока нет</p>
+{% endif %}
+{% endblock %}

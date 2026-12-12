@@ -79,6 +79,15 @@ def review_list(request, offering):
 
 
 @require_GET
+def review_submission(request, offering, submission):
+    return _student_page(
+        request,
+        "workflows/review_submission.html",
+        lambda actor: review.submission_page(actor, offering, submission),
+    )
+
+
+@require_GET
 def courses(request):
     return _student_page(request, "workflows/courses.html", student.course_list)
 

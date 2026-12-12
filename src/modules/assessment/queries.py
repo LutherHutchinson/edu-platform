@@ -2,9 +2,16 @@ from uuid import UUID
 
 from modules.assessment.access import require_service
 from modules.assessment.comparison import matches
-from modules.assessment.contracts import ACTIVE, COMPLETED, CheckRef, CriterionResultRef, ResultRef
+from modules.assessment.contracts import (
+    ACTIVE,
+    COMPLETED,
+    CheckRef,
+    CriterionResultRef,
+    GradeRevisionRef,
+    ResultRef,
+)
 from modules.assessment.exceptions import Conflict, NotFound, ValidationError
-from modules.assessment.models import AssessmentRun, CriteriaVersion, Grade
+from modules.assessment.models import AssessmentRun, CriteriaVersion, Grade, GradeRevision
 from modules.assignments import queries as assignments
 
 
@@ -32,6 +39,19 @@ def get_result(actor, submission):
         return None
     done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
     return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), _grade(submission))
+
+
+def grade_revisions(actor, submission):
+    """История оценки только преподавателю области: в причинах могут быть служебные пометки."""
+    if not assignments.can_review(actor, submission):
+        raise NotFound("submission not found")
+    rows = GradeRevision.objects.filter(grade__submission=submission).order_by("-number")
+    return tuple(
+        GradeRevisionRef(
+            r.number, r.source, r.raw_score, r.penalty_percent, r.final_score, r.reason, r.author, r.created_at
+        )
+        for r in rows
+    )
 
 
 def has_published_criteria(actor, submission):

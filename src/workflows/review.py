@@ -1,14 +1,53 @@
 """Проверка работ преподавателем."""
 
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
+
+from modules.assessment import queries as assessment
+from modules.assessment.contracts import ACTIVE, TECHNICAL_FAILURE
 from modules.assignments import queries as assignments
 from modules.courses import queries as courses
 from modules.identity import queries as identity
+from shared.highlight import highlight
 
 
 def list_page(actor, offering, page):
     found = assignments.review_queue(actor, offering, page=page)
-    names = {u.uuid: u.full_name for u in identity.get_users(actor, [i.student for i in found.items])}
-    course = courses.course_of(actor, offering)
-    titles = assignments.assignment_titles(actor, course, [i.assignment for i in found.items])
+    names = _names(actor, [i.student for i in found.items])
+    titles = _titles(actor, offering, [i.assignment for i in found.items])
     rows = [(i, names.get(i.student, ""), titles.get(i.assignment, "")) for i in found.items]
     return {"offering": offering, "rows": rows, "page": found.page, "has_next": found.has_next}
+
+
+def submission_page(actor, offering, submission):
+    item = assignments.review_item(actor, offering, submission)
+    ref = assignments.get_submission(actor, submission)
+    result = assessment.get_result(actor, submission)
+    revisions = assessment.grade_revisions(actor, submission)
+    names = _names(actor, [item.student, *(r.author for r in revisions if r.author)])
+    return {
+        "offering": offering,
+        "item": item,
+        "student": names.get(item.student, ""),
+        "title": _titles(actor, offering, [item.assignment]).get(item.assignment, ""),
+        "solution": _solution(ref),
+        "max_score": assignments.get_grading_terms(actor, submission).max_score,
+        "result": result,
+        "checking": result is not None and result.status in ACTIVE,
+        "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
+        "history": [(r, names.get(r.author, "")) for r in revisions],
+    }
+
+
+def _names(actor, users):
+    return {u.uuid: u.full_name for u in identity.get_users(actor, users)}
+
+
+def _titles(actor, offering, uuids):
+    return assignments.assignment_titles(actor, courses.course_of(actor, offering), uuids)
+
+
+def _solution(ref):
+    """Решение студента по слотам: подсветка сама экранирует текст, иначе экранируем здесь."""
+    slots = next((a.entry["slots"] for a in ref.artifacts if a.kind == "code"), {})
+    return [mark_safe(highlight(text, ref.engine, "") or escape(text)) for _, text in sorted(slots.items())]
