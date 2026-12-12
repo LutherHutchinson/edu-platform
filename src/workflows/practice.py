@@ -26,6 +26,12 @@ from workflows.student import FIRST_HEADING
 SLOT = "sql"
 
 
+class LateRunUnconfirmed(Conflict):
+    def __init__(self, risk):
+        super().__init__("the run needs a confirmation")
+        self.risk = risk
+
+
 def practice_page(actor, offering, assignment):
     """Без попытки условие видно только при открытом доступе, с попыткой и после закрытия."""
     attempt = assignments.get_attempt(actor, offering, assignment)
@@ -83,9 +89,15 @@ def save_draft(actor, offering, assignment, sql, revision):
         return draft.revision
 
 
-def run_sql(actor, offering, assignment, sql, key):
+def run_sql(actor, offering, assignment, sql, key, confirmed=False):
     # execution сроков не знает, доступ проверяется здесь
     attempt = _writable_attempt(actor, offering, assignment)
+    risk = assignments.late_run_risk(actor, attempt.ref.uuid)
+    if risk:
+        if not confirmed:
+            raise LateRunUnconfirmed(risk)
+        # сначала стираем время, иначе запрос может изменить базу под старым временем
+        attempts.drop_submit_time(actor, attempt.ref.uuid)
     env = environments.get(actor, attempt.ref.environment_uuid)
     return executions.run(actor, env.uuid, env.generation, sql, None, key)
 

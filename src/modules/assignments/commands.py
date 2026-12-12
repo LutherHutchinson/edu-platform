@@ -354,6 +354,20 @@ def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_
         return accept_submit(actor, attempt, revision, idempotency_key)
 
 
+def drop_submit_time(actor, attempt):
+    """Студент подтвердил запуск SQL после срока: время первой отправки больше не действует."""
+    with transaction.atomic():
+        row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
+        if row is None or actor.user_uuid is None:
+            raise NotFound("attempt not found")
+        if row.status != IN_PROGRESS or row.submit_accepted_at is None:
+            return
+        Attempt.objects.filter(pk=row.pk).update(submit_accepted_at=None, submit_content_hash="")
+        data = {"accepted_at": row.submit_accepted_at.isoformat()}
+        ref = ObjectRef(ATTEMPT, row.uuid)
+        audit.record(actor, "assignment.submit_time_dropped", ref, "запуск SQL после срока", data)
+
+
 def accept_submit(actor, attempt, expected_revision, idempotency_key):
     """Принимает запрос отправки: проверки и время запроса под блокировкой попытки, затем Operation."""
     if actor.user_uuid is None:

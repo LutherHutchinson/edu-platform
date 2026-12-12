@@ -3,9 +3,12 @@ from uuid import UUID
 from django.db.models import F
 from django.utils import timezone
 
+from modules.assignments import submit
 from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     IN_PROGRESS,
+    LATE_LATER,
+    LATE_NEVER,
     SERVICE,
     AttemptSubmission,
     AttemptView,
@@ -15,7 +18,7 @@ from modules.assignments.contracts import (
     ReviewPage,
     StatementRef,
 )
-from modules.assignments.exceptions import Forbidden, NotFound, ValidationError
+from modules.assignments.exceptions import Forbidden, NotFound, TooLate, ValidationError
 from modules.assignments.models import AssignmentVersion, Attempt, Submission
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
@@ -32,6 +35,20 @@ def get_submission(actor, submission):
     if actor.user_uuid is None or (not _owns(actor, row) and not _reviews(actor, row)):
         raise NotFound("submission not found")
     return row.to_ref()
+
+
+def late_run_risk(actor, attempt):
+    """Что изменит запуск SQL: None, отправка станет поздней или станет невозможной."""
+    row = Attempt.objects.select_related("assignment").filter(uuid=attempt, user_id=actor.user_uuid).first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("attempt not found")
+    if row.status != IN_PROGRESS or row.submit_accepted_at is None:
+        return None
+    try:
+        terms = submit.check_in_time(actor, row, timezone.now())
+    except TooLate:
+        return LATE_NEVER
+    return LATE_LATER if terms["late"] else None
 
 
 def review_queue(actor, offering, assignment=None, page=1):

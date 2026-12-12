@@ -241,8 +241,11 @@ def run(request, offering, assignment):
         context = {"revision": revision, "key": uuid4()}
         if not sql.strip():
             return context | {"error": "Введите запрос"}
+        key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late") == "1"
         try:
-            ref = practices.run_sql(actor, offering, assignment, sql, request.POST.get("key", ""))
+            ref = practices.run_sql(actor, offering, assignment, sql, key, confirmed)
+        except practices.LateRunUnconfirmed as err:
+            return context | {"late_run": err.risk, "offering": offering, "assignment": assignment}
         except AppError as err:
             if err.code in ("unauthenticated", "forbidden", "not_found"):
                 raise
