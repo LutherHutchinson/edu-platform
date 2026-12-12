@@ -6,13 +6,21 @@ from uuid import uuid4
 import pytest
 from assessment_support import outcomes, published, service, submission_of
 from assignment_support import attempt_setup
-from course_support import make_offering, make_teacher
+from course_support import ADMIN, make_invite, make_offering, make_teacher
+from django.db.models import F
+from django.utils import timezone
+from people import actor, make_user
 from web import get, post, signed_in
 
+from modules.academic_structure import commands as groups
+from modules.academic_structure import queries as academic
 from modules.assessment import commands as assessment
 from modules.assessment import queries as grades
+from modules.assessment.models import GradeRevision
 from modules.assignments.exceptions import NotFound
 from modules.assignments.models import SubmissionArtifact
+from modules.courses import commands as courses
+from modules.courses.models import CourseTeacherAssignment
 from modules.identity.models import User
 
 pytestmark = pytest.mark.django_db
@@ -217,3 +225,84 @@ def test_no_grade_means_no_form():
 
     assert "/grade" not in get(client, path(env, sub)).content.decode()
     assert post(client, path(env, sub) + "/grade", form()).status_code == 404
+
+
+# AC-010-14
+def test_input_error_does_not_let_the_next_save_overwrite_a_newer_grade():
+    env = attempt_setup()
+    sub, grade = graded_submission(env)
+    client = signed_in(env.teacher)
+    assessment.revise_grade(env.teacher, grade.uuid, Decimal("9"), "первое исправление", 1)
+
+    refused = post(client, path(env, sub) + "/grade", form(score="11"))
+
+    assert refused.status_code == 422 and 'name="expected_number" value="1"' in refused.content.decode()
+    assert post(client, path(env, sub) + "/grade", form(score="2")).status_code == 409
+    assert current(env, sub).final_score == Decimal("9.00")
+
+
+def test_reason_pasted_with_non_breaking_spaces_and_tabs_is_accepted():
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+    data = form(reason="засчитано за\tподход")
+
+    assert post(signed_in(env.teacher), path(env, sub) + "/grade", data).status_code == 302
+    assert grades.grade_revisions(env.teacher, sub.uuid)[0].reason == "засчитано за подход"
+
+
+def test_ended_teacher_assignment_closes_the_pages():
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+    client = signed_in(env.teacher)
+    CourseTeacherAssignment.objects.filter(user_id=env.teacher.user_uuid).update(ended_at=timezone.now())
+
+    assert get(client, path(env, sub)).status_code == 404
+    assert post(client, path(env, sub) + "/grade", form()).status_code == 404
+    assert GradeRevision.objects.count() == 1
+
+
+def test_transferred_student_moves_to_the_new_group_teacher():
+    env = attempt_setup(count=2)
+    sub, _ = graded_submission(env)
+    first, second = (make_teacher(env.offering, g) for g in env.offering.group_uuids)
+    admin = actor("admin", user=make_user().uuid)
+    version = academic.current_membership(admin, env.student.user_uuid).version
+    groups.transfer(admin, env.student.user_uuid, env.offering.group_uuids[1], "перевод", version)
+
+    assert get(signed_in(first), path(env, sub)).status_code == 404
+    assert post(signed_in(first), path(env, sub) + "/grade", form()).status_code == 404
+    assert get(signed_in(second), path(env, sub)).status_code == 200
+
+
+def test_submission_of_one_offering_is_not_reachable_through_another():
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+    other = make_offering(group_ids=env.offering.group_uuids, course=env.course)
+    courses.assign_teacher(ADMIN, other.uuid, env.teacher.user_uuid, None)
+    invite = make_invite(other, env.teacher)
+    request = courses.request_join(env.student, invite.code)
+    courses.approve_join(env.teacher, [request.uuid])
+    client = signed_in(env.teacher)
+
+    assert str(sub.uuid) not in get(client, f"/teaching/{other.uuid}/submissions").content.decode()
+    foreign = f"/teaching/{other.uuid}/submissions/{sub.uuid}"
+    assert get(client, foreign).status_code == 404
+    assert post(client, foreign + "/grade", form()).status_code == 404
+
+
+def test_expired_session_is_sent_to_login():
+    env = attempt_setup()
+    sub, _ = graded_submission(env)
+    client = signed_in(env.teacher)
+    User.objects.filter(uuid=env.teacher.user_uuid).update(session_epoch=F("session_epoch") + 1)
+
+    assert get(client, path(env, sub)).status_code == 302
+    assert post(client, path(env, sub) + "/grade", form()).status_code == 302
+    assert current(env, sub).number == 1
+
+
+def test_long_solution_line_scrolls_inside_its_block():
+    env = attempt_setup()
+    sub = sent(env)
+
+    assert '<pre class="review-code">' in page(env, sub)

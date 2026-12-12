@@ -49,7 +49,8 @@ def checksum(criteria, tests, options):
 
 
 def check_reason(reason):
-    value = reason.strip() if isinstance(reason, str) else ""
+    # из Word и мессенджеров приходят неразрывные пробелы и табы
+    value = " ".join(reason.split()) if isinstance(reason, str) else ""
     if not value or len(value) > REASON_LIMIT or not _clean(value) or not value.isprintable():
         raise ValidationError(f"причина: от 1 до {REASON_LIMIT} знаков")
     return value

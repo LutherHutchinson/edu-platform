@@ -105,6 +105,9 @@ def review_grade(request, offering, submission):
         except AppError as err:
             if err.code not in GRADE_REFUSALS:
                 raise
+            # после ошибки ввода номер остаётся прежним, иначе следующее сохранение затрёт чужую правку
+            if err.code == "version_conflict" or not form["expected_number"].isdecimal():
+                form["expected_number"] = ""
             context = review.submission_page(actor, offering, submission)
             context |= {"form": form, "error": GRADE_REFUSALS[err.code] or str(err)}
             status = 409 if err.code == "version_conflict" else 422

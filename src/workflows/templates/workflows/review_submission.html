@@ -7,7 +7,7 @@
 
 <h2>Решение</h2>
 {% for code in solution %}
-  <pre><code>{{ code }}</code></pre>
+  <pre class="review-code"><code>{{ code }}</code></pre>
 {% empty %}
   <p>Текста решения нет</p>
 {% endfor %}
@@ -54,7 +54,7 @@
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   <form class="stack" method="post" action="{% url 'workflows:review_grade' offering item.submission %}">
     {% csrf_token %}
-    <input type="hidden" name="expected_number" value="{{ result.grade.number }}">
+    <input type="hidden" name="expected_number" value="{{ form.expected_number|default:result.grade.number }}">
     <label>Итог, от 0 до {{ max_score|floatformat:"-2" }}
       <input name="final_score" inputmode="decimal" maxlength="10" required value="{{ form.final_score }}">
     </label>

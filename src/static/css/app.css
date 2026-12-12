@@ -2399,3 +2399,8 @@ body.special {
   margin: 0;
 }
 
+.review-code {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
