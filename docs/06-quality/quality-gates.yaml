@@ -62,9 +62,9 @@ gates:
   - id: G1-06
     release: M1a
     requirement: Snapshots
-    evidence: null
+    evidence: docs/07-delivery/evidence/gates/g1-06.md, отмечено владельцем 2026-12-13
     blocks: включение отправки с состоянием БД
-    status: not_verified
+    status: verified
   - id: G1-07
     release: M1a
     requirement: Assessment
