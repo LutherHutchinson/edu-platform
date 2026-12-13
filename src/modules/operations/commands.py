@@ -1,3 +1,4 @@
+import logging
 import re
 
 from django.db import connection, transaction
@@ -20,6 +21,7 @@ from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
 from modules.operations.models import InboxMessage, Operation, OutboxMessage
 
+log = logging.getLogger(__name__)
 HASH = re.compile(r"[0-9a-f]{64}")
 
 
@@ -125,6 +127,8 @@ def redeliver(actor, event_id):
         if OutboxMessage.objects.filter(event_id=event_id).exists():
             raise Conflict("event is not stopped")
         raise NotFound("event is not available")
+    # уровень warning: info в этом проекте не пишется
+    log.warning("event redelivery requested: event=%s correlation=%s", event_id, actor.correlation_id)
 
 
 def _stopped():

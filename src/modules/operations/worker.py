@@ -11,7 +11,7 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from modules.operations import commands, registry
-from modules.operations.contracts import MAX_EVENT_ATTEMPTS, QUEUED, RUNNING, UNKNOWN
+from modules.operations.contracts import EVENT_ROUND, MAX_EVENT_ATTEMPTS, QUEUED, RUNNING, UNKNOWN
 from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, HandlerFailed, NotFound
 from modules.operations.models import Operation, OutboxMessage
@@ -76,10 +76,20 @@ def sweep():
         # метка обновляется, чтобы следующий sweep не слал ту же доставку снова
         Operation.objects.filter(uuid=op.uuid, status=QUEUED).update(updated_at=Now())
         dispatch(op.uuid)
-    event_before = now - timedelta(seconds=settings.OPERATIONS_EVENT_REDELIVER_AFTER)
-    OutboxMessage.objects.filter(
-        delivered_at__isnull=True, published_at__lt=event_before, attempts__lt=MAX_EVENT_ATTEMPTS
-    ).update(published_at=None)
+    _republish_events(now)
+
+
+def _republish_events(now):
+    """Пауза удваивается с каждым кругом, чтобы сбой зависимости не исчерпал предел за минуты."""
+    base = settings.OPERATIONS_EVENT_REDELIVER_AFTER
+    for n in range(MAX_EVENT_ATTEMPTS // EVENT_ROUND):
+        first = n * EVENT_ROUND + 1 if n else 0
+        last = min((n + 1) * EVENT_ROUND, MAX_EVENT_ATTEMPTS - 1)
+        OutboxMessage.objects.filter(
+            delivered_at__isnull=True,
+            published_at__lt=now - timedelta(seconds=base * 2 ** min(n, 3)),
+            attempts__range=(first, last),
+        ).update(published_at=None)
 
 
 def expire(operation, attempt, before):
