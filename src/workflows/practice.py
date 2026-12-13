@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from modules.assessment import queries as assessment
@@ -11,7 +12,13 @@ from modules.assessment.contracts import ACTIVE, MANUAL, TECHNICAL_FAILURE
 from modules.assignments import commands as attempts
 from modules.assignments import queries as assignments
 from modules.assignments.contracts import IN_PROGRESS, SUBMITTED, SUBMITTING
-from modules.assignments.exceptions import Closed, Conflict, Unavailable, VersionConflict
+from modules.assignments.exceptions import (
+    Closed,
+    Conflict,
+    LateRunRiskChanged,
+    Unavailable,
+    VersionConflict,
+)
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
@@ -92,12 +99,21 @@ def save_draft(actor, offering, assignment, sql, revision):
         return draft.revision
 
 
-def check_late_run(actor, offering, assignment, sql, key, confirmed):
-    """Ничего не меняет: сохранение черновика и запуск после срока отнимают время прежней отправки."""
+def prepare_run(actor, offering, assignment, sql, revision, key, confirmed):
+    """Сохраняет черновик перед запуском и стирает время прежней отправки, если студент согласился.
+
+    Отказ откатывает и то и другое; возвращает ревизию черновика.
+    """
     attempt = _writable_attempt(actor, offering, assignment)
-    risk = assignments.late_run_risk(actor, attempt.ref.uuid)
-    if not risk:
-        return
+    with transaction.atomic():
+        risk = assignments.late_run_risk(actor, attempt.ref.uuid)
+        if risk:
+            _drop_submit_time(actor, attempt, sql, key, risk, confirmed)
+        # после стирания: обратный порядок блокировок даёт взаимную блокировку запусков из соседних заданий
+        return save_draft(actor, offering, assignment, sql, revision)
+
+
+def _drop_submit_time(actor, attempt, sql, key, risk, confirmed):
     # согласие дано на показанное последствие: пока студент читал, могла пройти крайняя дата
     if confirmed != risk:
         raise LateRunUnconfirmed(risk)
@@ -109,17 +125,18 @@ def check_late_run(actor, offering, assignment, sql, key, confirmed):
     env = environments.get(actor, attempt.ref.environment_uuid)
     if env.status != READY or env.frozen:
         raise Conflict("environment is not ready")
+    try:
+        attempts.drop_submit_time(actor, attempt.ref.uuid, confirmed)
+    except LateRunRiskChanged as err:
+        raise LateRunUnconfirmed(err.risk) from err
 
 
-def run_sql(actor, offering, assignment, sql, key, confirmed=None):
+def run_sql(actor, offering, assignment, sql, key):
     # execution сроков не знает, доступ проверяется здесь
     attempt = _writable_attempt(actor, offering, assignment)
-    risk = assignments.late_run_risk(actor, attempt.ref.uuid)
-    if risk:
-        if confirmed != risk:
-            raise LateRunUnconfirmed(risk)
-        # сначала стираем время, иначе запрос может изменить базу под старым временем
-        attempts.drop_submit_time(actor, attempt.ref.uuid)
+    # время могли сохранить снова, пока готовился запуск
+    if risk := assignments.late_run_risk(actor, attempt.ref.uuid):
+        raise LateRunUnconfirmed(risk)
     env = environments.get(actor, attempt.ref.environment_uuid)
     return executions.run(actor, env.uuid, env.generation, sql, None, key)
 

@@ -9,7 +9,7 @@ from env_support import make_template
 from submit_support import hours, set_due
 
 from modules.assignments import commands, queries
-from modules.assignments.exceptions import Conflict, SubmissionPending
+from modules.assignments.exceptions import Conflict, LateRunRiskChanged, SubmissionPending
 from modules.assignments.models import Attempt
 
 pytestmark = pytest.mark.django_db
@@ -48,10 +48,20 @@ def test_the_shared_database_of_a_series_warns_from_the_neighbour_task(series):
 
     assert queries.late_run_risk(env.student, second.attempt) == "never"
 
-    commands.drop_submit_time(env.student, second.attempt)
+    commands.drop_submit_time(env.student, second.attempt, "never")
 
     assert kept(first) is None
     assert queries.late_run_risk(env.student, second.attempt) is None
+
+
+def test_the_time_survives_a_consent_to_another_outcome(series):
+    env, first, second = series
+    fail_in_time(first)
+
+    with pytest.raises(LateRunRiskChanged) as err:
+        commands.drop_submit_time(env.student, second.attempt, "later")
+
+    assert err.value.risk == "never" and kept(first) is not None
 
 
 def test_a_neighbour_before_its_deadline_keeps_its_time(series):
@@ -60,7 +70,7 @@ def test_a_neighbour_before_its_deadline_keeps_its_time(series):
     set_due(second.env, hours(1))
     Attempt.objects.filter(uuid=second.attempt).update(submit_accepted_at=hours(-2), submit_content_hash="a" * 64)
 
-    commands.drop_submit_time(env.student, second.attempt)
+    commands.drop_submit_time(env.student, second.attempt, "never")
 
     assert kept(first) is None and kept(second) is not None
 
@@ -75,7 +85,7 @@ def test_a_run_is_refused_when_the_work_has_just_been_sent(series, status):
     with pytest.raises(Conflict):
         queries.late_run_risk(env.student, first.attempt)
     with pytest.raises(Conflict):
-        commands.drop_submit_time(env.student, first.attempt)
+        commands.drop_submit_time(env.student, first.attempt, "never")
 
     assert kept(first) is not None
 
@@ -95,7 +105,7 @@ def test_the_neighbour_cannot_change_the_database_of_a_late_submission_in_flight
     with pytest.raises(SubmissionPending):
         queries.late_run_risk(env.student, second.attempt)
     with pytest.raises(SubmissionPending):
-        commands.drop_submit_time(env.student, second.attempt)
+        commands.drop_submit_time(env.student, second.attempt, "never")
 
     assert kept(first) is not None
 
