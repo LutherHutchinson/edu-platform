@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import secrets
+from contextlib import contextmanager, suppress
 from uuid import UUID
 
 import psycopg
@@ -10,7 +11,7 @@ from django.db.models.functions import Now
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
-from modules.environments import snapshots
+from modules.environments import check_cluster, snapshots
 from modules.environments.access import owned
 from modules.environments.contracts import (
     ARCHIVED,
@@ -210,15 +211,23 @@ def begin_snapshot(actor, environment, token):
     return operations.begin(actor, SNAPSHOT_OP, key, _digest(key))
 
 
+@contextmanager
+def check_copy(actor, snapshot):
+    """Пока блок открыт, копия кластера проверок не подменяется; True, если снимок в ней целиком.
+    Иначе просит новую копию, и вызывающий повторяет после паузы."""
+    snap = _checkable(actor, snapshot)
+    with check_cluster.held() as began:
+        # updated_at ставится после всех передач прав: копия, начатая раньше, могла взять половину снимка
+        ready = bool(began and began > snap.updated_at)
+        if not ready:
+            with suppress(psycopg.OperationalError):
+                check_cluster.request_copy()
+        yield ready
+
+
 def create_check_copy(actor, snapshot, run):
     """Временная среда kind check из готового снимка; владелец снимка или преподаватель с MFA."""
-    snap = (
-        Snapshot.objects.select_related("environment__workspace", "environment__template")
-        .filter(uuid=snapshot, status=SNAPSHOT_READY)
-        .first()
-    )
-    if snap is None or not _may_check(actor, snap):
-        raise NotFound("snapshot is not available")
+    snap = _checkable(actor, snapshot)
     if not isinstance(run, UUID):
         raise ValidationError("run must be a UUID")
     src = snap.environment
@@ -237,6 +246,17 @@ def create_check_copy(actor, snapshot, run):
             if EnvironmentGeneration.objects.get(environment=env, number=1).restored_from_id != snap.pk:
                 raise Conflict("run is already used with another snapshot")
     return env.to_ref()
+
+
+def _checkable(actor, snapshot):
+    snap = (
+        Snapshot.objects.select_related("environment__workspace", "environment__template")
+        .filter(uuid=snapshot, status=SNAPSHOT_READY)
+        .first()
+    )
+    if snap is None or not _may_check(actor, snap):
+        raise NotFound("snapshot is not available")
+    return snap
 
 
 def _may_check(actor, snap):

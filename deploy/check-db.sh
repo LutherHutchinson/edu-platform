@@ -4,7 +4,7 @@ set -euo pipefail
 
 : "${LEARNING_REPLICATION_PASSWORD:?}" "${CHECK_RUNNER_PASSWORD:?}"
 interval=${CHECK_COPY_MIN_INTERVAL:-300}
-data=/var/lib/postgresql/data
+export data=/var/lib/postgresql/data
 next=/var/lib/postgresql/next
 server_opts="$*"
 
@@ -29,6 +29,17 @@ SQL
     return $status
 }
 
+# проверка держит эту блокировку общей, ключ тот же в modules/environments/check_cluster.py
+# исключительная ждёт идущие проверки, а новые встают за ней; остановка идёт, пока сессия её держит
+stop_when_idle() {
+    query -v wait=600s <<'SQL' || return 1
+SET lock_timeout = :'wait';
+SELECT pg_advisory_lock(725001);
+\! pg_ctl -D "$data" -w -m fast stop
+SQL
+    ! pg_ctl -D "$data" status >/dev/null 2>&1
+}
+
 copy() {
     local began
     pg_ctl -D "$next" -m immediate stop >/dev/null 2>&1 || true
@@ -39,7 +50,7 @@ copy() {
         -h learning-db -U replicator -w -D "$next" -X stream -c fast || return 1
     prepare "$began" || return 1
     if pg_ctl -D "$data" status >/dev/null 2>&1; then
-        pg_ctl -D "$data" -w -m fast stop || return 1
+        stop_when_idle || return 1
     fi
     rm -rf "$data"
     mv "$next" "$data"
