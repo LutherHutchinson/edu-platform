@@ -1,7 +1,7 @@
 import logging
 import time
 from hashlib import sha256
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from django.conf import settings
 
@@ -30,6 +30,8 @@ RESTART_EVENT = "AssessmentRunRequested"
 ATTEMPTS = 3
 # секунды: копия снимка строится в кластере, запрос идёт до лимита runner
 READY_WAIT = 120
+# копия проверок делается не чаще CHECK_COPY_MIN_INTERVAL и сама занимает время
+COPY_WAIT = 600
 JOB_WAIT = 60
 _registered = False
 
@@ -88,20 +90,19 @@ def run(ref, attempt=1, beat=None):
     # копия принадлежит студенту, но видит её и пишет в неё только служба проверки
     owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
     if attempt > MAX_DELIVERIES:
-        return _fail(svc, owner, started.uuid, "internal_error", [])
+        return _fail(svc, owner, started.uuid, "internal_error")
     if terms.snapshot is None:
-        return _fail(svc, owner, started.uuid, "no_snapshot", [])
-    made = []
+        return _fail(svc, owner, started.uuid, "no_snapshot")
     try:
-        return _check(svc, owner, started.uuid, terms.snapshot, beat, made)
+        return _check(svc, owner, started.uuid, attempt, terms.snapshot, beat)
     except CopyFailed:
-        return _fail(svc, owner, started.uuid, "copy_unavailable", made)
+        return _fail(svc, owner, started.uuid, "copy_unavailable")
     except Exception as err:
         if attempt < ATTEMPTS:
             raise
         kind = "copy_unavailable" if isinstance(err, NotReady) else "internal_error"
         log.error("assessment gave up: run=%s kind=%s error=%s", started.uuid, kind, type(err).__name__)
-        return _fail(svc, owner, started.uuid, kind, made)
+        return _fail(svc, owner, started.uuid, kind)
 
 
 def reconcile(ref):
@@ -112,19 +113,32 @@ def reconcile(ref):
     return Outcome(NOT_DONE)
 
 
-def _check(svc, owner, run_uuid, snapshot, beat, made):
-    box = environments.create_check_copy(owner, snapshot, run_uuid)
-    made.append(box.uuid)
-    _wait_ready(owner, box.uuid, beat)
-    outputs = {}
-    for item in checks.get_checks(svc, run_uuid):
-        out = _query(owner, box, f"assessment:{run_uuid}:{item.key}", item.query, beat)
-        if out is None:
-            return _fail(svc, owner, run_uuid, "runner_unavailable", made)
-        outputs[item.key] = out
-    assessment.record_result(svc, run_uuid, checks.judge(svc, run_uuid, outputs))
-    _drop(owner, made)
-    return COMPLETED
+def _check(svc, owner, run_uuid, attempt, snapshot, beat):
+    end = time.monotonic() + COPY_WAIT
+    while True:
+        with environments.check_copy(owner, snapshot) as ready:
+            if ready:
+                return _check_in_copy(svc, owner, run_uuid, attempt, snapshot, beat)
+        if time.monotonic() > end:
+            raise NotReady
+        _tick(beat, 1)
+
+
+def _check_in_copy(svc, owner, run_uuid, attempt, snapshot, beat):
+    # своя среда на каждую доставку: после подмены копии от прежней остаётся запись без базы
+    box = environments.create_check_copy(owner, snapshot, uuid5(run_uuid, str(attempt)))
+    try:
+        _wait_ready(owner, box.uuid, beat)
+        outputs = {}
+        for item in checks.get_checks(svc, run_uuid):
+            out = _query(owner, box, f"assessment:{box.uuid}:{item.key}", item.query, beat)
+            if out is None:
+                return _fail(svc, owner, run_uuid, "runner_unavailable")
+            outputs[item.key] = out
+        assessment.record_result(svc, run_uuid, checks.judge(svc, run_uuid, outputs))
+        return COMPLETED
+    finally:
+        _drop(owner, box.uuid)
 
 
 def _wait_ready(owner, box, beat):
@@ -167,20 +181,17 @@ def _tick(beat, seconds):
         beat()
 
 
-def _fail(svc, owner, run_uuid, kind, made):
+def _fail(svc, owner, run_uuid, kind):
     assessment.record_failure(svc, run_uuid, kind)
-    _drop(owner, made)
     return TECHNICAL_FAILURE
 
 
-def _drop(owner, made):
-    """Закрывает копию, только если эта доставка её создавала; повтор доставки сверяется через create_check_copy."""
-    for box in made:
-        try:
-            environments.drop_check_copy(owner, box)
-        except Exception:
-            # на оценку не влияет; оставшуюся копию уберёт уборка сред
-            log.exception("failed to drop a check copy: environment=%s", box)
+def _drop(owner, box):
+    try:
+        environments.drop_check_copy(owner, box)
+    except Exception:
+        # на оценку не влияет; оставшуюся копию уберёт уборка сред
+        log.exception("failed to drop a check copy: environment=%s", box)
 
 
 def _service():
