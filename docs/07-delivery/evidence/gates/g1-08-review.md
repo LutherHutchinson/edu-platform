@@ -91,7 +91,7 @@ G1-12 для асинхронных операций: ревью выполне�
 | 11 | Пауза повтора для ни разу не взятой операции удваивается до 8 порогов |
 | 12 | Пульс переживает `InterfaceError` |
 
-Проверки: `tests/modules/operations/`, `tests/modules/assessment/` и `tests/workflows/test_assessment_reconcile.py`, 451 passed на настоящих PostgreSQL и Redis; `ruff`, `check_arch`, `check_docs` чистые. В одном из прогонов упал `test_manual_grading_waits_for_a_starting_check_and_is_refused` (ожидание по времени), следующие три прогона файла и повторный общий прогон прошли. Тесты с учебным кластером и runner (`tests/workflows/test_assessment*.py`) локально не запускались.
+Проверки: `tests/modules/operations/`, `tests/modules/assessment/` и `tests/workflows/test_assessment_reconcile.py`, 451 passed на настоящих PostgreSQL и Redis; `ruff`, `check_arch`, `check_docs` чистые. В одном из прогонов упал `test_manual_grading_waits_for_a_starting_check_and_is_refused` (ожидание по времени), следующие три прогона файла и повторный общий прогон прошли. Тесты с учебным кластером и runner (`tests/workflows/test_assessment*.py`) локально не запускались, в CI [PR 64](https://github.com/LutherHutchinson/edu-platform/pull/64) проверки прошли целиком.
 
 Находка про macOS подтверждена настоящим воркером: до правки потомок `spawn` не имел подписок. Повторный `django.setup()` в таком потомке вешает его, это поймано при проверке и закрыто тестом.
 
