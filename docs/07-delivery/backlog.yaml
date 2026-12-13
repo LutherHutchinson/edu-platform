@@ -196,20 +196,20 @@ items:
   - WORK-M1A-003
   - WORK-M1A-004
   - WORK-M1A-019
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-020 - отправка со страницы практики, статус проверки, восстановление после сбоев; включение для студентов после G1-06, 07, 08
 - id: WORK-M1A-021
   title: Проверка работ преподавателем
   depends_on:
   - WORK-M1A-004
   - WORK-M1A-020
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-021 - список отправок своей области, просмотр решения и результата, ручная ревизия оценки с причиной
 - id: WORK-M1A-022
   title: Оценка преподавателем при отсутствии автопроверки
   depends_on:
   - WORK-M1A-021
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-022 - первая оценка вручную после технического сбоя или без автопроверки, штраф по политике отправки
 - id: WORK-M1A-025
   title: Отдельный кластер проверок
@@ -218,3 +218,143 @@ items:
   - WORK-M1A-015
   status: ready
   acceptance: Паспорт WORK-M1A-025 - скрытые проверки на кластере без студенческих сессий, атака из WORK-CR-011 не проходит
+# Дальше порядок в файле это порядок сборки; M2 раньше M1c одобрено владельцем 2026-12-13
+- id: WORK-M1A-026
+  title: Развёртывание на сервере
+  depends_on:
+  - WORK-M0-009
+  status: ready
+  acceptance: Паспорт WORK-M1A-026 - веб-сервер, TLS, статика, настройки сервера, резервные копии по расписанию и вне сервера
+- id: WORK-M1A-027
+  title: Создание и публикация лекций и заданий
+  depends_on:
+  - WORK-M1A-010
+  - WORK-M1A-014
+  status: ready
+  acceptance: Паспорт WORK-M1A-027 - преподаватель создаёт и публикует без консоли; часть WORK-FR-005
+- id: WORK-M1A-028
+  title: Квота объёма учебной базы
+  depends_on:
+  - WORK-M1A-012
+  status: ready
+  acceptance: Паспорт WORK-M1A-028 - AC-006-09, большая база не останавливает копирование в кластер проверок
+- id: WORK-M1A-029
+  title: Хранилище и артефакты
+  depends_on:
+  - WORK-M0-009
+  status: ready
+  acceptance: Паспорт WORK-M1A-029 - WORK-FR-012
+- id: WORK-M1A-030
+  title: Остатки сред и отправки
+  depends_on:
+  - WORK-M1A-029
+  status: blocked
+  acceptance: Паспорт WORK-M1A-030 - архивация и восстановление среды (AC-006-13..17), режим Session (AC-009-22)
+- id: WORK-M3-001
+  title: Технические метрики
+  depends_on:
+  - WORK-M1A-026
+  status: blocked
+  acceptance: Паспорт - время ответа, очереди, ошибки, загрузка серверов; нужны раньше остальной аналитики по WORK-CR-006
+- id: WORK-M2-001
+  title: Проба изоляции песочниц
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: Короткая проба по WORK-CR-004 для G1-02 и G1-03; ждёт ответов на вопросы о терминале из WORK-CR-006
+- id: WORK-M1B-001
+  title: Валидация SQLite
+  depends_on:
+  - WORK-M1A-001
+  status: blocked
+  acceptance: WORK-FR-025
+- id: WORK-M1B-002
+  title: SQLite в заданиях и оценивании
+  depends_on:
+  - WORK-M1B-001
+  status: blocked
+  acceptance: WORK-FR-026, 027, 028, 030
+- id: WORK-M1B-003
+  title: SQL Notebook
+  depends_on:
+  - WORK-M1A-029
+  status: blocked
+  acceptance: WORK-FR-008; G1-04 и G1-05
+- id: WORK-M1B-004
+  title: Курсовой проект
+  depends_on:
+  - WORK-M1A-029
+  status: blocked
+  acceptance: WORK-FR-011
+- id: WORK-M1B-005
+  title: Восстановление
+  depends_on:
+  - WORK-M1A-030
+  status: blocked
+  acceptance: WORK-FR-013
+- id: WORK-M1B-006
+  title: Уведомления
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: WORK-FR-018
+- id: WORK-M1B-007
+  title: Остальная публикация контента
+  depends_on:
+  - WORK-M1A-027
+  status: blocked
+  acceptance: WORK-FR-005
+- id: WORK-M2-002
+  title: Python
+  depends_on:
+  - WORK-M2-001
+  status: blocked
+  acceptance: WORK-FR-021 и WORK-FR-029
+- id: WORK-M2-003
+  title: Терминал
+  depends_on:
+  - WORK-M2-001
+  status: blocked
+  acceptance: Требование ещё не заведено, объём по WORK-CR-006
+- id: WORK-M2-004
+  title: Электронный экзамен
+  depends_on:
+  - WORK-M2-002
+  status: blocked
+  acceptance: WORK-FR-022
+- id: WORK-M1C-001
+  title: Компетенции, прогресс и рейтинг
+  depends_on:
+  - WORK-M1A-022
+  status: blocked
+  acceptance: WORK-FR-015 и WORK-FR-016
+- id: WORK-M1C-002
+  title: Базовая аттестация
+  depends_on:
+  - WORK-M1A-022
+  status: blocked
+  acceptance: WORK-FR-017
+- id: WORK-M1C-003
+  title: Учебный ИИ
+  depends_on:
+  - WORK-M1A-020
+  status: blocked
+  acceptance: WORK-FR-014
+- id: WORK-M3-002
+  title: Расширенная аналитика и прокторинг
+  depends_on:
+  - WORK-M3-001
+  status: blocked
+  acceptance: WORK-FR-023
+- id: WORK-M4-001
+  title: Коннектор SSO и LMS, другие дисциплины
+  depends_on:
+  - WORK-M0-009
+  status: blocked
+  acceptance: WORK-FR-024
+- id: WORK-PILOT-001
+  title: Подготовка к пилоту
+  depends_on:
+  - WORK-M1A-016
+  status: blocked
+  acceptance: G6 - проверка безопасности, стабилизация, репетиция на группе
