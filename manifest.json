@@ -1,10 +1,10 @@
 {
   "sources/Django_project_documents.zip": "298ab76a1347aa0cfdfbefc391259f5381d5f55825f05cac74e8cb4fd8953296",
-  "sources/Python_first_documentation.zip": "f4f3964db655a7c2d255e07badfeda736febec8e8f6625155d218e33b11d2cdb",
-  "sources/Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx": "a678e35900279eebc465c44b1e3a62720b2a2a46f221ab14cee3d22aa73d8d3b",
-  "sources/Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx": "57c5bd52b3f68be0403643ce584ceb63e812623d3bdd5a7a145a695aff61af43",
-  "sources/Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx": "1e21603582085fd8eef35ffeb6813f5e3577da6f4339c1c07e510bba4e09b468",
-  "sources/README.md": "f0dee6480f0d88fe17f86545ee82962392becffb85c46bd5f47ef81fd1dc5baf",
+  "sources/Python_first_documentation.zip": "c67ac72dfd82e4eed28e084d78a80c04ab8039f3ea9601e152f7aee4db88fbc5",
+  "sources/Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx": "8a88628f91bbe898227fbc7c1e337b3aa3ac75e1cd781becf55f9627a0267a23",
+  "sources/Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx": "04c8beb992e6ab527c38b1bc7174aa107c335c38552bd1a00be52f172211c6f8",
+  "sources/Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx": "5c1e46fa2e4bb42b706235795e2e5be2d87398368f2451ff6a77bcb3ad9c31e8",
+  "sources/README.md": "201026a1ee45ae84b5e6ab42d48ff087f8e794bc1a42ecc2bdc51561aa935e89",
   "sources/architecture/01_SDD.md": "e22904737fdc9d90c2d8cb43e99a117b31788ed7bb8a1d454ae4c5beb5d333fe",
   "sources/architecture/02_Data_model.md": "83a327005afb6940c35c5e70cb82c51a0b658d1a8cd1b12d527946a48d1bf826",
   "sources/architecture/03_RBAC.md": "69a2edb06fb9e88e06b86dede21990c8f3c4c78784d5c4a89a76a84ec96a0fd8",
@@ -13,10 +13,10 @@
   "sources/architecture/06_Development_plan.md": "7672af0a3bc33dd43be492421b7ed4ef44e3737d741cf075b2cb8993d5f0a08d",
   "sources/architecture/07_Acceptance_tests.md": "e5043769a96a393d4c26e3c833465f197e2c3aea35e1b6197f31c3d28454c924",
   "sources/architecture/README.md": "65f44979d311306f66e32a82d5d2bc3ef9c9610bc8685444c67d32d8e2bc6e3d",
-  "sources/Бриф_для_дизайнера_учебная_платформа.docx": "cc3811647e66bc4b1b9a86d003c18e6385b498a2c98db499133a4b7d9424bba7",
-  "sources/Бриф_для_дизайнера_учебная_платформа_Django.docx": "6ef6fd51a46b0b255c58aba5ccc4ad20de044309e22e7911f53600e25cd60666",
-  "sources/Бриф_для_разработчиков_учебная_платформа.docx": "0d79ceaafc484937f91b1e36c5e6aaf37688c262f54942f240aed49d9ada61ee",
-  "sources/Бриф_для_разработчиков_учебная_платформа_Django.docx": "c4dae9a2c2e2cc5d1fb1b3764f8665b19f18d28326228db99c0ce4990dd95a95",
-  "sources/Техническое_задание_учебная_платформа.docx": "45bf214454ebfda5072f8ae3fafc101915686e4f0da22694e5584206d028a897",
-  "sources/Техническое_задание_учебная_платформа_Django.docx": "7862346655ffa68604f04cfdaaeb51acb527932ed6b9ce9d00223c4efc598ac2"
+  "sources/Бриф_для_дизайнера_учебная_платформа.docx": "aa8c2ccc21adc6672389bdbecfd2204db37396148ef1d1ee5ed7946c96e99c2a",
+  "sources/Бриф_для_дизайнера_учебная_платформа_Django.docx": "4a3e07b2390a929ca0355cd5045f96c7cd3e38bd8a28eedd6df2e9972a011329",
+  "sources/Бриф_для_разработчиков_учебная_платформа.docx": "c2915a6b2b534fbcce21dbcb51b75ca0b95b66c838e2946fd9e451aa8380fe32",
+  "sources/Бриф_для_разработчиков_учебная_платформа_Django.docx": "bdd79bde234232b08bdcf3afea3a7b7f0f41fc4b404f72240e91dc156a298f1a",
+  "sources/Техническое_задание_учебная_платформа.docx": "d1fc2ef95132eeae87735297c90450dc86ee80b36fd2333e138401c0bcfe14c1",
+  "sources/Техническое_задание_учебная_платформа_Django.docx": "20f0aadf28c5339ae79ced3e77af5e22eeda8bae98ef01cd429425d30899e6d9"
 }
