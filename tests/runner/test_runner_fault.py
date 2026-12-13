@@ -51,3 +51,13 @@ def test_raised_code_stays_a_query_error(serve, env, code):
     _, (_, data) = run(url, env, "SELECT * FROM v")
 
     assert (data["status"], data["error"]["code"]) == ("sql_error", code)
+
+
+def test_raise_with_errcode_option_stays_a_query_error(serve, env):
+    url = serve()
+    fail = "CREATE FUNCTION fail() RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE 'x' USING ERRCODE = '53100'; END $$"
+    run(url, env, fail)
+
+    _, (_, data) = run(url, env, "SELECT fail()")
+
+    assert (data["status"], data["error"]["code"]) == ("sql_error", "53100")
