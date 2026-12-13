@@ -48,6 +48,8 @@ class OutboxMessage(models.Model):
     published_at = models.DateTimeField(null=True)
     # ставит потребитель после работы всех подписчиков; без неё sweeper отправит событие снова
     delivered_at = models.DateTimeField(null=True)
+    # запуски потребителя, а не отправки relay: пока воркер лежит, счётчик не растёт
+    attempts = models.PositiveIntegerField(db_default=0)
 
 
 class InboxMessage(models.Model):

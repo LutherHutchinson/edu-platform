@@ -5,7 +5,17 @@ from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.operations import registry
-from modules.operations.contracts import DONE, FAILED, NOT_DONE, QUEUED, RUNNING, SUCCEEDED, UNDETERMINED, UNKNOWN
+from modules.operations.contracts import (
+    DONE,
+    FAILED,
+    MAX_EVENT_ATTEMPTS,
+    NOT_DONE,
+    QUEUED,
+    RUNNING,
+    SUCCEEDED,
+    UNDETERMINED,
+    UNKNOWN,
+)
 from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, IdempotencyMismatch, NotFound, ValidationError
 from modules.operations.models import InboxMessage, Operation, OutboxMessage
@@ -102,6 +112,23 @@ def once(actor, consumer, event_id):
     _require_transaction()
     _, created = InboxMessage.objects.get_or_create(consumer=consumer, event_id=event_id)
     return created
+
+
+def stopped_events():
+    """События, исчерпавшие запуски потребителя: (event_id, type, created_at)."""
+    return list(_stopped().order_by("id").values_list("event_id", "type", "created_at"))
+
+
+def redeliver(actor, event_id):
+    """Обнуляет запуски остановленного события, relay отправит его снова."""
+    if not _stopped().filter(event_id=event_id).update(attempts=0, published_at=None):
+        if OutboxMessage.objects.filter(event_id=event_id).exists():
+            raise Conflict("event is not stopped")
+        raise NotFound("event is not available")
+
+
+def _stopped():
+    return OutboxMessage.objects.filter(delivered_at__isnull=True, attempts__gte=MAX_EVENT_ATTEMPTS)
 
 
 def _require_transaction():

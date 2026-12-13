@@ -17,6 +17,8 @@ STATUSES = (QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED)
 MAX_DELIVERIES = 30
 # столько раз за час доставка события может погубить процесс, дальше подписчиков не зовём
 MAX_CRASHES = 5
+# всего запусков потребителя на событие: 5 кругов по 6 попыток Celery, дальше только ручной повтор
+MAX_EVENT_ATTEMPTS = 30
 
 
 @dataclass(frozen=True)

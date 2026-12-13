@@ -1,20 +1,25 @@
+import logging
 import os
 import signal
+from contextlib import suppress
 from time import sleep
 from uuid import uuid4
 
 import pytest
 from django.conf import settings
+from django.core.management import CommandError, call_command
 from django.db import transaction
 from people import actor
 from redis import Redis
 from worker_support import prefork_worker, wait_until
 
 from config.celery import app
-from modules.operations import commands, registry
-from modules.operations.contracts import MAX_CRASHES, Event
+from modules.operations import commands, registry, worker
+from modules.operations.contracts import MAX_CRASHES, MAX_EVENT_ATTEMPTS, Event
+from modules.operations.exceptions import Conflict, NotFound
 from modules.operations.models import OutboxMessage
-from modules.operations.tasks import deliver_event, relay_events
+from modules.operations.relay import relay_outbox
+from modules.operations.tasks import deliver_event, redeliver, relay_events
 
 pytestmark = pytest.mark.usefixtures("committed")
 
@@ -62,7 +67,8 @@ def test_event_that_kills_the_child_is_not_requeued_forever(store, django_db_blo
         assert (store.llen("celery"), store.hlen("unacked")) == (0, 0)
 
     assert int(store.get(calls)) == MAX_CRASHES
-    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is None
+    row = OutboxMessage.objects.get(event_id=event_id)
+    assert (row.delivered_at, row.attempts) == (None, MAX_CRASHES)
 
 
 # WORK-FR-019
@@ -96,3 +102,89 @@ def test_event_over_the_crash_limit_is_skipped(store):
     deliver_event.run(str(event_id), name, {})
     assert calls == [event_id]
     assert not store.exists(key)
+
+
+def next_round():
+    """Один круг доставки: sweeper, relay и запуск потребителя по каждому отправленному сообщению."""
+    worker.sweep()
+    sent = []
+    relay_outbox(sent.append)
+    for row in sent:
+        with suppress(RuntimeError):
+            deliver_event.run(str(row.event_id), row.type, row.payload)
+    return len(sent)
+
+
+@pytest.fixture
+def failing(settings):
+    """Потребитель, который падает, пока в списке broken что-то есть."""
+    settings.OPERATIONS_EVENT_REDELIVER_AFTER = 0
+    calls, broken = [], [True]
+
+    def consumer(event_id, payload):
+        calls.append(event_id)
+        if broken:
+            raise ValueError
+
+    name, event_id = publish(consumer)
+    return name, event_id, calls, broken
+
+
+def exhaust():
+    for _ in range(MAX_EVENT_ATTEMPTS + 1):
+        next_round()
+
+
+# WORK-FR-019
+def test_event_that_always_fails_is_not_redelivered_forever(failing, caplog):
+    name, event_id, calls, _ = failing
+
+    exhaust()
+
+    assert next_round() == 0
+    assert len(calls) == MAX_EVENT_ATTEMPTS
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is None
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == [f"event delivery stopped: event={event_id} type={name} attempts={MAX_EVENT_ATTEMPTS}"]
+
+    # повтор Celery, оставшийся в очереди, потребителя уже не зовёт
+    deliver_event.run(str(event_id), name, {})
+    assert len(calls) == MAX_EVENT_ATTEMPTS
+
+
+def test_stopped_event_is_delivered_again_on_request(failing, store):
+    name, event_id, calls, broken = failing
+    exhaust()
+    store.set(f"operations:crashes:{event_id}", MAX_CRASHES, ex=60)
+    broken.clear()
+
+    redeliver(actor(), event_id)
+
+    assert next_round() == 1
+    assert len(calls) == MAX_EVENT_ATTEMPTS + 1
+    assert OutboxMessage.objects.get(event_id=event_id).delivered_at is not None
+
+
+def test_only_stopped_event_can_be_redelivered(failing):
+    _, event_id, _, _ = failing
+
+    with pytest.raises(Conflict):
+        redeliver(actor(), event_id)
+    with pytest.raises(NotFound):
+        redeliver(actor(), uuid4())
+
+
+def test_operator_lists_and_redelivers_stopped_events(failing, capsys):
+    name, event_id, _, _ = failing
+    call_command("redeliver_event")
+    assert capsys.readouterr().out == ""
+    exhaust()
+
+    call_command("redeliver_event")
+    out = capsys.readouterr().out
+    assert str(event_id) in out and name in out
+
+    call_command("redeliver_event", str(event_id))
+    assert OutboxMessage.objects.get(event_id=event_id).attempts == 0
+    with pytest.raises(CommandError, match="conflict"):
+        call_command("redeliver_event", str(event_id))

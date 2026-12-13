@@ -129,6 +129,7 @@ def test_app_role_has_minimal_rights_on_outbox_and_inbox():
 
     with connection.cursor() as cur:
         cur.execute("UPDATE operations_outboxmessage SET delivered_at = now()")
+        cur.execute("UPDATE operations_outboxmessage SET attempts = 1")
     for sql in (
         "DELETE FROM operations_outboxmessage",
         "DELETE FROM operations_inboxmessage",
