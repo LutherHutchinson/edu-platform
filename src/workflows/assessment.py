@@ -107,13 +107,13 @@ def run(ref, attempt=1, beat=None):
     # копия принадлежит студенту, но видит её и пишет в неё только служба проверки
     owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
     if attempt > MAX_DELIVERIES:
-        return _fail(svc, owner, started.uuid, "internal_error")
+        return _fail(svc, owner, started.uuid, "internal_error", beat)
     if terms.snapshot is None:
-        return _fail(svc, owner, started.uuid, "no_snapshot")
+        return _fail(svc, owner, started.uuid, "no_snapshot", beat)
     try:
         return _check(svc, owner, started.uuid, attempt, terms.snapshot, beat)
     except CopyFailed:
-        return _fail(svc, owner, started.uuid, "copy_unavailable")
+        return _fail(svc, owner, started.uuid, "copy_unavailable", beat)
     except Superseded:
         raise
     except Exception as err:
@@ -121,7 +121,7 @@ def run(ref, attempt=1, beat=None):
             raise
         kind = "copy_unavailable" if isinstance(err, NotReady) else "internal_error"
         log.error("assessment gave up: run=%s kind=%s error=%s", started.uuid, kind, type(err).__name__)
-        return _fail(svc, owner, started.uuid, kind)
+        return _fail(svc, owner, started.uuid, kind, beat)
 
 
 def reconcile(ref):
@@ -158,7 +158,7 @@ def _check_in_copy(svc, owner, run_uuid, attempt, snapshot, beat):
         for item in checks.get_checks(svc, run_uuid):
             out = _query(owner, box, f"assessment:{box.uuid}:{item.key}", item.query, beat)
             if out is None:
-                return _fail(svc, owner, run_uuid, "runner_unavailable")
+                return _fail(svc, owner, run_uuid, "runner_unavailable", beat)
             outputs[item.key] = out
         assessment.record_result(svc, run_uuid, checks.judge(svc, run_uuid, outputs))
         return COMPLETED
@@ -202,6 +202,10 @@ def _query(owner, box, key, sql, beat):
 
 def _tick(beat, seconds):
     pause(seconds)
+    _confirm(beat)
+
+
+def _confirm(beat):
     if beat is None:
         return
     try:
@@ -210,7 +214,9 @@ def _tick(beat, seconds):
         raise Superseded from err
 
 
-def _fail(svc, owner, run_uuid, kind):
+def _fail(svc, owner, run_uuid, kind, beat):
+    # перехват мог случиться после последнего такта; свежий пульс ещё и не даст отнять операцию во время записи
+    _confirm(beat)
     assessment.record_failure(svc, run_uuid, kind)
     return TECHNICAL_FAILURE
 

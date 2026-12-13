@@ -84,3 +84,46 @@ def test_a_lost_operation_does_not_fail_the_run(monkeypatch):
         process.run(ref(sub), attempt=process.ATTEMPTS, beat=lost)
 
     assert AssessmentRun.objects.get(submission=sub.uuid).status != "technical_failure"
+
+
+@pytest.mark.parametrize(
+    ("error", "attempt", "snapshot"),
+    [
+        (process.CopyFailed, 1, True),
+        (OSError, process.ATTEMPTS, True),
+        (OSError, process.MAX_DELIVERIES + 1, True),
+        (OSError, 1, False),
+    ],
+)
+def test_a_lost_operation_records_no_failure_before_the_next_heartbeat(monkeypatch, error, attempt, snapshot):
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env, snapshot=uuid4() if snapshot else None)
+
+    def broken(*_):
+        raise error
+
+    monkeypatch.setattr(process, "_check", broken)
+
+    def lost():
+        raise Conflict("operation is not in the expected state")
+
+    with pytest.raises(process.Superseded):
+        process.run(ref(sub), attempt=attempt, beat=lost)
+
+    assert AssessmentRun.objects.get(submission=sub.uuid).status != "technical_failure"
+
+
+def test_a_live_operation_still_records_the_failure(monkeypatch):
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env, snapshot=uuid4())
+
+    def broken(*_):
+        raise process.CopyFailed
+
+    monkeypatch.setattr(process, "_check", broken)
+
+    process.run(ref(sub), beat=lambda: None)
+
+    assert AssessmentRun.objects.get(submission=sub.uuid).failure_kind == "copy_unavailable"
