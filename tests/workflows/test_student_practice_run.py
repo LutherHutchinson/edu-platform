@@ -350,7 +350,8 @@ def kept():
 
 
 def confirmed(env, sql="SELECT 1"):
-    data = {"sql": sql, "revision": "1", "key": str(uuid4()), "confirm_late": "1"}
+    # предупреждение черновик не сохраняет, в форме остаётся прежняя ревизия
+    data = {"sql": sql, "revision": "", "key": str(uuid4()), "confirm_late": "1"}
     return post(signed_in(env.student), url(env, "/run"), data).content.decode()
 
 
@@ -405,6 +406,30 @@ def test_a_submitted_work_is_not_warned_about(env):
 
     assert "confirm_late" not in html and "сданной позже" not in html
     assert kept() is not None and not ExecutionJob.objects.exists()
+
+
+def test_the_warning_leaves_the_draft_as_it_was(env):
+    send(env, "/draft", "SELECT 2")
+    overdue(env)
+
+    html = run(env, "SELECT 1", revision="1")
+
+    assert "confirm_late" in html and drafts() == [("SELECT 2", 1)]
+
+
+@pytest.mark.parametrize("case", ["too_long", "frozen"])
+def test_a_run_that_cannot_start_keeps_the_time(env, case):
+    send(env, "/draft", "SELECT 2")
+    overdue(env)
+    sql = "SELECT 1" if case == "frozen" else "SELECT '" + "x" * 100_000 + "'"
+    if case == "frozen":
+        Environment.objects.update(frozen_by=uuid4(), frozen_at=hours(0))
+
+    data = {"sql": sql, "revision": "1", "key": str(uuid4()), "confirm_late": "1"}
+    post(signed_in(env.student), url(env, "/run"), data)
+
+    assert kept() is not None and drafts() == [("SELECT 2", 1)]
+    assert not ExecutionJob.objects.exists()
 
 
 def test_the_next_submission_after_confirming_counts_as_new(env):

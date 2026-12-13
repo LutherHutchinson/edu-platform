@@ -366,8 +366,9 @@ def drop_submit_time(actor, attempt):
         if statuses[row.pk] != IN_PROGRESS:
             raise Conflict("attempt does not accept answers")
         now = timezone.now()
-        submit.require_no_late_submission(actor, row, now)
-        for kept in submit.kept_attempts(row):
+        rows = submit.database_attempts(row)
+        submit.require_no_late_submission(actor, rows, now)
+        for kept in submit.kept_attempts(rows):
             if not submit.run_risk(actor, kept, now):
                 continue
             Attempt.objects.filter(pk=kept.pk).update(submit_accepted_at=None, submit_content_hash="")

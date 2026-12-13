@@ -37,11 +37,16 @@ def recover():
     cutoff = timezone.now() - timedelta(seconds=settings.SNAPSHOTS["hold_s"])
     for env in Environment.objects.filter(frozen_by__isnull=False, frozen_at__lt=cutoff):
         token = env.frozen_by
-        _safely(env.uuid, _thaw, env, token)
+        _safely(env.uuid, _thaw, env, token, cutoff)
 
 
-def _thaw(env, token):
-    if not snapshots.release(env, token, unless=lambda: _building(env, token)):
+def _thaw(env, token, cutoff):
+    def busy():
+        # под блокировкой строки: повтор с тем же токеном мог заново отсчитать срок после отбора
+        renewed = not Environment.objects.filter(pk=env.pk, frozen_at__lt=cutoff).exists()
+        return renewed or _building(env, token)
+
+    if not snapshots.release(env, token, unless=busy):
         return
     with transaction.atomic():
         audit.record(

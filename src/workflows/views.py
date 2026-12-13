@@ -237,21 +237,24 @@ def draft(request, offering, assignment):
 def run(request, offering, assignment):
     def build(actor):
         sql, revision = _sql(request), _revision(request)
-        revision = practices.save_draft(actor, offering, assignment, sql, revision)
-        # ревизия и новый ключ нужны форме и после отказа запуска
-        context = {"revision": revision, "key": uuid4()}
+        key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late") == "1"
+        # новый ключ нужен форме и после отказа запуска
+        context = {"key": uuid4()}
         if not sql.strip():
             return context | {"error": "Введите запрос"}
-        key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late") == "1"
         try:
+            practices.check_late_run(actor, offering, assignment, sql, key, confirmed)
+            context["revision"] = practices.save_draft(actor, offering, assignment, sql, revision)
             ref = practices.run_sql(actor, offering, assignment, sql, key, confirmed)
         except practices.LateRunUnconfirmed as err:
             return context | {"late_run": err.risk, "offering": offering, "assignment": assignment}
         except AppError as err:
             if err.code in ("unauthenticated", "forbidden", "not_found"):
                 raise
-            # черновик уже сохранён, а version_conflict здесь значит смену поколения базы
-            refusals = RUN_REFUSALS | {"version_conflict": "База задания обновилась. Обновите страницу."}
+            # после сохранения черновика version_conflict значит смену поколения базы, до него чужую ревизию
+            refusals = RUN_REFUSALS
+            if "revision" in context:
+                refusals = refusals | {"version_conflict": "База задания обновилась. Обновите страницу."}
             return context | {"error": refusals.get(err.code, BAD_REQUEST)}
         return context | _result_context(offering, assignment, ref)
 

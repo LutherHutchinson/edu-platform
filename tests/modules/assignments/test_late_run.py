@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from assignment_support import attempt_setup, new_assignment, open_assignment, publish
+from django.db import connection
 from env_support import make_template
 from submit_support import hours, set_due
 
@@ -107,3 +108,25 @@ def test_a_submission_in_flight_does_not_block_the_neighbour_before_the_deadline
     send(first)
 
     assert queries.late_run_risk(env.student, second.attempt) is None
+
+
+def resubmit_after_first_read(work):
+    """Повторная отправка коммитится сразу после первого чтения попыток с этой базой."""
+    fired = []
+
+    def wrapper(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if not fired and sql.startswith("SELECT") and '"environment_uuid" = ' in sql:
+            fired.append(True)
+            Attempt.objects.filter(uuid=work.attempt).update(status="submitting")
+        return result
+
+    return connection.execute_wrapper(wrapper)
+
+
+def test_a_resubmission_between_reads_is_not_missed(series):
+    env, first, second = series
+    fail_in_time(first)
+
+    with resubmit_after_first_read(first):
+        assert queries.late_run_risk(env.student, second.attempt) == "never"

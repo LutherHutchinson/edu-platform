@@ -19,6 +19,8 @@ from modules.environments import queries as environments
 from modules.environments.contracts import PROVISIONING, READY, RESETTING
 from modules.execution import commands as executions
 from modules.execution import queries as execution_results
+from modules.execution.contracts import input_error
+from modules.execution.exceptions import ValidationError as InputRefused
 from shared.headings import heading
 from shared.markdown import render
 from workflows.student import FIRST_HEADING
@@ -87,6 +89,22 @@ def save_draft(actor, offering, assignment, sql, revision):
         if draft is None or draft.content != sql:
             raise
         return draft.revision
+
+
+def check_late_run(actor, offering, assignment, sql, key, confirmed):
+    """Ничего не меняет: сохранение черновика и запуск после срока отнимают время прежней отправки."""
+    attempt = _writable_attempt(actor, offering, assignment)
+    risk = assignments.late_run_risk(actor, attempt.ref.uuid)
+    if not risk:
+        return
+    if not confirmed:
+        raise LateRunUnconfirmed(risk)
+    # отказ runner заранее не узнать, остальные причины видны до стирания времени
+    if error := input_error(sql, key):
+        raise InputRefused(error)
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    if env.status != READY or env.frozen:
+        raise Conflict("environment is not ready")
 
 
 def run_sql(actor, offering, assignment, sql, key, confirmed=False):
