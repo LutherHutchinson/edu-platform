@@ -143,7 +143,7 @@ P1 и P2 не найдено. Находки прошлого ревью №1 и
 
 ### Проверки
 
-`tests/modules/operations/`, `tests/modules/assessment/`, `tests/workflows/test_assessment_reconcile.py` на своих PostgreSQL 18 и Redis 8: 450 passed, 1 failed. Упал `test_a_check_does_not_start_in_the_middle_of_manual_grading` (гонка по времени), затем файл трижды прошёл целиком. Пробы воркера делались вне репозитория. Учебный кластер и runner локально не запускались; CI на `5e4c084` прошёл, на `7e8bcc5` на момент коммита прошли `workflows` и `rest`, `environments` ещё шёл.
+`tests/modules/operations/`, `tests/modules/assessment/`, `tests/workflows/test_assessment_reconcile.py` на своих PostgreSQL 18 и Redis 8: 450 passed, 1 failed. Упал `test_a_check_does_not_start_in_the_middle_of_manual_grading` (гонка по времени), затем файл трижды прошёл целиком. Пробы воркера делались вне репозитория. Учебный кластер и runner локально не запускались; CI на `5e4c084` и `7e8bcc5` прошёл.
 
 ### Рекомендация
 
