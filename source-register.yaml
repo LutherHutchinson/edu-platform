@@ -1,69 +1,69 @@
 sources:
-- path: sources/B1.V.03_Texnologii_xraneniya_i_upravleniya_dannymi_v_APK_RPD(2)(3).pdf
+- path: sources/rpd-01.pdf
   sha256: 9b3ec2b2cac84f2ea2ae01434f4decdc5e5e52f2e7a96f42fdcfc7d0e4ad31cc
   status: included_hash_verified
-  original_path: B1.V.03_Texnologii_xraneniya_i_upravleniya_dannymi_v_APK_RPD(2)(3).pdf
+  original_path: rpd-01.pdf
   actual_sha256: 9b3ec2b2cac84f2ea2ae01434f4decdc5e5e52f2e7a96f42fdcfc7d0e4ad31cc
   authority: historical; not automatically normative
-- path: sources/B1.V.13_Inghiniring_dannyx_RPD_.pdf
+- path: sources/rpd-02.pdf
   sha256: f950ce4b3b981926560bc30bad0b95e232d6231822762ed070f3b2591a069de4
   status: included_hash_verified
-  original_path: B1.V.13_Inghiniring_dannyx_RPD_.pdf
+  original_path: rpd-02.pdf
   actual_sha256: f950ce4b3b981926560bc30bad0b95e232d6231822762ed070f3b2591a069de4
   authority: historical; not automatically normative
 - path: sources/Бриф_для_разработчиков_учебная_платформа_Django.docx
-  sha256: c4dae9a2c2e2cc5d1fb1b3764f8665b19f18d28326228db99c0ce4990dd95a95
+  sha256: bdd79bde234232b08bdcf3afea3a7b7f0f41fc4b404f72240e91dc156a298f1a
   status: included_hash_verified
   original_path: Бриф_для_разработчиков_учебная_платформа_Django.docx
-  actual_sha256: c4dae9a2c2e2cc5d1fb1b3764f8665b19f18d28326228db99c0ce4990dd95a95
+  actual_sha256: bdd79bde234232b08bdcf3afea3a7b7f0f41fc4b404f72240e91dc156a298f1a
   authority: historical; not automatically normative
 - path: sources/Бриф_для_дизайнера_учебная_платформа_Django.docx
-  sha256: 6ef6fd51a46b0b255c58aba5ccc4ad20de044309e22e7911f53600e25cd60666
+  sha256: 4a3e07b2390a929ca0355cd5045f96c7cd3e38bd8a28eedd6df2e9972a011329
   status: included_hash_verified
   original_path: Бриф_для_дизайнера_учебная_платформа_Django.docx
-  actual_sha256: 6ef6fd51a46b0b255c58aba5ccc4ad20de044309e22e7911f53600e25cd60666
+  actual_sha256: 4a3e07b2390a929ca0355cd5045f96c7cd3e38bd8a28eedd6df2e9972a011329
   authority: historical; not automatically normative
 - path: sources/Бриф_для_разработчиков_учебная_платформа.docx
-  sha256: 0d79ceaafc484937f91b1e36c5e6aaf37688c262f54942f240aed49d9ada61ee
+  sha256: c2915a6b2b534fbcce21dbcb51b75ca0b95b66c838e2946fd9e451aa8380fe32
   status: included_hash_verified
   original_path: Бриф_для_разработчиков_учебная_платформа.docx
-  actual_sha256: 0d79ceaafc484937f91b1e36c5e6aaf37688c262f54942f240aed49d9ada61ee
+  actual_sha256: c2915a6b2b534fbcce21dbcb51b75ca0b95b66c838e2946fd9e451aa8380fe32
   authority: historical; not automatically normative
 - path: sources/Техническое_задание_учебная_платформа_Django.docx
-  sha256: 7862346655ffa68604f04cfdaaeb51acb527932ed6b9ce9d00223c4efc598ac2
+  sha256: 20f0aadf28c5339ae79ced3e77af5e22eeda8bae98ef01cd429425d30899e6d9
   status: included_hash_verified
   original_path: Техническое_задание_учебная_платформа_Django.docx
-  actual_sha256: 7862346655ffa68604f04cfdaaeb51acb527932ed6b9ce9d00223c4efc598ac2
+  actual_sha256: 20f0aadf28c5339ae79ced3e77af5e22eeda8bae98ef01cd429425d30899e6d9
   authority: historical; not automatically normative
 - path: sources/Техническое_задание_учебная_платформа.docx
-  sha256: 45bf214454ebfda5072f8ae3fafc101915686e4f0da22694e5584206d028a897
+  sha256: d1fc2ef95132eeae87735297c90450dc86ee80b36fd2333e138401c0bcfe14c1
   status: included_hash_verified
   original_path: Техническое_задание_учебная_платформа.docx
-  actual_sha256: 45bf214454ebfda5072f8ae3fafc101915686e4f0da22694e5584206d028a897
+  actual_sha256: d1fc2ef95132eeae87735297c90450dc86ee80b36fd2333e138401c0bcfe14c1
   authority: historical; not automatically normative
 - path: sources/Бриф_для_дизайнера_учебная_платформа.docx
-  sha256: cc3811647e66bc4b1b9a86d003c18e6385b498a2c98db499133a4b7d9424bba7
+  sha256: aa8c2ccc21adc6672389bdbecfd2204db37396148ef1d1ee5ed7946c96e99c2a
   status: included_hash_verified
   original_path: Бриф_для_дизайнера_учебная_платформа.docx
-  actual_sha256: cc3811647e66bc4b1b9a86d003c18e6385b498a2c98db499133a4b7d9424bba7
+  actual_sha256: aa8c2ccc21adc6672389bdbecfd2204db37396148ef1d1ee5ed7946c96e99c2a
   authority: historical; not automatically normative
 - path: sources/Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx
-  sha256: 1e21603582085fd8eef35ffeb6813f5e3577da6f4339c1c07e510bba4e09b468
+  sha256: 5c1e46fa2e4bb42b706235795e2e5be2d87398368f2451ff6a77bcb3ad9c31e8
   status: included_hash_verified
   original_path: Python_first_v2/Техническое_задание_учебная_платформа_Python_first.docx
-  actual_sha256: 1e21603582085fd8eef35ffeb6813f5e3577da6f4339c1c07e510bba4e09b468
+  actual_sha256: 5c1e46fa2e4bb42b706235795e2e5be2d87398368f2451ff6a77bcb3ad9c31e8
   authority: historical; not automatically normative
 - path: sources/Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx
-  sha256: 57c5bd52b3f68be0403643ce584ceb63e812623d3bdd5a7a145a695aff61af43
+  sha256: 04c8beb992e6ab527c38b1bc7174aa107c335c38552bd1a00be52f172211c6f8
   status: included_hash_verified
   original_path: Python_first_v2/Бриф_для_разработчиков_учебная_платформа_Python_first.docx
-  actual_sha256: 57c5bd52b3f68be0403643ce584ceb63e812623d3bdd5a7a145a695aff61af43
+  actual_sha256: 04c8beb992e6ab527c38b1bc7174aa107c335c38552bd1a00be52f172211c6f8
   authority: historical; not automatically normative
 - path: sources/Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx
-  sha256: a678e35900279eebc465c44b1e3a62720b2a2a46f221ab14cee3d22aa73d8d3b
+  sha256: 8a88628f91bbe898227fbc7c1e337b3aa3ac75e1cd781becf55f9627a0267a23
   status: included_hash_verified
   original_path: Python_first_v2/Бриф_для_дизайнера_учебная_платформа_Python_first.docx
-  actual_sha256: a678e35900279eebc465c44b1e3a62720b2a2a46f221ab14cee3d22aa73d8d3b
+  actual_sha256: 8a88628f91bbe898227fbc7c1e337b3aa3ac75e1cd781becf55f9627a0267a23
   authority: historical; not automatically normative
 - path: sources/architecture/07_Acceptance_tests.md
   sha256: e5043769a96a393d4c26e3c833465f197e2c3aea35e1b6197f31c3d28454c924
@@ -120,9 +120,9 @@ sources:
   actual_sha256: 298ab76a1347aa0cfdfbefc391259f5381d5f55825f05cac74e8cb4fd8953296
   authority: historical; not automatically normative
 - path: sources/Python_first_documentation.zip
-  sha256: f4f3964db655a7c2d255e07badfeda736febec8e8f6625155d218e33b11d2cdb
+  sha256: c67ac72dfd82e4eed28e084d78a80c04ab8039f3ea9601e152f7aee4db88fbc5
   status: included_hash_verified
   original_path: Python_first_documentation.zip
-  actual_sha256: f4f3964db655a7c2d255e07badfeda736febec8e8f6625155d218e33b11d2cdb
+  actual_sha256: c67ac72dfd82e4eed28e084d78a80c04ab8039f3ea9601e152f7aee4db88fbc5
   authority: historical; not automatically normative
 
