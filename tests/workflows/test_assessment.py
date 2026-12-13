@@ -338,6 +338,27 @@ def test_an_unreachable_check_cluster_is_a_technical_failure_without_a_grade(set
     assert not Grade.objects.filter(submission=sub.uuid).exists()
 
 
+def test_the_copy_is_held_for_as_long_as_the_hidden_queries_run(monkeypatch):
+    env, sub = submitted()
+    real, free = process.execution.run, []
+
+    def swap_is_possible():
+        # так же блокировку берёт сценарий подмены; закрытие соединения её отпускает
+        with check_cluster.control() as conn:
+            return conn.execute("SELECT pg_try_advisory_lock(%s)", [check_cluster.SWAP_LOCK]).fetchone()[0]
+
+    def spying(*args):
+        free.append(swap_is_possible())
+        return real(*args)
+
+    monkeypatch.setattr(process.execution, "run", spying)
+
+    assert run(begin(sub)).result_ref == "completed"
+
+    assert free == [False] * len(HIDDEN)
+    assert swap_is_possible()
+
+
 def test_a_check_that_keeps_killing_the_worker_ends_as_a_technical_failure():
     env, sub = submitted()
     op = begin(sub)
