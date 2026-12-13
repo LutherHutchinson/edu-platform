@@ -52,8 +52,9 @@ copy() {
     if pg_ctl -D "$data" status >/dev/null 2>&1; then
         stop_when_idle || return 1
     fi
-    rm -rf "$data"
-    mv "$next" "$data"
+    # copy зовут через || и until, set -e внутри не действует: mv в неудалённый каталог положил бы копию внутрь
+    rm -rf "$data" || return 1
+    mv "$next" "$data" || return 1
     pg_ctl -D "$data" -w -t 600 -o "$server_opts" start
 }
 
