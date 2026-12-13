@@ -33,3 +33,7 @@ records:
   family: EXEC
   path: adr/WORK-ADR-004-snapshot-copy.md
   status: provisional
+- id: WORK-ADR-005
+  family: ASMT
+  path: adr/WORK-ADR-005-hidden-check-cluster.md
+  status: provisional

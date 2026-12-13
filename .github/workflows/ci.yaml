@@ -8,8 +8,15 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [environments, workflows, rest]
     env:
+      # rest прогоняет из tests всё, что не названо здесь, поэтому новый каталог не выпадет
+      ENVIRONMENTS_TESTS: tests/modules/environments tests/modules/execution
+      WORKFLOWS_TESTS: tests/workflows tests/modules/courses tests/modules/assessment
       # одноразовые значения для БД в самом job, не секреты
       DJANGO_SECRET_KEY: ci-only-key
       POSTGRES_PASSWORD: ci-only-password
@@ -35,11 +42,23 @@ jobs:
       - run: uv sync --locked
       - run: docker compose -f deploy/compose.yaml up -d --wait
       - run: uv run --locked python manage.py migrate --noinput
+        if: matrix.shard == 'rest'
         env:
           DJANGO_DB_ROLE: owner
       - run: uv run --locked python manage.py makemigrations --check --dry-run
+        if: matrix.shard == 'rest'
       - run: uv run --locked ruff check .
+        if: matrix.shard == 'rest'
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest -q --durations=15
+        if: matrix.shard == 'rest'
       - run: uv run --locked python tools/check_arch.py
+        if: matrix.shard == 'rest'
       - run: uv run --locked python tools/check_docs.py
+        if: matrix.shard == 'rest'
+      - run: |
+          case "${{ matrix.shard }}" in
+            environments) paths="$ENVIRONMENTS_TESTS" ;;
+            workflows) paths="$WORKFLOWS_TESTS" ;;
+            rest) paths="tests $(printf -- '--ignore=%s ' $ENVIRONMENTS_TESTS $WORKFLOWS_TESTS)" ;;
+          esac
+          uv run --locked pytest -q --durations=15 $paths

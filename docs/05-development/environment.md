@@ -150,7 +150,7 @@ uv run python tools/db_backup.py restore backups/edu.dump --into edu_restored
 Копия не зашифрована: в ней персональные данные, хеши паролей, сессии и зашифрованные секреты TOTP. `TOTP_ENCRYPTION_KEY` в копию не входит, хранить его нужно отдельно, иначе после восстановления сотрудники не войдут. Расписания, внешнего хранения, RPO и RTO пока нет: они нужны до пилота.
 
 ## Проверки
-Те же проверки выполняет CI (`.github/workflows/ci.yaml`):
+Те же проверки выполняет CI (`.github/workflows/ci.yaml`). Тесты там идут тремя задачами, каждая на своём стенде: каталоги двух перечислены в `ENVIRONMENTS_TESTS` и `WORKFLOWS_TESTS`, третья берёт всё остальное из `tests`. Локально:
 
 ```bash
 uv run ruff check .
