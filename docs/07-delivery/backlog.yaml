@@ -358,3 +358,9 @@ items:
   - WORK-M1A-016
   status: blocked
   acceptance: G6 - проверка безопасности, стабилизация, репетиция на группе
+- id: WORK-M1A-031
+  title: Часовой пояс на страницах
+  depends_on:
+  - WORK-M1A-027
+  status: blocked
+  acceptance: Время вводится и показывается в поясе вуза вместо UTC; решение о поясе принимает владелец

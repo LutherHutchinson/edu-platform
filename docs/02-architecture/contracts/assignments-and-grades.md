@@ -3,11 +3,12 @@
 ## assignments
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| assignment_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных заданий курса: первый заголовок условия, без него slug; условие не отдаётся | forbidden | WORK-M1A-018 |
+| assignment_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных заданий курса: первый заголовок условия, без него slug; условие не отдаётся; без uuids все задания курса | forbidden | WORK-M1A-018 |
 | create_series(course, title) | роль content с MFA | новая серия заданий курса | validation, forbidden, not_found | AC-010-11 |
 | create_assignment(course, series, series_position, slug, kind) | роль content с MFA | задание без версий; серия и позиция указываются вместе | validation, forbidden, not_found, conflict | AC-010-11 |
 | publish_version(assignment, statement, engine, template, max_score, max_attempts) | роль content | неизменяемая AssignmentVersion | validation | AC-006-01; AC-010-11 |
 | set_late_policy(offering, assignment, mode, params, expected_number) | преподаватель всего потока | новая LatePolicyVersion потока для задания; params по mode: deduction (percent_per_day, max_penalty), cap (cap_percent), manual (пусто) | validation, forbidden, not_found, version_conflict | AC-003-14, 15, 16 |
+| late_policies(offering) | преподаватель всего потока | действующие LatePolicyRef заданий потока с номерами версий | forbidden, not_found | AC-003-14 |
 | start_attempt(offering, assignment) | студент-владелец | Attempt и среда практики (серия или задание); повторный вызов возвращает незавершённую; без доступа один not_found, при закрытии с попыткой closed | conflict, attempts_exhausted, closed | AC-006-01, 10, 12; AC-009-02, 07; AC-003-11 |
 | save_answer(attempt, slot, content, expected_revision) | владелец | новая revision | version_conflict, conflict | AC-009-05; AC-002-08; AC-003-11 |
 | drop_submit_time(attempt, confirmed) | владелец | после подтверждённого запуска SQL стирает время первой отправки у просроченных работ с той же базой, аудит; `confirmed` это показанное студенту последствие, под блокировкой другое даёт conflict; отказ, пока не завершена просроченная отправка с этой базой | not_found, conflict, submission_pending | AC-009-20 |

@@ -3,7 +3,7 @@ from uuid import UUID
 from django.db.models import Q
 
 from modules.academic_structure import queries as academic
-from modules.courses.access import area, check_aware, check_target, require_student, require_teacher
+from modules.courses.access import area, check_aware, check_target, require_area, require_student, require_teacher
 from modules.courses.contracts import (
     CourseSchedule,
     InviteSummary,
@@ -230,6 +230,23 @@ def list_courses(actor):
     if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
         raise Forbidden("content or admin role with MFA is required")
     return [row.to_ref() for row in CourseDefinition.objects.order_by("code")]
+
+
+def offering_content_rules(actor, offering, group):
+    """({(тип, uuid): Availability}, {задание: DeadlineRef}) группы потока; личные продления не входят."""
+    require_teacher(actor)
+    target = CourseOffering.objects.filter(uuid=offering).first()
+    if target is None:
+        raise NotFound("offering not found")
+    require_area(actor, target, group)
+    if not target.groups.filter(group_id=group).exists():
+        raise NotFound("group not found")
+    rules = AvailabilityRule.objects.filter(offering=target, group_id=group)
+    deadlines = Deadline.objects.filter(offering=target, group_id=group).order_by("number")
+    return (
+        {(row.target_type, row.target_uuid): row.to_availability() for row in rules},
+        {row.assignment_uuid: row.to_ref() for row in deadlines},
+    )
 
 
 def offering_course(actor, offering):

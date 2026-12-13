@@ -22,13 +22,13 @@ def get_article(actor, article):
     return _view(actor, ReferenceArticle, article, lecture_course=False)
 
 
-def lecture_titles(actor, course, uuids):
-    """{uuid: название} опубликованных лекций курса, без текста; доступ по расписанию проверяет workflow."""
+def lecture_titles(actor, course, uuids=None):
+    """{uuid: название} опубликованных лекций курса (без uuids всех); доступ проверяет workflow."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
-    rows = LectureVersion.objects.filter(
-        lecture__uuid__in=uuids, lecture__course_uuid=course, number=F("lecture__current_version")
-    )
+    rows = LectureVersion.objects.filter(lecture__course_uuid=course, number=F("lecture__current_version"))
+    if uuids is not None:
+        rows = rows.filter(lecture__uuid__in=uuids)
     return _titles(rows.values_list("lecture__uuid", "markdown", "lecture__slug"))
 
 

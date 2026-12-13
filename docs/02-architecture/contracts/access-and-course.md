@@ -42,6 +42,7 @@
 | course_of(offering) | зачисленный студент, преподаватель потока | uuid курса потока; остальным один not_found | forbidden, not_found | AC-006-01 |
 | get_course(course) | роль content с MFA, admin с MFA | CourseRef для публикации заданий | forbidden, not_found | AC-010-11 |
 | list_courses() | роль content с MFA, admin с MFA | все курсы по коду: CourseRef | forbidden | WORK-M1A-027 |
+| offering_content_rules(offering, group) | преподаватель области | действующие правила доступности и последние групповые сроки с номерами версий; личные продления не входят | forbidden, not_found | WORK-M1A-027 |
 | create_course(code, title) | admin с MFA | новый курс | validation, conflict | |
 | create_release(course) | admin с MFA | релиз со следующим номером, rules и published_at пусты | not_found | |
 | create_offering(release, title, starts_on, ends_on, groups) | admin с MFA | поток со статусом active и его группы | validation, not_found | |
@@ -75,7 +76,7 @@
 | load_article(slug, markdown, checksum, subject, topic, expected_number) | роль content с MFA | новая неизменяемая версия статьи справочника; subject и topic необязательны, до 63 печатных знаков, без них остаются прежние; expected_number как у load_lecture | validation, forbidden, version_conflict | AC-004-02, 03, 05, 08, 09 |
 | get_lecture(lecture) | вошедший пользователь, только через workflow доступа | MaterialView: безопасный HTML текущей версии, строится при чтении; без записи и событий | forbidden, validation, not_found | AC-004-01, 02, 04, 07 |
 | get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника с названием, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |
-| lecture_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных лекций курса: первый заголовок Markdown, без него slug; текст не отдаётся | forbidden | WORK-M1A-018 |
+| lecture_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных лекций курса: первый заголовок Markdown, без него slug; текст не отдаётся; без uuids все лекции курса | forbidden | WORK-M1A-018 |
 | article_cards() | вошедший пользователь, только через workflow доступа | ArticleCard всех опубликованных статей по алфавиту: название, предмет, тема, HTML первого абзаца и первого блока кода | forbidden | WORK-CR-007 |
 | search_articles(query) | вошедший пользователь, только через workflow доступа | uuid опубликованных статей, где запрос есть в тексте или slug, без учёта регистра | forbidden | WORK-M1A-023 |
 | list_lectures(course) | роль content с MFA | опубликованные лекции курса: uuid, slug, название, номер текущей версии | forbidden, validation | WORK-M1A-027 |

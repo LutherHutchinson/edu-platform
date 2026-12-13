@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import authoring, password_reset, review, student
+from workflows import authoring, password_reset, review, schedule, student
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -36,6 +36,15 @@ PUBLISH_REFUSALS = {
     "validation": None,
     "version_conflict": "Материал уже изменили. Скопируйте свой текст и откройте страницу заново.",
 }
+SCHEDULE_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Это уже изменили. Ниже действующие значения, проверьте их и сохраните ещё раз.",
+}
+SCHEDULE_FIELDS = (
+    "group", "kind", "target", "opens_at", "closes_at", "expected_version",
+    "due_at", "cutoff_at", "reason", "expected_number",
+    "mode", "percent_per_day", "max_penalty", "cap_percent",
+)  # fmt: skip
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
     "closed": START_REFUSALS["closed"],
@@ -392,3 +401,50 @@ def _material_form(request, build, publish, done):
             raise PermissionDenied from err
         raise Http404 from err
     return render(request, "workflows/material_form.html", page, status=status)
+
+
+@require_GET
+def teaching_schedule(request, offering):
+    def build(actor):
+        context = schedule.page(actor, offering, request.GET.get("group", ""))
+        return context | {"saved": "saved" in request.GET}
+
+    return _student_page(request, "workflows/schedule.html", build)
+
+
+@require_POST
+def schedule_availability(request, offering):
+    return _schedule_change(request, offering, schedule.set_access)
+
+
+@require_POST
+def schedule_deadline(request, offering):
+    return _schedule_change(request, offering, schedule.set_deadline)
+
+
+@require_POST
+def schedule_late_policy(request, offering):
+    return _schedule_change(request, offering, schedule.set_late_policy)
+
+
+def _schedule_change(request, offering, change):
+    form = {name: request.POST.get(name, "") for name in SCHEDULE_FIELDS}
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            change(actor, offering, form)
+        except AppError as err:
+            if err.code not in SCHEDULE_REFUSALS:
+                raise
+            context = schedule.page(actor, offering, form["group"])
+            context["error"] = SCHEDULE_REFUSALS[err.code] or str(err)
+            status = 409 if err.code == "version_conflict" else 422
+            return render(request, "workflows/schedule.html", context, status=status)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code == "forbidden":
+            raise PermissionDenied from err
+        raise Http404 from err
+    query = urlencode({"group": form["group"], "saved": 1})
+    return redirect(f"{reverse('workflows:teaching_schedule', args=[offering])}?{query}")

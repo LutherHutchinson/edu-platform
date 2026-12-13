@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load tz %}
+{% block title %}Доступ и сроки{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'courses:offering' offering.uuid %}">← {{ offering.title }}</a></p>{% endblock %}
+{% block heading %}Доступ и сроки{% endblock %}
+{% block alerts %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<p role="status">Сохранено.</p>{% endif %}
+{% endblock %}
+{% block content %}
+<p>Всё время на этой странице и у студентов указано по UTC.</p>
+{% if offering.groups|length > 1 %}
+  <nav class="place" aria-label="Группа">
+    {% for g in offering.groups %}
+      <a class="{% if g.uuid == group.uuid %}soft{% else %}quiet{% endif %}" href="?group={{ g.uuid }}"{% if g.uuid == group.uuid %} aria-current="page"{% endif %}>{{ g.code }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+<div class="stack schedule">
+  <section class="panel">
+    <header class="panel-head"><h2>Лекции</h2></header>
+    <ul class="items">
+      {% for item in lectures %}
+        <li>
+          <details>
+            <summary>{% include "workflows/schedule_state.html" %}</summary>
+            {% include "workflows/schedule_access.html" with kind="lecture" %}
+          </details>
+        </li>
+      {% empty %}
+        <li>Опубликованных лекций нет</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <header class="panel-head"><h2>Задания</h2></header>
+    <ul class="items">
+      {% for item in assignments %}
+        <li>
+          <details>
+            <summary>{% include "workflows/schedule_state.html" %}{% if item.deadline %}<small>срок {{ item.deadline.due_at|date:"j E, H:i T" }}</small>{% endif %}</summary>
+            {% include "workflows/schedule_access.html" with kind="assignment" %}
+            <form class="stack" method="post" action="{% url 'workflows:schedule_deadline' offering.uuid %}">
+              {% csrf_token %}
+              <h3>Срок сдачи группы {{ group.code }}</h3>
+              <input type="hidden" name="group" value="{{ group.uuid }}">
+              <input type="hidden" name="target" value="{{ item.uuid }}">
+              <input type="hidden" name="expected_number" value="{{ item.deadline.number }}">
+              <label>Срок, UTC <input type="datetime-local" name="due_at" value="{{ item.deadline.due_at|utc|date:'Y-m-d\TH:i' }}" required></label>
+              <label>Крайняя дата, UTC (необязательно) <input type="datetime-local" name="cutoff_at" value="{{ item.deadline.cutoff_at|utc|date:'Y-m-d\TH:i' }}"></label>
+              <label>Причина <input name="reason" maxlength="500" required></label>
+              <button type="submit">Сохранить срок</button>
+            </form>
+            {% if whole %}
+              <form class="stack" method="post" action="{% url 'workflows:schedule_late_policy' offering.uuid %}">
+                {% csrf_token %}
+                <h3>Политика опоздания, общая для потока</h3>
+                <p>Учитываются только поля выбранного правила.</p>
+                <input type="hidden" name="group" value="{{ group.uuid }}">
+                <input type="hidden" name="target" value="{{ item.uuid }}">
+                <input type="hidden" name="expected_number" value="{{ item.policy.number }}">
+                <label>Правило
+                  <select name="mode">
+                    <option value="deduction"{% if item.policy.mode == "deduction" %} selected{% endif %}>вычет за каждый день</option>
+                    <option value="cap"{% if item.policy.mode == "cap" %} selected{% endif %}>потолок балла</option>
+                    <option value="manual"{% if item.policy.mode == "manual" %} selected{% endif %}>решает преподаватель</option>
+                  </select>
+                </label>
+                <label>Вычет в день, % <input name="percent_per_day" inputmode="decimal" value="{{ item.policy.percent_per_day }}"></label>
+                <label>Наибольший вычет, % <input name="max_penalty" inputmode="decimal" value="{{ item.policy.max_penalty }}"></label>
+                <label>Потолок балла, % <input name="cap_percent" inputmode="decimal" value="{{ item.policy.cap_percent }}"></label>
+                <button type="submit">Сохранить правило</button>
+              </form>
+            {% endif %}
+          </details>
+        </li>
+      {% empty %}
+        <li>Опубликованных заданий нет</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

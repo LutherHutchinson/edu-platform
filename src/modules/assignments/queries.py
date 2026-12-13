@@ -17,7 +17,7 @@ from modules.assignments.contracts import (
     StatementRef,
 )
 from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
-from modules.assignments.models import AssignmentVersion, Attempt, Submission
+from modules.assignments.models import AssignmentVersion, Attempt, LatePolicyVersion, Submission
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound as CourseNotFound
@@ -205,13 +205,20 @@ def _statement(version):
     )
 
 
-def assignment_titles(actor, course, uuids):
-    """{uuid: название} опубликованных заданий курса, без условия; доступ по расписанию проверяет workflow."""
+def late_policies(actor, offering):
+    """{задание: LatePolicyRef} действующих политик потока; как и изменять, читает преподаватель всего потока."""
+    courses.offering_course(actor, offering)
+    rows = LatePolicyVersion.objects.filter(offering_id=offering).select_related("assignment").order_by("number")
+    return {row.assignment.uuid: row.to_ref() for row in rows}
+
+
+def assignment_titles(actor, course, uuids=None):
+    """{uuid: название} опубликованных заданий курса (без uuids всех); доступ проверяет workflow."""
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
-    rows = AssignmentVersion.objects.filter(
-        assignment__uuid__in=uuids, assignment__course__uuid=course, number=F("assignment__current_version")
-    )
+    rows = AssignmentVersion.objects.filter(assignment__course__uuid=course, number=F("assignment__current_version"))
+    if uuids is not None:
+        rows = rows.filter(assignment__uuid__in=uuids)
     rows = rows.values_list("assignment__uuid", "statement", "assignment__slug")
     return {uuid: heading(statement, slug) for uuid, statement, slug in rows}
 
