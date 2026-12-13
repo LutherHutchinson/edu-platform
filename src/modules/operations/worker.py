@@ -6,7 +6,7 @@ from threading import Event, Thread
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, InterfaceError, connection, transaction
 from django.db.models.functions import Now
 from django.utils import timezone
 
@@ -21,6 +21,8 @@ from shared.errors import AppError
 log = logging.getLogger(__name__)
 
 RESULT_REF_MAX = 200
+# предел паузы между повторами ждущей операции, в порогах OPERATIONS_REDELIVER_AFTER
+REDELIVER_BACKOFF_MAX = 8
 
 
 def execute(operation):
@@ -71,12 +73,19 @@ def sweep():
             commands.reconcile(who, op.uuid)
         except Exception as err:
             log.error("operation reconcile failed: operation=%s kind=%s error=%s", op.uuid, op.kind, type(err).__name__)
-    redeliver_before = now - timedelta(seconds=settings.OPERATIONS_REDELIVER_AFTER)
-    for op in Operation.objects.filter(status=QUEUED, updated_at__lt=redeliver_before):
+    _redeliver_queued(now)
+    _republish_events(now)
+
+
+def _redeliver_queued(now):
+    base = timedelta(seconds=settings.OPERATIONS_REDELIVER_AFTER)
+    for op in Operation.objects.filter(status=QUEUED, updated_at__lt=now - base):
+        # ни разу не взятую шлём всё реже: при длинной очереди копии копились бы каждый порог
+        if not op.attempts and now - op.updated_at < min(op.updated_at - op.created_at, base * REDELIVER_BACKOFF_MAX):
+            continue
         # метка обновляется, чтобы следующий sweep не слал ту же доставку снова
         Operation.objects.filter(uuid=op.uuid, status=QUEUED).update(updated_at=Now())
         dispatch(op.uuid)
-    _republish_events(now)
 
 
 def _republish_events(now):
@@ -134,7 +143,7 @@ def _beating(who, operation, attempt):
                     commands.heartbeat(who, operation, attempt)
                 except AppError:
                     return
-                except DatabaseError as err:
+                except (DatabaseError, InterfaceError) as err:
                     log.warning("heartbeat skipped: operation=%s error=%s", operation, type(err).__name__)
                 finally:
                     # между тактами соединение не нужно, в пуле оно нужнее обработчикам

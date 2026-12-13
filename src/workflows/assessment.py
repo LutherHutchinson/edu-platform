@@ -8,6 +8,7 @@ from django.conf import settings
 from modules.assessment import commands as assessment
 from modules.assessment import queries as checks
 from modules.assessment.contracts import COMPLETED, TECHNICAL_FAILURE
+from modules.assessment.exceptions import CriteriaMissing
 from modules.assignments import queries as assignments
 from modules.assignments.contracts import SERVICE
 from modules.environments import commands as environments
@@ -17,7 +18,8 @@ from modules.execution import commands as execution
 from modules.execution import queries as jobs
 from modules.execution.contracts import FINAL
 from modules.operations import commands as operations
-from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
+from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, UNDETERMINED, Outcome
+from modules.operations.exceptions import Conflict as OperationConflict
 from shared.actor import ActorContext, Role
 
 log = logging.getLogger(__name__)
@@ -33,6 +35,7 @@ READY_WAIT = 120
 # копия проверок делается не чаще CHECK_COPY_MIN_INTERVAL и сама занимает время
 COPY_WAIT = 600
 JOB_WAIT = 60
+SUPERSEDED = "superseded"
 _registered = False
 
 
@@ -42,6 +45,10 @@ class NotReady(Exception):
 
 class CopyFailed(Exception):
     pass
+
+
+class Superseded(Exception):
+    """Операцию перехватили, пока обработчик ждал: исход решает новая попытка."""
 
 
 def pause(seconds):
@@ -71,7 +78,10 @@ def on_restart(event_id, payload):
     """Перезапуск преподавателем исполняется операцией со своим ключом по номеру запуска."""
     if not settings.ASSESSMENT_ENABLED:
         return
-    key = f"check:{payload['submission']}:{payload['number']}"
+    key = f"check:{payload['submission']}"
+    # первый запуск принадлежит операции отправки, даже если его начал преподаватель
+    if payload["number"] > 1:
+        key += f":{payload['number']}"
     operations.begin(_service(), KIND, key, sha256(key.encode()).hexdigest())
 
 
@@ -79,11 +89,18 @@ def _submission(ref):
     return UUID(ref.key.split(":")[1])
 
 
+def _number(ref):
+    parts = ref.key.split(":")
+    return int(parts[2]) if len(parts) > 2 else 1
+
+
 def run(ref, attempt=1, beat=None):
     """Копия снимка, скрытые запросы на runner, сравнение, оценка; сбой инфраструктуры оценки не даёт."""
     submission = _submission(ref)
     svc = _service()
     started = assessment.start_run(svc, submission)
+    if started.number > _number(ref):
+        return SUPERSEDED
     if started.status in (COMPLETED, TECHNICAL_FAILURE):
         return started.status
     terms = assignments.get_grading_terms(svc, submission)
@@ -97,6 +114,8 @@ def run(ref, attempt=1, beat=None):
         return _check(svc, owner, started.uuid, attempt, terms.snapshot, beat)
     except CopyFailed:
         return _fail(svc, owner, started.uuid, "copy_unavailable")
+    except Superseded:
+        raise
     except Exception as err:
         if attempt < ATTEMPTS:
             raise
@@ -107,9 +126,15 @@ def run(ref, attempt=1, beat=None):
 
 def reconcile(ref):
     """Итог читается из запуска; запуск создаётся, если его ещё не было, и это безопасно."""
-    status = assessment.start_run(_service(), _submission(ref)).status
-    if status in (COMPLETED, TECHNICAL_FAILURE):
-        return Outcome(DONE, status)
+    try:
+        last = assessment.start_run(_service(), _submission(ref))
+    except CriteriaMissing:
+        # не ошибка сверки: операция ждёт публикации критериев и тогда уйдёт на повтор
+        return Outcome(UNDETERMINED)
+    if last.number > _number(ref):
+        return Outcome(DONE, SUPERSEDED)
+    if last.status in (COMPLETED, TECHNICAL_FAILURE):
+        return Outcome(DONE, last.status)
     return Outcome(NOT_DONE)
 
 
@@ -177,8 +202,12 @@ def _query(owner, box, key, sql, beat):
 
 def _tick(beat, seconds):
     pause(seconds)
-    if beat is not None:
+    if beat is None:
+        return
+    try:
         beat()
+    except OperationConflict as err:
+        raise Superseded from err
 
 
 def _fail(svc, owner, run_uuid, kind):
