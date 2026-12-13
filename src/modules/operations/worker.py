@@ -11,7 +11,7 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from modules.operations import commands, registry
-from modules.operations.contracts import QUEUED, RUNNING, UNKNOWN
+from modules.operations.contracts import EVENT_ROUND, MAX_EVENT_ATTEMPTS, QUEUED, RUNNING, UNKNOWN
 from modules.operations.dispatch import dispatch
 from modules.operations.exceptions import Conflict, HandlerFailed, NotFound
 from modules.operations.models import Operation, OutboxMessage
@@ -76,8 +76,20 @@ def sweep():
         # метка обновляется, чтобы следующий sweep не слал ту же доставку снова
         Operation.objects.filter(uuid=op.uuid, status=QUEUED).update(updated_at=Now())
         dispatch(op.uuid)
-    event_before = now - timedelta(seconds=settings.OPERATIONS_EVENT_REDELIVER_AFTER)
-    OutboxMessage.objects.filter(delivered_at__isnull=True, published_at__lt=event_before).update(published_at=None)
+    _republish_events(now)
+
+
+def _republish_events(now):
+    """Пауза удваивается с каждым кругом, чтобы сбой зависимости не исчерпал предел за минуты."""
+    base = settings.OPERATIONS_EVENT_REDELIVER_AFTER
+    for n in range(MAX_EVENT_ATTEMPTS // EVENT_ROUND):
+        first = n * EVENT_ROUND + 1 if n else 0
+        last = min((n + 1) * EVENT_ROUND, MAX_EVENT_ATTEMPTS - 1)
+        OutboxMessage.objects.filter(
+            delivered_at__isnull=True,
+            published_at__lt=now - timedelta(seconds=base * 2 ** min(n, 3)),
+            attempts__range=(first, last),
+        ).update(published_at=None)
 
 
 def expire(operation, attempt, before):
@@ -86,6 +98,19 @@ def expire(operation, attempt, before):
         status=UNKNOWN, updated_at=Now()
     )
     return bool(done)
+
+
+def claim(event_id):
+    """Учитывает запуск потребителя и возвращает его номер; None, если предел исчерпан."""
+    with transaction.atomic():
+        rows = OutboxMessage.objects.select_for_update().filter(event_id=event_id)
+        done = rows.values_list("attempts", flat=True).first()
+        if done is None:
+            return 0
+        if done >= MAX_EVENT_ATTEMPTS:
+            return None
+        rows.update(attempts=done + 1)
+    return done + 1
 
 
 def deliver(event_id, event_type, payload):
