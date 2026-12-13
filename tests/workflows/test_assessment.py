@@ -8,9 +8,8 @@ import pytest
 from assessment_support import service, submission_of
 from check_support import fresh_copy
 from cluster_support import clean_cluster, db_of, prov  # noqa: F401
-from submit_support import accept, accepted_events, fail_times, ready_attempt, run, student_sql
-
 from django.db.models.functions import Now
+from submit_support import accept, accepted_events, fail_times, ready_attempt, run, student_sql
 
 from modules.assessment import commands as assessment
 from modules.assessment import queries as results
