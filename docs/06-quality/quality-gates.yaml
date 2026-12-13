@@ -68,9 +68,9 @@ gates:
   - id: G1-07
     release: M1a
     requirement: Assessment
-    evidence: docs/07-delivery/evidence/WORK-M1A-020/g1-07.md (6b65bbc, только вердикты); отметка снята владельцем 2026-12-12 до исправления утечки по WORK-CR-011
+    evidence: docs/07-delivery/evidence/gates/g1-07.md, WORK-M1A-025/g1-07-corpus.md, три зелёных прогона CI, локальный объём, отмечено владельцем 2026-12-13
     blocks: включение автоматической оценки
-    status: not_verified
+    status: verified
   - id: G1-08
     release: M1a
     requirement: Idempotency/reconciliation
