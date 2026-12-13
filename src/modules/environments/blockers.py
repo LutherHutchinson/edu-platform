@@ -18,7 +18,6 @@ LOCK_GRACE = 1.0
 CLIENT_STALL = 2.0
 WATCH_INTERVAL = 0.2
 WATCH_RETRY = 1.0
-TERMINATE_WAIT_MS = 1000
 # только роли сред: платформенные и административные сессии не обрываются
 BLOCKERS = (
     "SELECT a.pid, a.usename FROM unnest(pg_blocking_pids(%s)) b"
@@ -50,42 +49,50 @@ def unblocking(prov, conn):
 def _watch_blockers(prov, waiter, done):
     if done.wait(LOCK_GRACE):
         return
-    held, stalled = {}, {}
+    held, stalled, ended = {}, {}, set()
     while not done.is_set():
         try:
             with prov.control(unblock=False) as conn:
                 while not done.wait(WATCH_INTERVAL):
-                    _end_holders(conn, waiter, held)
-                    _end_stalled(conn, waiter, stalled)
+                    _end_holders(conn, waiter, held, ended)
+                    _end_stalled(conn, waiter, stalled, ended)
         except Exception as err:
             # на ожидание барьера lock_timeout не действует, поэтому наблюдатель не сдаётся
             log.warning("lock watcher failed: waiter=%s err=%r", waiter, err)
             done.wait(WATCH_RETRY)
 
 
-def _end_holders(conn, waiter, seen):
+def _end_holders(conn, waiter, seen, ended):
     rows = conn.execute(BLOCKERS, [waiter]).fetchall()
     # отсчёт идёт заново для каждого нового ожидания
     for pid in seen.keys() - {pid for pid, _ in rows}:
         del seen[pid]
-    for pid, role in rows:
-        if time.monotonic() - seen.setdefault(pid, time.monotonic()) >= LOCK_GRACE:
-            _terminate(conn, pid, role, "holds a lock")
+    due = [(p, r) for p, r in rows if time.monotonic() - seen.setdefault(p, time.monotonic()) >= LOCK_GRACE]
+    _terminate_all(conn, due, "holds a lock", ended)
 
 
-def _end_stalled(conn, waiter, seen):
+def _end_stalled(conn, waiter, seen, ended):
     rows = conn.execute(STALLED, [waiter]).fetchall()
     for pid in seen.keys() - {pid for pid, _ in rows}:
         del seen[pid]
-    for pid, role in rows:
-        if time.monotonic() - seen.setdefault(pid, time.monotonic()) >= CLIENT_STALL:
-            _terminate(conn, pid, role, "client does not read")
+    due = [(p, r) for p, r in rows if time.monotonic() - seen.setdefault(p, time.monotonic()) >= CLIENT_STALL]
+    _terminate_all(conn, due, "client does not read", ended)
 
 
-def _terminate(conn, pid, role, reason):
-    log.warning("terminating blocking session: pid=%s role=%s reason=%s", pid, role, reason)
-    conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
-    _audit(role, reason)
+def _terminate_all(conn, sessions, reason, ended):
+    # аудит после всех обрывов: ожидание соединения с платформенной базой не держит остальные
+    roles = []
+    try:
+        for pid, role in sessions:
+            log.warning("terminating blocking session: pid=%s role=%s reason=%s", pid, role, reason)
+            # без ожидания ответ значит "сигнал отправлен", с ожиданием false даёт и ещё не умерший backend
+            sent = conn.execute("SELECT pg_terminate_backend(%s)", [pid]).fetchone()[0]
+            if sent and pid not in ended:
+                ended.add(pid)
+                roles.append(role)
+    finally:
+        for role in roles:
+            _audit(role, reason)
 
 
 def _audit(role, reason):

@@ -110,9 +110,8 @@ def test_a_submission_in_flight_does_not_block_the_neighbour_before_the_deadline
     assert queries.late_run_risk(env.student, second.attempt) is None
 
 
-def resubmit_after_first_read(work):
+def resubmit_after_first_read(work, fired):
     """Повторная отправка коммитится сразу после первого чтения попыток с этой базой."""
-    fired = []
 
     def wrapper(execute, sql, params, many, context):
         result = execute(sql, params, many, context)
@@ -128,5 +127,7 @@ def test_a_resubmission_between_reads_is_not_missed(series):
     env, first, second = series
     fail_in_time(first)
 
-    with resubmit_after_first_read(first):
+    fired = []
+    with resubmit_after_first_read(first, fired):
         assert queries.late_run_risk(env.student, second.attempt) == "never"
+    assert fired

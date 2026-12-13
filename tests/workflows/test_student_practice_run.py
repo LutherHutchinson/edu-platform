@@ -19,7 +19,7 @@ from modules.assignments.models import Attempt, AttemptAnswer
 from modules.audit import queries as audit
 from modules.audit.contracts import ObjectRef
 from modules.courses import commands as courses
-from modules.courses.contracts import Target
+from modules.courses.contracts import DeadlineScope, Target
 from modules.courses.models import Enrollment
 from modules.environments import queries as environments
 from modules.environments.contracts import READY, TableRef
@@ -349,9 +349,9 @@ def kept():
     return Attempt.objects.get().submit_accepted_at
 
 
-def confirmed(env, sql="SELECT 1"):
+def confirmed(env, sql="SELECT 1", risk="later", key=None):
     # предупреждение черновик не сохраняет, в форме остаётся прежняя ревизия
-    data = {"sql": sql, "revision": "", "key": str(uuid4()), "confirm_late": "1"}
+    data = {"sql": sql, "revision": "", "key": key or str(uuid4()), "confirm_late": risk}
     return post(signed_in(env.student), url(env, "/run"), data).content.decode()
 
 
@@ -364,7 +364,9 @@ def test_the_first_run_after_the_deadline_only_warns(env, policy, warning):
 
     html = run(env, "SELECT 1")
 
-    assert warning in html and '"confirm_late": "1"' in html
+    risk = "later" if policy else "never"
+    assert warning in html and f'"confirm_late": "{risk}"' in html
+    assert "Время не вернётся, даже если запрос не выполнится" in html
     assert kept() is not None and not ExecutionJob.objects.exists()
 
 
@@ -417,19 +419,48 @@ def test_the_warning_leaves_the_draft_as_it_was(env):
     assert "confirm_late" in html and drafts() == [("SELECT 2", 1)]
 
 
-@pytest.mark.parametrize("case", ["too_long", "frozen"])
+@pytest.mark.parametrize("case", ["too_long", "frozen", "not_ready"])
 def test_a_run_that_cannot_start_keeps_the_time(env, case):
     send(env, "/draft", "SELECT 2")
     overdue(env)
-    sql = "SELECT 1" if case == "frozen" else "SELECT '" + "x" * 100_000 + "'"
+    sql = "SELECT '" + "x" * 100_000 + "'" if case == "too_long" else "SELECT 1"
     if case == "frozen":
         Environment.objects.update(frozen_by=uuid4(), frozen_at=hours(0))
+    elif case == "not_ready":
+        Environment.objects.update(status="resetting")
 
-    data = {"sql": sql, "revision": "1", "key": str(uuid4()), "confirm_late": "1"}
+    data = {"sql": sql, "revision": "1", "key": str(uuid4()), "confirm_late": "later"}
     post(signed_in(env.student), url(env, "/run"), data)
 
     assert kept() is not None and drafts() == [("SELECT 2", 1)]
     assert not ExecutionJob.objects.exists()
+
+
+def pass_the_cutoff(env):
+    scope = DeadlineScope(env.offering.uuid, env.offering.group_uuids[0], None)
+    courses.set_deadline(env.teacher, scope, env.assignment.uuid, hours(-1), hours(-0.5), "срок", 1)
+
+
+def test_a_worse_outcome_than_the_shown_one_warns_again(env):
+    overdue(env)
+    run(env, "SELECT 1")
+    pass_the_cutoff(env)
+
+    html = confirmed(env, risk="later")
+
+    assert "отправить будет уже нельзя" in html and '"confirm_late": "never"' in html
+    assert kept() is not None and not ExecutionJob.objects.exists()
+
+
+def test_a_used_key_does_not_cost_the_kept_time(env):
+    key = str(uuid4())
+    run(env, "SELECT 1", key=key)
+    overdue(env)
+
+    html = confirmed(env, "SELECT 2", key=key)
+
+    assert "Страница устарела" in html and kept() is not None
+    assert ExecutionJob.objects.count() == 1
 
 
 def test_the_next_submission_after_confirming_counts_as_new(env):
@@ -470,3 +501,4 @@ def test_the_page_says_why_the_run_waits_for_the_submission(env, monkeypatch):
     html = run(env, "SELECT 1")
 
     assert "Отправка работы с этой базой ещё не завершена" in html and not ExecutionJob.objects.exists()
+    assert "Текст запроса не сохранён" in html

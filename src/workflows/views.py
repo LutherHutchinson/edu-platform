@@ -237,7 +237,7 @@ def draft(request, offering, assignment):
 def run(request, offering, assignment):
     def build(actor):
         sql, revision = _sql(request), _revision(request)
-        key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late") == "1"
+        key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late")
         # новый ключ нужен форме и после отказа запуска
         context = {"key": uuid4()}
         if not sql.strip():
@@ -255,7 +255,10 @@ def run(request, offering, assignment):
             refusals = RUN_REFUSALS
             if "revision" in context:
                 refusals = refusals | {"version_conflict": "База задания обновилась. Обновите страницу."}
-            return context | {"error": refusals.get(err.code, BAD_REQUEST)}
+            error = refusals.get(err.code, BAD_REQUEST)
+            if err.code == "submission_pending" and "revision" not in context:
+                error += " Текст запроса не сохранён."
+            return context | {"error": error}
         return context | _result_context(offering, assignment, ref)
 
     return _fragment(request, build)

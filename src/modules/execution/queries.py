@@ -1,6 +1,7 @@
 from modules.environments import queries as environments
 from modules.execution import jobs
 from modules.execution.contracts import OPEN_STATUSES
+from modules.execution.models import ExecutionJob
 from modules.execution.runner import RunnerUnavailable, client
 
 
@@ -10,6 +11,11 @@ def get(actor, execution):
     if job.status in OPEN_STATUSES:
         _reconcile(actor, job)
     return jobs.to_ref(job)
+
+
+def key_is_used(actor, idempotency_key):
+    """Запуск с этим ключом уже был: новый под ним не начнётся."""
+    return ExecutionJob.objects.filter(actor_id=actor.user_uuid, idempotency_key=idempotency_key).exists()
 
 
 def _reconcile(actor, job):
