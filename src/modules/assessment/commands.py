@@ -9,7 +9,15 @@ from django.utils import timezone
 from modules.assessment import criteria as check
 from modules.assessment.access import is_service, require_content, require_service
 from modules.assessment.contracts import ACTIVE, AUTO, COMPLETED, MANUAL, TECHNICAL_FAILURE
-from modules.assessment.exceptions import Conflict, Forbidden, NotFound, Unavailable, ValidationError, VersionConflict
+from modules.assessment.exceptions import (
+    Conflict,
+    CriteriaMissing,
+    Forbidden,
+    NotFound,
+    Unavailable,
+    ValidationError,
+    VersionConflict,
+)
 from modules.assessment.models import (
     AssessmentRun,
     CriteriaVersion,
@@ -66,7 +74,7 @@ def start_run(actor, submission):
         _lock_checking(submission)
         version = CriteriaVersion.objects.filter(assignment_version=terms.assignment_version).first()
         if version is None:
-            raise Conflict("criteria are not published for this version")
+            raise CriteriaMissing("criteria are not published for this version")
         last = AssessmentRun.objects.filter(submission=submission).order_by("-number").first()
         if last is not None and (service or last.status in ACTIVE):
             if service:

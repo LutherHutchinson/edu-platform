@@ -137,6 +137,8 @@ CELERY_BROKER_URL = REDIS_URL
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TASK_IGNORE_RESULT = True
+# иначе воркер заменяет обработчики на свои, и SafeFormatter в нём не действует
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 # OQ-W17: временные значения до реестра лимитов, секунды
 OPERATIONS_STALE_AFTER = int(os.environ.get("OPERATIONS_STALE_AFTER", "60"))
 OPERATIONS_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_REDELIVER_AFTER", "30"))
@@ -147,8 +149,8 @@ OPERATIONS_EVENT_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_EVENT_REDELIVE
 # а провижининг копии идёт в очереди по умолчанию: общий пул дал бы тупик
 OPERATIONS_QUEUES = {"assessment.check": "assessment"}
 CELERY_BEAT_SCHEDULE = {
-    "operations-sweep": {"task": "operations.sweep", "schedule": 15.0},
-    "operations-relay": {"task": "operations.relay", "schedule": 5.0},
+    "operations-sweep": {"task": "operations.sweep", "schedule": 15.0, "options": {"expires": 15}},
+    "operations-relay": {"task": "operations.relay", "schedule": 5.0, "options": {"expires": 5}},
     "environments-recover": {"task": "environments.recover", "schedule": 60.0, "options": {"expires": 60}},
     "environments-cleanup": {"task": "environments.cleanup", "schedule": 600.0, "options": {"expires": 600}},
 }
