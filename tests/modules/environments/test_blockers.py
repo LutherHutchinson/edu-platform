@@ -196,7 +196,37 @@ def test_a_session_is_audited_once_and_only_if_it_was_signalled():
     terminated(lock)
 
 
-def test_a_failed_audit_does_not_stop_the_watcher(monkeypatch):
+def recorded(monkeypatch):
+    """Порядок сигналов и записей аудита; настоящий backend умирает раньше второго прохода."""
+    events = []
+
+    def execute(query, params):
+        events.append(("signal", params[0]))
+        return SimpleNamespace(fetchone=lambda: (True,))
+
+    monkeypatch.setattr(blockers, "_audit", lambda role, reason: events.append(("audit", role)))
+    return SimpleNamespace(execute=execute), events
+
+
+def test_a_backend_that_outlives_the_signal_is_audited_once(monkeypatch):
+    conn, events = recorded(monkeypatch)
+    ended = set()
+
+    blockers._terminate_all(conn, [(1, "env_a")], "holds a lock", ended)
+    blockers._terminate_all(conn, [(1, "env_a")], "holds a lock", ended)
+
+    assert events == [("signal", 1), ("audit", "env_a"), ("signal", 1)]
+
+
+def test_the_audit_waits_until_every_session_is_signalled(monkeypatch):
+    conn, events = recorded(monkeypatch)
+
+    blockers._terminate_all(conn, [(1, "env_a"), (2, "env_b")], "holds a lock", set())
+
+    assert events == [("signal", 1), ("signal", 2), ("audit", "env_a"), ("audit", "env_b")]
+
+
+def test_a_failed_audit_does_not_stop_the_watcher(monkeypatch, caplog):
     _, who, victim = make_ready()
     _, _, other = make_ready()
     victim_db, other_db = db_of(victim), db_of(other)
@@ -214,6 +244,9 @@ def test_a_failed_audit_does_not_stop_the_watcher(monkeypatch):
     completed(lambda: commands.snapshot(who, victim.uuid, token), lock)
 
     assert failed and audited() == 0
+    # ошибку гасит сам _audit, а не общий перехватчик наблюдателя
+    assert "session termination is not audited" in caplog.text
+    assert "lock watcher failed" not in caplog.text
     lock.close()
 
 
