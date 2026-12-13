@@ -121,6 +121,11 @@ uv run python manage.py courses_setup offering --admin-email <email> --release <
 uv run python manage.py courses_setup teacher --admin-email <email> --offering <uuid потока> --email <email преподавателя> --group <uuid группы>
 ```
 
+Автор материалов (роль `content`) назначается так же, после этого он привязывает устройство на `/totp` и работает на странице `/materials`:
+```bash
+uv run python manage.py courses_setup content --admin-email <email> --code <код> --email <email автора>
+```
+
 Лимиты неудачных вводов кода вступления за `THROTTLE_WINDOW`: `JOIN_FAILURE_LIMIT` на пользователя (10) и `JOIN_ADDR_LIMIT` с адреса (100).
 
 Страницы после входа: студент `/courses/join`, преподаватель `/teaching`.

@@ -467,6 +467,21 @@ footer {
   max-width: none;
 }
 
+.app form.authoring {
+  max-width: none;
+}
+
+.authoring textarea {
+  max-width: none;
+  font: 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.authoring button.soft {
+  background: var(--acs);
+  color: var(--act);
+}
+
 .crumbs {
   margin: 0 0 10px;
 }

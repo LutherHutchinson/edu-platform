@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{% if source %}{{ source.slug }}{% elif is_article %}Новая статья{% else %}Новая лекция{% endif %}{% endblock %}
+{% block crumbs %}
+<p class="crumbs">
+  {% if is_article %}<a href="{% url 'workflows:materials_articles' %}">← Статьи справочника</a>
+  {% else %}<a href="{% url 'workflows:materials_course' course.uuid %}">← {{ course.title }}</a>{% endif %}
+</p>
+{% endblock %}
+{% block heading %}{% if source %}{{ source.slug }}{% elif is_article %}Новая статья{% else %}Новая лекция{% endif %}{% endblock %}
+{% block alerts %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if published %}<p role="status">Опубликована версия {{ source.number }}.{% if not is_article %} Группе лекцию открывает преподаватель.{% endif %}</p>{% endif %}
+{% endblock %}
+{% block content %}
+<form class="stack authoring" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="expected_number" value="{{ form.expected_number }}">
+  {% if not source %}
+    <label>Адрес: латинские буквы, цифры и дефис <input name="slug" value="{{ form.slug }}" maxlength="63" required></label>
+  {% endif %}
+  {% if is_article %}
+    <label>Предмет <input name="subject" value="{{ form.subject }}" maxlength="63"></label>
+    <label>Тема <input name="topic" value="{{ form.topic }}" maxlength="63"></label>
+  {% endif %}
+  <label>Текст в Markdown
+    <textarea name="markdown" rows="20" required>
+{{ form.markdown }}</textarea></label>
+  <div class="actions">
+    <button class="soft" type="submit" name="action" value="preview">Предпросмотр</button>
+    <button type="submit" name="action" value="publish">Опубликовать</button>
+  </div>
+</form>
+{% if preview %}
+  <h2>Предпросмотр: {{ preview.title }}</h2>
+  <article class="panel lesson">{{ preview.html|safe }}</article>
+{% endif %}
+{% endblock %}

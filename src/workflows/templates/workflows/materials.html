@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Материалы{% endblock %}
+{% block heading %}Материалы{% endblock %}
+{% block content %}
+<div class="stack">
+<section class="panel">
+  <header class="panel-head"><h2>Лекции по курсам</h2></header>
+  <ul class="items">
+    {% for c in courses %}
+      <li><b>{{ c.title }}</b> <a class="soft" href="{% url 'workflows:materials_course' c.uuid %}">Открыть</a><small>{{ c.code }}</small></li>
+    {% empty %}
+      <li>Курсов нет, их создаёт администратор</li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Справочник</h2></header>
+  <ul class="items">
+    <li><b>Статей: {{ articles }}</b> <a class="soft" href="{% url 'workflows:materials_articles' %}">Открыть</a></li>
+  </ul>
+</section>
+</div>
+{% endblock %}

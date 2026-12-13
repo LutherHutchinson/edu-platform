@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import password_reset, review, student
+from workflows import authoring, password_reset, review, student
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -31,6 +31,10 @@ GRADE_REFUSALS = {
     "version_conflict": "Оценку уже изменили. Проверьте новую и сохраните ещё раз.",
     "validation": None,
     "conflict": "Сейчас эту работу оценить нельзя. Обновите страницу.",
+}
+PUBLISH_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Материал уже изменили. Скопируйте свой текст и откройте страницу заново.",
 }
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
@@ -320,3 +324,71 @@ def _result_context(offering, assignment, ref):
     if ref.result:
         context["rows"] = practices.table(ref)
     return context
+
+
+@require_GET
+def materials(request):
+    return _student_page(request, "workflows/materials.html", authoring.home_page)
+
+
+@require_GET
+def materials_course(request, course):
+    return _student_page(request, "workflows/materials_course.html", lambda actor: authoring.course_page(actor, course))
+
+
+@require_GET
+def materials_articles(request):
+    return _student_page(request, "workflows/materials_articles.html", authoring.articles_page)
+
+
+@require_http_methods(["GET", "POST"])
+def new_lecture(request, course):
+    build = lambda actor: authoring.lecture_form(actor, course=course)  # noqa: E731
+    return _material_form(request, build, authoring.publish_lecture, "workflows:edit_lecture")
+
+
+@require_http_methods(["GET", "POST"])
+def edit_lecture(request, lecture):
+    build = lambda actor: authoring.lecture_form(actor, lecture=lecture)  # noqa: E731
+    return _material_form(request, build, authoring.publish_lecture, "workflows:edit_lecture")
+
+
+@require_http_methods(["GET", "POST"])
+def new_article(request):
+    return _material_form(request, authoring.article_form, authoring.publish_article, "workflows:edit_article")
+
+
+@require_http_methods(["GET", "POST"])
+def edit_article(request, article):
+    build = lambda actor: authoring.article_form(actor, article)  # noqa: E731
+    return _material_form(request, build, authoring.publish_article, "workflows:edit_article")
+
+
+def _material_form(request, build, publish, done):
+    status = 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        page = build(actor)
+        page["published"] = "published" in request.GET
+        if request.method == "POST":
+            form = {name: request.POST.get(name, "") for name in page["form"]}
+            # браузер шлёт переводы строк как CRLF
+            form["markdown"] = form["markdown"].replace("\r\n", "\n")
+            page |= {"form": form, "published": False}
+            try:
+                if request.POST.get("action") != "publish":
+                    page["preview"] = authoring.preview(actor, form["markdown"])
+                else:
+                    return redirect(reverse(done, args=[publish(actor, page)]) + "?published=1")
+            except AppError as err:
+                if err.code not in PUBLISH_REFUSALS:
+                    raise
+                page["error"] = PUBLISH_REFUSALS[err.code] or str(err)
+                status = 409 if err.code == "version_conflict" else 422
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code == "forbidden":
+            raise PermissionDenied from err
+        raise Http404 from err
+    return render(request, "workflows/material_form.html", page, status=status)

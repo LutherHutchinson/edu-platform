@@ -5,6 +5,7 @@ from concurrency import together
 from knowledge_support import content, digest
 
 from modules.knowledge import commands
+from modules.knowledge.exceptions import VersionConflict
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 
 pytestmark = pytest.mark.usefixtures("committed")
@@ -53,3 +54,19 @@ def test_two_simultaneous_first_article_loads_make_one_article(round_):
     assert sorted(numbers) == [1, 2]
     assert ReferenceArticle.objects.count() == 1
     assert ReferenceArticleVersion.objects.count() == 2
+
+
+@pytest.mark.parametrize("round_", range(3))
+def test_of_two_publications_from_the_same_version_one_wins(round_):
+    who, course = content(), uuid4()
+    texts = iter(["один", "два"])
+
+    def publish():
+        text = next(texts)
+        try:
+            return commands.load_lecture(who, course, "intro", text, [], digest(text), expected_number=0).number
+        except VersionConflict:
+            return "conflict"
+
+    assert sorted(together(publish, 2), key=str) == [1, "conflict"]
+    assert LectureVersion.objects.count() == 1

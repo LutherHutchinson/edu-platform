@@ -226,6 +226,12 @@ def get_course(actor, course):
     return found.to_ref()
 
 
+def list_courses(actor):
+    if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
+        raise Forbidden("content or admin role with MFA is required")
+    return [row.to_ref() for row in CourseDefinition.objects.order_by("code")]
+
+
 def offering_course(actor, offering):
     """Курс потока для преподавателя всего потока; преподаватель одной группы получает forbidden."""
     require_teacher(actor)

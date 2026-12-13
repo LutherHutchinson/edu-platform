@@ -14,7 +14,7 @@ from shared.errors import AppError, Conflict
 
 
 class Command(BaseCommand):
-    help = "Настроить группы, курсы, потоки и преподавателей от имени admin; печатает UUID созданного"
+    help = "Настроить группы, курсы, потоки, преподавателей и авторов от имени admin; печатает UUID"
 
     def add_arguments(self, parser):
         actions = parser.add_subparsers(dest="action", required=True)
@@ -49,12 +49,15 @@ class Command(BaseCommand):
         teacher.add_argument("--email", required=True)
         teacher.add_argument("--group", type=UUID, help="без группы назначение на весь поток")
 
+        content = action("content", _content)
+        content.add_argument("--email", required=True)
+
     def handle(self, *args, run, admin_email, **options):
         try:
             created = run(_sign_in(admin_email), options)
         except AppError as err:
             raise CommandError(f"{err.code}: {err}") from err
-        self.stdout.write(str(created.uuid))
+        self.stdout.write(str(getattr(created, "uuid", created)))
 
 
 def _sign_in(email):
@@ -89,3 +92,12 @@ def _teacher(actor, opts):
     except Conflict:
         pass  # роль уже есть, добавляется только назначение на поток
     return courses.assign_teacher(actor, opts["offering"], user, opts["group"])
+
+
+def _content(actor, opts):
+    user = users.find_user(actor, opts["email"])
+    try:
+        identity.assign_role(actor, user, "content", None)
+    except Conflict:
+        pass  # роль уже есть
+    return user

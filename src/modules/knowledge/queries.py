@@ -3,7 +3,8 @@ from uuid import UUID
 
 from django.db.models import F
 
-from modules.knowledge.contracts import ArticleCard, MaterialView
+from modules.knowledge.access import check_text, require_content
+from modules.knowledge.contracts import ArticleCard, MaterialItem, MaterialSource, MaterialView
 from modules.knowledge.exceptions import Forbidden, NotFound, ValidationError
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 from shared.headings import heading
@@ -59,6 +60,43 @@ def search_articles(actor, query):
     }
 
 
+def list_lectures(actor, course):
+    require_content(actor)
+    if not isinstance(course, UUID):
+        raise ValidationError("курс должен быть UUID")
+    rows = LectureVersion.objects.filter(lecture__course_uuid=course, number=F("lecture__current_version"))
+    return _items(rows.values_list("lecture__uuid", "lecture__slug", "markdown", "number").order_by("lecture__slug"))
+
+
+def list_articles(actor):
+    require_content(actor)
+    rows = ReferenceArticleVersion.objects.filter(number=F("article__current_version"))
+    return _items(rows.values_list("article__uuid", "article__slug", "markdown", "number").order_by("article__slug"))
+
+
+def lecture_source(actor, lecture):
+    require_content(actor)
+    row, version = _current(Lecture, lecture)
+    return MaterialSource(row.uuid, row.course_uuid, row.slug, version.number, version.markdown)
+
+
+def article_source(actor, article):
+    require_content(actor)
+    row, version = _current(ReferenceArticle, article)
+    return MaterialSource(row.uuid, None, row.slug, version.number, version.markdown, row.subject, row.topic)
+
+
+def preview(actor, markdown):
+    """(название, HTML) черновика тем же рендером, что у студента; ничего не сохраняет."""
+    require_content(actor)
+    check_text(markdown)
+    return heading(markdown, "Без названия"), render(markdown)
+
+
+def _items(rows):
+    return [MaterialItem(uuid, slug, heading(markdown, slug), number) for uuid, slug, markdown, number in rows]
+
+
 def _plain(text):
     """Текст без разметки кода и выделения, в одну строку."""
     return " ".join(MARKS.sub("", text).split()).casefold()
@@ -71,12 +109,17 @@ def _titles(rows):
 def _view(actor, model, uuid, lecture_course):
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
+    row, version = _current(model, uuid)
+    course = row.course_uuid if lecture_course else None
+    title = heading(version.markdown, row.slug)
+    return MaterialView(row.uuid, course, row.slug, version.number, title, render(version.markdown))
+
+
+def _current(model, uuid):
     if not isinstance(uuid, UUID):
         raise ValidationError("идентификатор должен быть UUID")
     row = model.objects.filter(uuid=uuid).first()
     version = row and row.current_version and row.versions.filter(number=row.current_version).first()
     if not version:
         raise NotFound("not found")
-    course = row.course_uuid if lecture_course else None
-    title = heading(version.markdown, row.slug)
-    return MaterialView(row.uuid, course, row.slug, version.number, title, render(version.markdown))
+    return row, version
