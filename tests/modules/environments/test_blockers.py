@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
@@ -16,9 +17,10 @@ from cluster_support import (  # noqa: F401
     prov,
 )
 from django.conf import settings
+from django.db import DatabaseError
 
 from modules.audit.models import AuditEvent
-from modules.environments import commands
+from modules.environments import blockers, commands
 from modules.environments.exceptions import Unavailable
 from modules.environments.models import Snapshot
 
@@ -166,6 +168,52 @@ def test_terminated_foreign_session_is_audited():
     event = AuditEvent.objects.get(action="environment.session_terminated")
     assert (event.object_uuid, event.actor_uuid, event.reason) == (other.uuid, None, "holds a lock")
     assert event.data == {"generation": 1}
+    lock.close()
+
+
+def audited():
+    return AuditEvent.objects.filter(action="environment.session_terminated").count()
+
+
+def test_a_session_is_audited_once_and_only_if_it_was_signalled():
+    _, _, ref = make_ready()
+    db = db_of(ref)
+    lock = uncommitted(db, "SELECT 1")
+    pid = lock.info.backend_pid
+
+    with connect_as(db, autocommit=True) as gone:
+        missing = gone.info.backend_pid
+    time.sleep(0.5)
+
+    ended = set()
+    with prov.control(unblock=False) as conn:
+        blockers._terminate_all(conn, [(missing, db)], "holds a lock", ended)
+        assert audited() == 0
+        blockers._terminate_all(conn, [(pid, db)], "holds a lock", ended)
+        blockers._terminate_all(conn, [(pid, db)], "holds a lock", ended)
+
+    assert audited() == 1
+    terminated(lock)
+
+
+def test_a_failed_audit_does_not_stop_the_watcher(monkeypatch):
+    _, who, victim = make_ready()
+    _, _, other = make_ready()
+    victim_db, other_db = db_of(victim), db_of(other)
+    lock = uncommitted(other_db, f"ALTER ROLE {other_db} IN DATABASE {victim_db} SET work_mem = '1MB'")
+    token = uuid4()
+    failed = []
+
+    def record(*args):
+        failed.append(True)
+        raise DatabaseError("audit is down")
+
+    monkeypatch.setattr(blockers, "audit", SimpleNamespace(record=record))
+    # чужую сессию обрывает уже заморозка
+    completed(lambda: commands.freeze(who, victim.uuid, 1, token), lock)
+    completed(lambda: commands.snapshot(who, victim.uuid, token), lock)
+
+    assert failed and audited() == 0
     lock.close()
 
 
