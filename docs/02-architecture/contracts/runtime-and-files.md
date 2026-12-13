@@ -40,7 +40,7 @@
 | close_session(session) | владелец | откат транзакции, итоговый статус сессии | conflict, unavailable | AC-007-03, 12 |
 | has_open_transaction(environment, expected_generation) | workflow отправки | да или нет | | AC-009-15 |
 
-Статусы sql_error и infra_error различаются всегда. Повторная отправка в runner не выполняется ни для какого статуса.
+Статусы sql_error и infra_error различаются всегда. Ошибка самого сервера (SQLSTATE классов 53, кроме 53400, 58 и XX) это infra_error; ошибка из RAISE это sql_error при любом коде. Повторная отправка в runner не выполняется ни для какого статуса.
 
 ## storage
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |

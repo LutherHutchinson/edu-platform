@@ -183,6 +183,25 @@ def test_an_unreachable_runner_is_a_technical_failure_without_a_grade(settings):
     assert copy_env(sub).environment.status == "archived"
 
 
+# AC-010-09
+def test_a_server_fault_in_a_check_is_a_technical_failure_without_a_grade():
+    exhaust = (
+        "CREATE FUNCTION exhaust() RETURNS int LANGUAGE plpgsql AS "
+        "$$ BEGIN FOR i IN 1..10000000 LOOP PERFORM pg_advisory_xact_lock(i); END LOOP; RETURN 1; END $$"
+    )
+    hidden = HIDDEN | {"has_one": {"query": "SELECT exhaust() AS n", "expected": {"columns": ["n"], "rows": [[1]]}}}
+
+    env, sub, done = checked(extra=(exhaust,), hidden=hidden)
+
+    row = AssessmentRun.objects.get(submission=sub.uuid)
+    assert (done.result_ref, row.status, row.failure_kind) == (
+        "technical_failure",
+        "technical_failure",
+        "runner_unavailable",
+    )
+    assert not Grade.objects.filter(submission=sub.uuid).exists()
+
+
 def test_a_submission_without_a_snapshot_is_a_technical_failure():
     env, sub = submitted()
     bare = submission_of(env, snapshot=None)
