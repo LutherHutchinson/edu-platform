@@ -13,7 +13,8 @@ from modules.identity.models import RoleAssignment, User
 
 pytestmark = pytest.mark.django_db
 
-CODE = re.compile(r"\b(?:[0-9A-Z]{4}-){2}[0-9A-Z]{4}\b")
+# без тега под шаблон попадают цифровые группы UUID из ссылок
+CODE = re.compile(r"<strong>((?:[0-9A-Z]{4}-){2}[0-9A-Z]{4})</strong>")
 
 
 @pytest.fixture
@@ -68,7 +69,7 @@ def test_student_joins_and_teacher_approves(as_app):
 
     listing = get(staff, "/teaching")
     created = post(staff, f"{base}/invites", {"group": offering.group_uuids[0], "hours": "24", "max_uses": ""})
-    code = CODE.search(created.content.decode()).group()
+    code = CODE.search(created.content.decode()).group(1)
     joined = post(pupil, "/courses/join", {"code": code})
     pending = get(staff, base)
     request = JoinRequest.objects.get()
