@@ -9,7 +9,7 @@ from env_support import make_template, offering, student
 
 from modules.environments import commands, provisioning, queries
 from modules.environments.models import Environment, EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner, role_password
+from modules.environments.provisioner import PostgresProvisioner, provisioner, role_password
 from modules.operations import worker
 from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation
@@ -90,7 +90,7 @@ def test_transient_failure_keeps_the_environment_closed_and_retry_builds_one_dat
     user, who = student()
     ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
     op = provision_op(ref)
-    real = provisioning.provisioner.create
+    real = provisioner.create
     calls = []
 
     def flaky(name, script):
@@ -99,7 +99,7 @@ def test_transient_failure_keeps_the_environment_closed_and_retry_builds_one_dat
             raise psycopg.OperationalError("cluster restarted")
         return real(name, script)
 
-    monkeypatch.setattr(provisioning.provisioner, "create", flaky)
+    monkeypatch.setattr(provisioner, "create", flaky)
 
     worker.execute(op.uuid)
     assert queries.get(who, ref.uuid).status == "provisioning"
@@ -132,8 +132,8 @@ def test_crash_after_the_build_is_reconciled_without_rebuilding(monkeypatch):
     ref = commands.ensure(who, user.uuid, offering(), "practice", uuid4(), make_template().uuid)
     op = provision_op(ref)
     builds = []
-    real = provisioning.provisioner.create
-    monkeypatch.setattr(provisioning.provisioner, "create", lambda n, s: builds.append(n) or real(n, s))
+    real = provisioner.create
+    monkeypatch.setattr(provisioner, "create", lambda n, s: builds.append(n) or real(n, s))
     monkeypatch.setattr(provisioning, "_open", lambda gen: (_ for _ in ()).throw(RuntimeError("worker lost")))
 
     worker.execute(op.uuid)
@@ -219,7 +219,7 @@ def test_any_error_counts_towards_the_attempt_limit(monkeypatch, error):
     def broken(name, script):
         raise error
 
-    monkeypatch.setattr(provisioning.provisioner, "create", broken)
+    monkeypatch.setattr(provisioner, "create", broken)
 
     for _ in range(provisioning.MAX_ATTEMPTS):
         worker.execute(op.uuid)
@@ -247,7 +247,7 @@ def test_worker_error_path_keeps_names_and_messages_out_of_the_log(monkeypatch, 
     def broken(db, script):
         raise psycopg.OperationalError(f"cannot build {db} from CREATE TABLE secret")
 
-    monkeypatch.setattr(provisioning.provisioner, "create", broken)
+    monkeypatch.setattr(provisioner, "create", broken)
 
     with caplog.at_level("DEBUG"):
         worker.execute(provision_op(ref).uuid)

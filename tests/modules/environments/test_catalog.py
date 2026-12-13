@@ -11,7 +11,7 @@ from env_support import make_template, offering, student
 from modules.environments import commands, provisioning, queries
 from modules.environments.exceptions import NotFound
 from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner
+from modules.environments.provisioner import PostgresProvisioner, provisioner
 from modules.operations import worker
 from modules.operations.models import Operation
 
@@ -101,7 +101,7 @@ def test_an_unread_catalog_does_not_keep_the_environment_closed(monkeypatch):
     def broken(name):
         raise psycopg.OperationalError("cluster restarted")
 
-    monkeypatch.setattr(provisioning.provisioner, "catalog", broken)
+    monkeypatch.setattr(provisioner, "catalog", broken)
     who, ref = ensure()
 
     provision(ref)

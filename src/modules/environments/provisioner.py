@@ -8,6 +8,7 @@ from django.conf import settings
 from psycopg import sql
 
 from modules.environments.blockers import unblocking
+from modules.environments.contracts import CHECK
 from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
 
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
@@ -33,7 +34,10 @@ class FreezeFailed(Exception):
 
 
 class PostgresProvisioner(SnapshotCopier):
-    """Создаёт и удаляет базы и роли сред в учебном кластере; имя роли совпадает с именем базы."""
+    """Создаёт и удаляет базы и роли сред в своём кластере; имя роли совпадает с именем базы."""
+
+    def __init__(self, cluster="LEARNING_DB"):
+        self._cluster = cluster
 
     def create(self, name, init_script):
         """Идемпотентно: недостроенное и прежнее содержимое сносится, отметка готовности ставится последней."""
@@ -181,7 +185,7 @@ class PostgresProvisioner(SnapshotCopier):
 
     @contextmanager
     def control(self, db="postgres", user=None, password=None, limit=None, unblock=None):
-        cfg = settings.LEARNING_DB
+        cfg = getattr(settings, self._cluster)
         timeout_ms = int((limit or 0) * 1000) or STATEMENT_TIMEOUT_MS
         with psycopg.connect(
             dbname=db,
@@ -229,3 +233,9 @@ class PostgresProvisioner(SnapshotCopier):
 _check = check_name
 
 provisioner = PostgresProvisioner()
+check_provisioner = PostgresProvisioner("CHECK_DB")
+
+
+def for_kind(kind):
+    """Кластер, в котором живут среды этого вида."""
+    return check_provisioner if kind == CHECK else provisioner

@@ -166,11 +166,12 @@ def runner(tmp_path):
 
 @pytest.fixture
 def serve(runner, settings):
-    """Запускает runner и направляет на него платформу."""
+    """Запускает оба runner и направляет на них платформу; возвращает студенческий."""
 
     def start(**options):
         srv = runner(**options)
         settings.RUNNER_URL = srv.url
+        settings.CHECK_RUNNER_URL = runner(check=True).url
         return srv
 
     return start

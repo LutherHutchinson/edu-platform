@@ -4,6 +4,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
+from check_support import fresh_copy
 from cluster_support import clean_cluster, db_of  # noqa: F401
 from submit_support import accept, ready_attempt, run, student_sql
 from worker_support import workers
@@ -50,6 +51,7 @@ def submitted():
 
 def begin_all():
     subs = [submitted() for _ in range(CHECKS)]
+    fresh_copy()
     for sub in subs:
         payload = {"submission": str(sub.uuid), "enrollment": str(uuid4()), "assignment": str(uuid4())}
         process.on_accepted(uuid4(), payload)

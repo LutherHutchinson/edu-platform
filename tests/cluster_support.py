@@ -10,23 +10,31 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from check_support import ensure_copied
 from django.conf import settings
 from django.db import connection
 from env_support import make_template, offering, student
 from people import actor, make_user
 
 from modules.environments import commands, queries
+from modules.environments.contracts import CHECK
 from modules.environments.models import EnvironmentGeneration
-from modules.environments.provisioner import PostgresProvisioner, role_password
+from modules.environments.provisioner import check_provisioner, provisioner, role_password
 from modules.operations import worker
 from modules.operations.models import Operation
 
-prov = PostgresProvisioner()
+prov = provisioner
 SCRIPT = "CREATE TABLE field (id int PRIMARY KEY, name text); INSERT INTO field VALUES (1, 'one');"
 
 
-def _names():
-    with prov.control() as conn:
+def home(db):
+    """Провижинер кластера, в котором живёт база этой среды."""
+    rows = EnvironmentGeneration.objects.filter(db_name=db).values_list("environment__workspace__kind", flat=True)
+    return check_provisioner if rows.first() == CHECK else prov
+
+
+def _names(cluster=prov):
+    with cluster.control() as conn:
         return {r[0] for r in conn.execute("SELECT datname FROM pg_database WHERE datname ~ '^(env|snap)_'")}
 
 
@@ -57,6 +65,8 @@ def make_ready(script=SCRIPT):
 def run_provision(ref, number):
     """Провижининг поколения операцией, как это делает воркер."""
     gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=number)
+    if ref.kind == CHECK:
+        ensure_copied(gen.restored_from.db_name)
     worker.execute(Operation.objects.get(kind="environments.provision", idempotency_key=f"provision:{gen.uuid}").uuid)
 
 
@@ -65,7 +75,7 @@ def db_of(ref, number=None):
 
 
 def connect_as(name, password=None, db=None, **kw):
-    cfg = settings.LEARNING_DB
+    cfg = settings.CHECK_DB if home(db or name) is check_provisioner else settings.LEARNING_DB
     return psycopg.connect(
         dbname=db or name,
         user=name,
@@ -77,8 +87,8 @@ def connect_as(name, password=None, db=None, **kw):
     )
 
 
-def db_names():
-    return _names()
+def db_names(cluster=prov):
+    return _names(cluster)
 
 
 def make_teacher():

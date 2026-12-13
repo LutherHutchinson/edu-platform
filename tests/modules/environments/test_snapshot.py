@@ -2,7 +2,18 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from cluster_support import clean_cluster, connect_as, db_names, db_of, make_ready, make_teacher, prov, run_provision  # noqa: F401
+from check_support import ensure_copied
+from cluster_support import (  # noqa: F401
+    clean_cluster,
+    connect_as,
+    db_names,
+    db_of,
+    home,
+    make_ready,
+    make_teacher,
+    prov,
+    run_provision,
+)
 from django.conf import settings
 from django.db import ProgrammingError, connection, transaction
 from people import actor, guest
@@ -13,6 +24,7 @@ from modules.environments.contracts import SnapshotRef
 from modules.environments.copying import SnapshotMissing
 from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
+from modules.environments.provisioner import check_provisioner
 from modules.operations import worker
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
@@ -71,12 +83,12 @@ def catalog(db):
         " has_table_privilege(current_database(), c.oid, 'SELECT')"
         " FROM pg_class c WHERE relnamespace = 'agro'::regnamespace AND relkind = 'r' ORDER BY relname"
     )
-    with prov.control(db) as conn:
+    with home(db).control(db) as conn:
         return conn.execute(query).fetchall()
 
 
 def admin_scalar(db, query, *args):
-    with prov.control(db) as conn:
+    with home(db).control(db) as conn:
         return conn.execute(query, args).fetchone()[0]
 
 
@@ -309,7 +321,7 @@ def test_check_copy_is_ready_only_after_provisioning_from_the_snapshot():
 
     state = queries.get(checker, copy.uuid)
     assert state.status == "ready"
-    assert prov.ready(db_of(copy))
+    assert check_provisioner.ready(db_of(copy))
 
 
 @pytest.mark.parametrize("who", [lambda: actor(), lambda: actor("teacher", mfa=False), guest])
@@ -575,12 +587,13 @@ def test_restore_over_the_time_limit_leaves_no_database_and_a_repeatable_operati
     snap = take(who, ref)
     checker = make_teacher()
     copy = commands.create_check_copy(checker, snap.uuid, uuid4())
-    before = db_names()
+    ensure_copied(snap_name(snap))
+    before = db_names(check_provisioner)
     monkeypatch.setitem(settings.SNAPSHOTS, "copy_s", 0.001)
 
     run_provision(copy, 1)
 
-    assert db_names() == before
+    assert db_names(check_provisioner) == before
     assert queries.get(checker, copy.uuid).status == "provisioning"
     worker.sweep()
     monkeypatch.undo()
@@ -667,7 +680,7 @@ def test_restored_copy_keeps_policies_and_default_privileges():
 
 
 def admin_row(db, query):
-    with prov.control(db) as conn:
+    with home(db).control(db) as conn:
         return conn.execute(query).fetchone()
 
 

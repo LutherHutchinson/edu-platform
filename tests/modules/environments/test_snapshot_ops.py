@@ -9,9 +9,10 @@ from django.utils import timezone
 from people import actor
 
 from modules.audit.models import AuditEvent
-from modules.environments import commands, maintenance, provisioning, queries, snapshots
+from modules.environments import commands, maintenance, queries, snapshots
 from modules.environments.exceptions import Conflict, NotFound, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
+from modules.environments.provisioner import provisioner
 from modules.operations import worker
 from modules.operations.contracts import MAX_DELIVERIES
 from modules.operations.models import Operation
@@ -84,7 +85,7 @@ def test_operation_needs_the_own_freeze_and_the_owner():
 def test_transient_failure_is_repeated_and_leaves_one_snapshot(monkeypatch):
     _, who, ref = make_ready()
     token = freeze(who, ref)
-    real = provisioning.provisioner.take
+    real = provisioner.take
     calls = []
 
     def flaky(source, snap):
@@ -279,7 +280,7 @@ def test_partial_drop_on_reset_keeps_the_new_generation_working_and_is_repeated(
     new = commands.reset(who, ref.uuid, 1, "template")
     run_provision(new, 2)
     old_name = db_of(ref, 1)
-    real = provisioning.provisioner.drop
+    real = provisioner.drop
     calls = []
 
     def half(name):
@@ -289,7 +290,7 @@ def test_partial_drop_on_reset_keeps_the_new_generation_working_and_is_repeated(
             raise psycopg.OperationalError("connection lost before the answer")
         return real(name)
 
-    monkeypatch.setattr(provisioning.provisioner, "drop", half)
+    monkeypatch.setattr(provisioner, "drop", half)
     gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=1)
     op = Operation.objects.get(kind="environments.drop", idempotency_key=f"drop:{gen.uuid}")
 

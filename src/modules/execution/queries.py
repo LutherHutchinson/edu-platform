@@ -15,7 +15,7 @@ def get(actor, execution):
 def _reconcile(actor, job):
     target = environments.generation_target(actor, job.generation_id)
     try:
-        reply = client().state(str(job.uuid), target.db_name, target.generation)
+        reply = client(target.kind).state(str(job.uuid), target.db_name, target.generation)
     except RunnerUnavailable:
         return jobs.finish(job, "unknown")
     if reply.status == 200:
