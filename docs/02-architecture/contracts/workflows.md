@@ -48,7 +48,7 @@
 
 ## Проверка
 1. Потребитель SubmissionAccepted: operations.once, assessment.start_run
-2. environments.create_check_copy из снимка отправки
+2. environments.check_copy: ждёт копию кластера проверок, начатую позже готовности снимка, затем create_check_copy из него, своя среда на каждую доставку
 3. execution.run с решением в копии; тесты и эталон остаются в доверенном worker, в runner уходит только SQL
 4. assessment.record_result или record_failure; копия удаляется
 
