@@ -187,6 +187,8 @@ class Executor:
     def _outcome(self, run, kind, error, result, risky):
         if kind == "succeeded":
             return "succeeded", None, result, True
+        if kind == "infra_error":
+            return "infra_error", error, None, True
         if kind == "sql_error":
             if error["code"] == "57014" and run.reason:
                 if risky:
@@ -236,6 +238,7 @@ def _read(conn, sql, limits):
     tx = Transformer(conn)
     out = _Out(limits)
     error = None
+    raised = False
     copy = False
     try:
         while (res := _next(pg)) is not None:
@@ -243,7 +246,8 @@ def _read(conn, sql, limits):
                 copy = True
                 _refuse_copy(conn, res.status)
             elif res.status == pq.ExecStatus.FATAL_ERROR:
-                error = error or _error(res)
+                if error is None:
+                    error, raised = _error(res), _raised(res)
             elif error is None:
                 out.add(res, tx, conn)
     except psycopg.OperationalError:
@@ -252,10 +256,18 @@ def _read(conn, sql, limits):
         return "sql_error", COPY_REFUSED, None, out.risky
     if error is None:
         return "succeeded", None, out.result(), out.risky
+    # RAISE даёт любой SQLSTATE по желанию студента, по такому коду о сервере судить нельзя
+    if raised:
+        return "sql_error", error, None, out.risky
     code = error["code"]
     if code == "" or code.startswith(("08", "57P")):
         return "lost", None, None, out.risky
-    return "sql_error", error, None, out.risky
+    return "infra_error" if _server_fault(code) else "sql_error", error, None, out.risky
+
+
+def _server_fault(code):
+    # 53400 это temp_file_limit самого запроса
+    return code != "53400" and code.startswith(("53", "58", "XX"))
 
 
 class _Out:
@@ -347,6 +359,10 @@ def _error(res):
         return raw.decode() if raw else ""
 
     return {"code": field(pq.DiagnosticField.SQLSTATE), "message": field(pq.DiagnosticField.MESSAGE_PRIMARY)}
+
+
+def _raised(res):
+    return res.error_field(pq.DiagnosticField.SOURCE_FUNCTION) == b"exec_stmt_raise"
 
 
 def _json(value):

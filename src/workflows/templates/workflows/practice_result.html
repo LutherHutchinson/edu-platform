@@ -41,5 +41,5 @@
   <p role="alert">Исход запроса неизвестен: связь с учебным сервером прервалась. Повторно он не запускается.</p>
   <button type="button" class="quiet" hx-get="{% url 'workflows:practice_result' offering assignment execution.uuid %}" hx-target="#result">Проверить ещё раз</button>
 {% else %}
-  <p role="alert">Учебный сервер не принял запрос. Это не ошибка в запросе, попробуйте позже.</p>
+  <p role="alert">Учебный сервер не смог выполнить запрос. Это не ошибка в запросе, попробуйте позже.</p>
 {% endif %}
