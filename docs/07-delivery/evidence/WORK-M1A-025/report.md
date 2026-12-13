@@ -106,3 +106,31 @@ GREEN: тесты кластера проверок, оценивания, во�
 - CI и его длительность: push не делался
 - Linux
 - независимое ревью (срез 4)
+
+# WORK-M1A-025, срез 4: атака как тест и ADR
+
+2026-12-13, тот же локальный стенд. `ASSESSMENT_ENABLED` выключен, статус G1-07 не менялся.
+
+## Сделано
+- `tests/workflows/test_check_attack.py`: проба P1 стала постоянным тестом, три канала
+- [WORK-ADR-005](../../../02-architecture/adr/WORK-ADR-005-hidden-check-cluster.md)
+
+## RED и GREEN
+RED: среды `check` и их запросы временно направлены в учебный кластер. Второй студент увидел все три канала: `application_name`, advisory lock и комментарий базы. Комментарий в WORK-CR-011 считался невидимым наружу: он не виден только до конца транзакции. Правка не коммитилась.
+
+GREEN: три прогона подряд, по 10 секунд.
+
+## Критерии паспорта
+| Критерий | Доказательство |
+|---|---|
+| студенческая сессия не получает ни части запроса | `test_check_attack.py` |
+| функция или представление дают тот же вердикт | `test_check_attack.py`, `tests/workflows/test_assessment.py` |
+| копия, начатая раньше готовности снимка, не используется | `test_assessment.py::test_a_copy_started_before_the_snapshot_was_ready_is_not_used` |
+| копия не заменяется во время проверки | `test_check_cluster.py::test_copy_is_not_replaced_while_a_check_holds_it` |
+| недоступный кластер даёт технический сбой | `test_assessment.py::test_an_unreachable_check_cluster_is_a_technical_failure_without_a_grade` |
+| роль студента не входит в `check-db` | `test_check_cluster.py::test_student_role_cannot_connect_to_the_check_cluster` |
+| время копирования на целевом объёме измерено и принято | не выполнено, нужен сервер |
+
+## Открыто
+- паспорт не закрыт: нет замера копирования на сервере
+- G1-07 и G1-11 меняет только владелец
