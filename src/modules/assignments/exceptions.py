@@ -6,6 +6,7 @@ __all__ = [
     "Conflict",
     "Forbidden",
     "IdempotencyMismatch",
+    "LateRunRiskChanged",
     "NotFound",
     "SubmissionPending",
     "TooLate",
@@ -29,6 +30,12 @@ class AttemptsExhausted(Conflict):
 
 class SubmissionPending(Conflict):
     code = "submission_pending"
+
+
+class LateRunRiskChanged(Conflict):
+    def __init__(self, risk):
+        super().__init__("the outcome of the run has changed")
+        self.risk = risk
 
 
 class TooLate(Conflict):

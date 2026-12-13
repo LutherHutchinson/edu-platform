@@ -29,6 +29,7 @@ from modules.execution import commands as execution
 from modules.execution.contracts import ExecutionRef
 from modules.execution.exceptions import RateLimited, VersionConflict
 from modules.execution.models import ExecutionJob
+from workflows import practice
 
 pytestmark = pytest.mark.django_db
 
@@ -441,15 +442,63 @@ def pass_the_cutoff(env):
     courses.set_deadline(env.teacher, scope, env.assignment.uuid, hours(-1), hours(-0.5), "срок", 1)
 
 
+def confirmed_over_draft(env, revision="1"):
+    data = {"sql": "SELECT 3", "revision": revision, "key": str(uuid4()), "confirm_late": "later"}
+    return post(signed_in(env.student), url(env, "/run"), data).content.decode()
+
+
+def assert_warned_again(html):
+    assert "отправить будет уже нельзя" in html and '"confirm_late": "never"' in html
+    assert kept() is not None and drafts() == [("SELECT 2", 1)]
+    assert not ExecutionJob.objects.exists()
+
+
 def test_a_worse_outcome_than_the_shown_one_warns_again(env):
+    send(env, "/draft", "SELECT 2")
     overdue(env)
-    run(env, "SELECT 1")
     pass_the_cutoff(env)
 
-    html = confirmed(env, risk="later")
+    assert_warned_again(confirmed_over_draft(env))
 
-    assert "отправить будет уже нельзя" in html and '"confirm_late": "never"' in html
-    assert kept() is not None and not ExecutionJob.objects.exists()
+
+def test_the_cutoff_passing_right_before_the_drop_warns_again(env, monkeypatch):
+    send(env, "/draft", "SELECT 2")
+    overdue(env)
+    drop = attempts.drop_submit_time
+
+    def after_the_cutoff(*args):
+        pass_the_cutoff(env)
+        return drop(*args)
+
+    monkeypatch.setattr(attempts, "drop_submit_time", after_the_cutoff)
+
+    assert_warned_again(confirmed_over_draft(env))
+
+
+def test_a_draft_conflict_does_not_cost_the_kept_time(env):
+    send(env, "/draft", "SELECT 2")
+    overdue(env)
+
+    html = confirmed_over_draft(env, revision="7")
+
+    assert "другой вкладке" in html and kept() is not None
+    assert drafts() == [("SELECT 2", 1)] and not ExecutionJob.objects.exists()
+
+
+def test_a_time_kept_again_before_the_query_is_not_run_over(env, monkeypatch):
+    overdue(env)
+    real = practice.run_sql
+
+    def failed_again(*args):
+        keep_time(hours(-2))
+        return real(*args)
+
+    monkeypatch.setattr(practice, "run_sql", failed_again)
+
+    html = confirmed(env)
+
+    assert "confirm_late" in html and kept() is not None
+    assert not ExecutionJob.objects.exists()
 
 
 def test_a_used_key_does_not_cost_the_kept_time(env):
@@ -481,7 +530,7 @@ def test_only_the_owner_learns_about_or_drops_the_kept_time(env):
         with pytest.raises(NotFound):
             queries.late_run_risk(stranger, attempt)
         with pytest.raises(NotFound):
-            attempts.drop_submit_time(stranger, attempt)
+            attempts.drop_submit_time(stranger, attempt, "later")
 
     assert kept() is not None
 

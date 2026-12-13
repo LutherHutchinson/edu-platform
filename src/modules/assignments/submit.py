@@ -92,6 +92,12 @@ def run_risk(actor, attempt, now):
     return LATE_LATER if terms["late"] else None
 
 
+def worst_risk(actor, rows, now):
+    """Худшее из последствий для сохранённых отправок: его и подтверждает студент."""
+    risks = {run_risk(actor, a, now) for a in kept_attempts(rows)}
+    return next((risk for risk in (LATE_NEVER, LATE_LATER) if risk in risks), None)
+
+
 def require_no_late_submission(actor, rows, now):
     """Пока просроченная отправка с этой базой не завершена, изменения попали бы в её снимок."""
     if any(run_risk(actor, a, now) for a in rows if a.status == SUBMITTING):

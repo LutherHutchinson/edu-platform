@@ -243,9 +243,8 @@ def run(request, offering, assignment):
         if not sql.strip():
             return context | {"error": "Введите запрос"}
         try:
-            practices.check_late_run(actor, offering, assignment, sql, key, confirmed)
-            context["revision"] = practices.save_draft(actor, offering, assignment, sql, revision)
-            ref = practices.run_sql(actor, offering, assignment, sql, key, confirmed)
+            context["revision"] = practices.prepare_run(actor, offering, assignment, sql, revision, key, confirmed)
+            ref = practices.run_sql(actor, offering, assignment, sql, key)
         except practices.LateRunUnconfirmed as err:
             return context | {"late_run": err.risk, "offering": offering, "assignment": assignment}
         except AppError as err:

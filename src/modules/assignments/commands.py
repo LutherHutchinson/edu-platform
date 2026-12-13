@@ -29,6 +29,7 @@ from modules.assignments.exceptions import (
     Conflict,
     Forbidden,
     IdempotencyMismatch,
+    LateRunRiskChanged,
     NotFound,
     Unavailable,
     ValidationError,
@@ -354,7 +355,7 @@ def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_
         return accept_submit(actor, attempt, revision, idempotency_key)
 
 
-def drop_submit_time(actor, attempt):
+def drop_submit_time(actor, attempt, confirmed):
     """Студент подтвердил запуск SQL после срока: время прежних отправок с этой базой не действует."""
     with transaction.atomic():
         row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid).first()
@@ -368,6 +369,10 @@ def drop_submit_time(actor, attempt):
         now = timezone.now()
         rows = submit.database_attempts(row)
         submit.require_no_late_submission(actor, rows, now)
+        # под блокировкой: крайняя дата могла пройти уже после согласия студента
+        risk = submit.worst_risk(actor, rows, now)
+        if risk and risk != confirmed:
+            raise LateRunRiskChanged(risk)
         for kept in submit.kept_attempts(rows):
             if not submit.run_risk(actor, kept, now):
                 continue

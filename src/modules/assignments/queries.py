@@ -7,8 +7,6 @@ from modules.assignments import submit
 from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     IN_PROGRESS,
-    LATE_LATER,
-    LATE_NEVER,
     SERVICE,
     AttemptSubmission,
     AttemptView,
@@ -48,8 +46,7 @@ def late_run_risk(actor, attempt):
     now = timezone.now()
     rows = submit.database_attempts(row)
     submit.require_no_late_submission(actor, rows, now)
-    risks = {submit.run_risk(actor, kept, now) for kept in submit.kept_attempts(rows)}
-    return next((risk for risk in (LATE_NEVER, LATE_LATER) if risk in risks), None)
+    return submit.worst_risk(actor, rows, now)
 
 
 def review_queue(actor, offering, assignment=None, page=1):
