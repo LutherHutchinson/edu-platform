@@ -143,8 +143,21 @@ P1 и P2 не найдено. Находки прошлого ревью №1 и
 
 ### Проверки
 
-`tests/modules/operations/`, `tests/modules/assessment/`, `tests/workflows/test_assessment_reconcile.py` на своих PostgreSQL 18 и Redis 8: 450 passed, 1 failed. Упал `test_a_check_does_not_start_in_the_middle_of_manual_grading` (гонка по времени), затем файл трижды прошёл целиком. Пробы воркера делались вне репозитория. Учебный кластер и runner локально не запускались; CI на `5e4c084` прошёл, на `7e8bcc5` на момент коммита прошли `workflows` и `rest`, `environments` ещё шёл.
+`tests/modules/operations/`, `tests/modules/assessment/`, `tests/workflows/test_assessment_reconcile.py` на своих PostgreSQL 18 и Redis 8: 450 passed, 1 failed. Упал `test_a_check_does_not_start_in_the_middle_of_manual_grading` (гонка по времени), затем файл трижды прошёл целиком. Пробы воркера делались вне репозитория. Учебный кластер и runner локально не запускались; CI на `5e4c084` и `7e8bcc5` прошёл.
 
 ### Рекомендация
 
 G1-12 для асинхронных операций можно отмечать: независимое ревью есть, P1 и P2 нет. П. 1–7 внести в риски G1-10 или исправить отдельно; п. 2 закрыть до включения `ASSESSMENT_ENABLED`.
+
+## Исправления после ревью исправлений
+
+Ветка `fix/g1-12-review-p3`, 2026-12-13. Исправляла та же сессия, что и нашла, независимого ревью этих двух правок нет.
+
+| № | Что сделано |
+|---|---|
+| 1 | `expires` у `relay` и `sweep` 60 с вместо периода. Копий при простое не больше 12 и 4. Затор дольше 60 с по-прежнему их выбрасывает |
+| 2 | Перед `record_failure` обработчик шлёт пульс: перехваченная попытка получает `Superseded`, у живой свежий пульс не даёт отнять операцию во время записи |
+
+Тесты сначала падали по ожидаемой причине (`DID NOT RAISE Superseded`, `15 == 60`). `test_periodic_tasks_do_not_pile_up` заменён: требование «срок равен периоду» отменено. Проверки: `tests/modules/operations/`, `tests/modules/assessment/` и `tests/workflows/test_assessment_reconcile.py`, 456 passed; `ruff`, `check_arch` чистые. Путь `runner_unavailable` идёт через ту же `_fail`, но локально не проверялся: нужен учебный кластер.
+
+П. 3–7 не менялись.

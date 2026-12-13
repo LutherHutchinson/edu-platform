@@ -73,10 +73,10 @@ def test_workflows_are_registered_in_pool_children_too():
     assert config.register_workflows in list(worker_process_init._live_receivers(None))
 
 
-def test_periodic_tasks_do_not_pile_up():
+# срок равный периоду выбрасывал задачи, стоило очереди задержаться на несколько секунд
+def test_periodic_tasks_outlive_a_busy_queue_without_piling_up():
     for name in ("operations-sweep", "operations-relay"):
-        entry = settings.CELERY_BEAT_SCHEDULE[name]
-        assert entry["options"]["expires"] == entry["schedule"]
+        assert settings.CELERY_BEAT_SCHEDULE[name]["options"]["expires"] == 60
 
 
 # гибель потомка не должна возвращать их в очередь без предела: beat и так запустит снова

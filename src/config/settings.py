@@ -148,9 +148,10 @@ OPERATIONS_EVENT_REDELIVER_AFTER = int(os.environ.get("OPERATIONS_EVENT_REDELIVE
 # вид операции -> очередь; остальные идут в очередь по умолчанию. Проверка ждёт готовности копии,
 # а провижининг копии идёт в очереди по умолчанию: общий пул дал бы тупик
 OPERATIONS_QUEUES = {"assessment.check": "assessment"}
+# expires больше периода: иначе при заторе в очереди дольше периода relay и sweep не выполнялись бы вовсе
 CELERY_BEAT_SCHEDULE = {
-    "operations-sweep": {"task": "operations.sweep", "schedule": 15.0, "options": {"expires": 15}},
-    "operations-relay": {"task": "operations.relay", "schedule": 5.0, "options": {"expires": 5}},
+    "operations-sweep": {"task": "operations.sweep", "schedule": 15.0, "options": {"expires": 60}},
+    "operations-relay": {"task": "operations.relay", "schedule": 5.0, "options": {"expires": 60}},
     "environments-recover": {"task": "environments.recover", "schedule": 60.0, "options": {"expires": 60}},
     "environments-cleanup": {"task": "environments.cleanup", "schedule": 600.0, "options": {"expires": 600}},
 }
