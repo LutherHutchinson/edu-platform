@@ -327,3 +327,16 @@ def test_all_stopped_events_are_redelivered_at_once(settings, capsys):
     assert commands.stopped_events(actor()) == []
     with pytest.raises(CommandError):
         call_command("redeliver_event", str(ids[0]), "--all")
+
+
+# доставка снимает только свою отметку: чужие незавершённые и погибшие остаются в счёте
+@pytest.mark.parametrize("before", [2, MAX_CRASHES])
+def test_a_delivery_removes_only_its_own_crash_mark(store, before):
+    name, event_id = publish(lambda event_id, payload: None)
+    key = f"operations:crashes:{event_id}"
+    store.set(key, before, ex=60)
+
+    deliver_event.run(str(event_id), name, {})
+
+    assert int(store.get(key)) == before
+    assert 0 < store.ttl(key) <= 60

@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 from uuid import UUID
 
 from celery import shared_task
@@ -12,21 +13,29 @@ from modules.operations.relay import relay_outbox
 log = logging.getLogger(__name__)
 CRASH_WINDOW = 3600
 _store = Redis.from_url(settings.CELERY_BROKER_URL)
+# уменьшаем только живой ключ: после TTL или redeliver простой decr завёл бы вечный отрицательный
+_unmark = _store.register_script(
+    "if redis.call('exists', KEYS[1]) == 1 and redis.call('decr', KEYS[1]) <= 0 then redis.call('del', KEYS[1]) end"
+)
 
 
 @shared_task(name="operations.execute")
 def execute_operation(operation):
-    worker.execute(UUID(operation))
+    with _sanitized("operation execution"):
+        worker.execute(UUID(operation))
 
 
-@shared_task(name="operations.sweep")
+# periodic без acks_late: погубив потомка, они вернулись бы в очередь без предела, а beat и так запустит снова
+@shared_task(name="operations.sweep", acks_late=False)
 def sweep_operations():
-    worker.sweep()
+    with _sanitized("operations sweep"):
+        worker.sweep()
 
 
-@shared_task(name="operations.relay")
+@shared_task(name="operations.relay", acks_late=False)
 def relay_events():
-    relay_outbox(_send)
+    with _sanitized("outbox relay"):
+        relay_outbox(_send)
 
 
 # сбой потребителя повторяется: сообщение в outbox уже отмечено опубликованным
@@ -35,11 +44,12 @@ def relay_events():
 )
 def deliver_event(event_id, event_type, payload):
     key = _crash_key(event_id)
-    # отметка снимается в finally, при гибели процесса она остаётся и копится
+    # отметка снимается в конце доставки, при гибели процесса она остаётся и копится
     with _store.pipeline() as pipe:
         crashes, _ = pipe.incr(key).expire(key, CRASH_WINDOW, nx=True).execute()
     if crashes > MAX_CRASHES:
         log.error("event delivery stopped: event=%s type=%s crashes=%s", event_id, event_type, MAX_CRASHES)
+        _unmark(keys=[key])
         return
     attempt = None
     try:
@@ -56,7 +66,7 @@ def deliver_event(event_id, event_type, payload):
             _log_stopped(event_id, event_type)
         raise RuntimeError("event delivery failed") from None
     finally:
-        _store.delete(key)
+        _unmark(keys=[key])
 
 
 def redeliver(actor, event_id):
@@ -64,6 +74,16 @@ def redeliver(actor, event_id):
     # Redis первым: если он недоступен, счётчик в базе не тронут и команду можно повторить
     _store.delete(_crash_key(event_id))
     commands.redeliver(actor, event_id)
+
+
+@contextmanager
+def _sanitized(what):
+    """Celery пишет текст вышедшего из задачи исключения прямо в сообщение, а в нём бывают данные."""
+    try:
+        yield
+    except Exception as err:
+        log.error("%s failed: error=%s", what, type(err).__name__)
+        raise RuntimeError(f"{what} failed") from None
 
 
 def _log_stopped(event_id, event_type):
