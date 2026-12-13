@@ -1,13 +1,16 @@
 """Процесс автоматической проверки на настоящем runner и кластере (WORK-M1A-003, срез 4б)."""
 
 from decimal import Decimal
+from time import sleep
 from uuid import uuid4
 
 import pytest
 from assessment_support import service, submission_of
-from check_support import ensure_copied
+from check_support import fresh_copy
 from cluster_support import clean_cluster, db_of, prov  # noqa: F401
 from submit_support import accept, accepted_events, fail_times, ready_attempt, run, student_sql
+
+from django.db.models.functions import Now
 
 from modules.assessment import commands as assessment
 from modules.assessment import queries as results
@@ -15,7 +18,8 @@ from modules.assessment.models import AssessmentRun, Grade, GradeRevision
 from modules.assignments import queries as assignments
 from modules.assignments.models import AssignmentVersion, Submission
 from modules.audit.models import AuditEvent
-from modules.environments.models import Environment, EnvironmentGeneration
+from modules.environments import check_cluster
+from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.execution import queries as execution
 from modules.execution.exceptions import NotFound
 from modules.execution.models import ExecutionJob
@@ -52,10 +56,9 @@ def provisioning(monkeypatch):
 
     def pause(seconds):
         for op in Operation.objects.filter(kind="environments.provision", status="queued"):
-            gens = EnvironmentGeneration.objects.filter(uuid=op.idempotency_key.removeprefix("provision:"))
-            for db in gens.values_list("restored_from__db_name", flat=True):
-                ensure_copied(db)
             worker.execute(op.uuid)
+        # копию кластера проверок ждём по-настоящему
+        sleep(min(seconds, 0.5))
 
     monkeypatch.setattr(process, "pause", pause)
 
@@ -293,6 +296,47 @@ def test_a_failure_before_the_copy_exists_does_not_create_it_just_to_drop_it(mon
 
     assert AssessmentRun.objects.get(submission=sub.uuid).failure_kind == "internal_error"
     assert not Environment.objects.filter(workspace__kind="check").exists()
+
+
+def test_a_copy_started_before_the_snapshot_was_ready_is_not_used():
+    env, sub = submitted()
+    fresh_copy()
+    # снимок в копии есть, но стал готовым позже её начала: так выглядит копия посреди его создания
+    Snapshot.objects.update(updated_at=Now())
+    ready = Snapshot.objects.get().updated_at
+
+    done = run(begin(sub))
+
+    assert done.result_ref == "completed"
+    assert check_cluster.copy_started_at() > ready
+
+
+def test_a_retry_after_the_copy_was_replaced_checks_in_the_new_copy(monkeypatch):
+    env, sub = submitted()
+    op = begin(sub)
+    fail_times(monkeypatch, process.execution, "run", 1, RuntimeError("lost"))
+    with pytest.raises(RuntimeError):
+        process.run(op.to_ref(), 1)
+
+    fresh_copy()
+
+    assert process.run(op.to_ref(), 2) == "completed"
+    assert results.get_result(env.student, sub.uuid).grade.final_score == max_score(sub)
+
+
+# AC-010-09
+def test_an_unreachable_check_cluster_is_a_technical_failure_without_a_grade(settings, monkeypatch):
+    env, sub = submitted()
+    op = begin(sub)
+    settings.CHECK_DB = settings.CHECK_DB | {"PORT": "9"}
+    monkeypatch.setattr(process, "COPY_WAIT", 0.2, raising=False)
+
+    with pytest.raises(process.NotReady):
+        process.run(op.to_ref(), 1)
+    assert process.run(op.to_ref(), process.ATTEMPTS) == "technical_failure"
+
+    assert AssessmentRun.objects.get(submission=sub.uuid).failure_kind == "copy_unavailable"
+    assert not Grade.objects.filter(submission=sub.uuid).exists()
 
 
 def test_a_check_that_keeps_killing_the_worker_ends_as_a_technical_failure():

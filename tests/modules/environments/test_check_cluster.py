@@ -137,6 +137,26 @@ def test_copy_is_not_replaced_without_a_request():
     assert check_cluster.copy_started_at() == began
 
 
+def take_shared(conn):
+    return conn.execute("SELECT pg_try_advisory_lock_shared(%s)", [check_cluster.SWAP_LOCK]).fetchone()[0]
+
+
+def test_copy_is_not_replaced_while_a_check_holds_it():
+    began = fresh_copy()
+
+    with check_cluster.control() as check:
+        assert take_shared(check)
+        check_cluster.request_copy()
+        time.sleep(INTERVAL + 5)
+
+        assert check_cluster.copy_started_at() == began
+        # подмена ждёт, и новые проверки не встают перед ней
+        with check_cluster.control() as late:
+            assert not take_shared(late)
+
+    assert copy_after(began) > began
+
+
 def test_copies_are_separated_by_the_minimal_interval():
     first = fresh_copy()
 

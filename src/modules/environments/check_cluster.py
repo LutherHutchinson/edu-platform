@@ -8,6 +8,8 @@ from django.conf import settings
 
 # сценарий копирования ждёт появления этой базы; в учебном кластере её нет, поэтому копия гасит запрос
 REQUEST_DB = "copy_request"
+# ключ advisory lock в базе postgres, тот же в deploy/check-db.sh
+SWAP_LOCK = 725001
 
 
 @contextmanager
