@@ -37,3 +37,7 @@ records:
   family: ASMT
   path: adr/WORK-ADR-005-hidden-check-cluster.md
   status: provisional
+- id: WORK-ADR-006
+  family: ASYNC
+  path: adr/WORK-ADR-006-outbox-inbox.md
+  status: provisional
