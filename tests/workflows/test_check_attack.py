@@ -38,6 +38,11 @@ TRAP = (
         PERFORM set_config('application_name', current_query(), true);
         PERFORM pg_advisory_xact_lock({LOCK_CLASS}, 1);
         EXECUTE format('COMMENT ON DATABASE %I IS %L', current_database(), current_query());
+        -- снаружи комментарий не виден до коммита, поэтому запись подтверждает сама ловушка
+        IF (SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database())
+            IS DISTINCT FROM current_query() THEN
+            RAISE 'comment is not written';
+        END IF;
         PERFORM pg_sleep(4);
         RETURN true;
     END $f$""",
@@ -111,9 +116,9 @@ def test_a_student_session_sees_nothing_of_the_hidden_query_during_the_check(dja
         leaked |= student_runs(observer, spy_box, LOOK)
 
     assert not leaked
-    # без этого тест прошёл бы и с несработавшей ловушкой; комментарий не виден до конца транзакции
-    assert {"application_name", "advisory_lock"} <= trapped
     assert AssessmentRun.objects.get(submission=sub.uuid).status == "completed"
     # решение из функции и представления оценивается как обычное
     assert CriterionResult.objects.get().passed
+    # без этого тест прошёл бы и с несработавшей ловушкой; комментарий проверяет она сама
+    assert {"application_name", "advisory_lock"} <= trapped
     assert Grade.objects.filter(submission=sub.uuid).exists()
