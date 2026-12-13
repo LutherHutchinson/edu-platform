@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Шаблоны баз{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials' %}">← Материалы</a></p>{% endblock %}
+{% block heading %}Шаблоны баз{% endblock %}
+{% block alerts %}
+{% if saved %}<p role="status">Шаблон сохранён, идёт пробная сборка базы.</p>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="stack">
+<div class="actions">
+  {% if can_edit %}<a class="soft" href="{% url 'workflows:new_template' %}">Новый шаблон</a>{% endif %}
+  {% if checking %}<a class="soft" href="{% url 'workflows:materials_templates' %}">Обновить состояние</a>{% endif %}
+</div>
+<section class="panel">
+  <ul class="items">
+    {% for item in items %}
+      <li>
+        <b>{{ item.title|default:"Без названия" }}</b>
+        {% if item.status == "passed" %}<span class="badge ok">Проверен</span>
+        {% elif item.status == "failed" %}<span class="badge soon">Ошибка</span>
+        {% elif item.status == "queued" %}<span class="badge mute">Проверяется</span>
+        {% else %}<span class="badge mute">Не проверялся</span>{% endif %}
+        <small>{{ item.engine }} {{ item.engine_version }} · {{ item.created_at|date:"j E, H:i T" }}</small>
+        {% if item.error %}<small>{% if item.line %}строка {{ item.line }}: {% endif %}{{ item.error }}</small>{% endif %}
+        {% if can_edit and item.status != "passed" and item.status != "queued" %}
+          <form method="post" action="{% url 'workflows:check_template' item.uuid %}">
+            {% csrf_token %}<button class="soft" type="submit">{% if item.status == "failed" %}Проверить ещё раз{% else %}Проверить{% endif %}</button>
+          </form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li>Шаблонов пока нет</li>
+    {% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

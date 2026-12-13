@@ -6,6 +6,9 @@
 | ensure(owner, offering, kind, scope, template) | модули | одна Workspace и Environment на ключ; provisioning асинхронный | conflict, unavailable | AC-006-01, 02, 08, 10, 12 |
 | reset(environment, expected_generation, source) | владелец через workflow | новое поколение, старое отсекается; source: шаблон или снимок последней отправки серии, выбирает workflow | version_conflict, conflict | AC-006-03, 07, 11, 16 |
 | get_template(template) | роль content с MFA, admin с MFA | движок и версия шаблона, без init_script | forbidden, not_found | AC-010-11 |
+| create_template(title, engine, init_script) | content с MFA | новый неизменяемый шаблон, версию движка задаёт платформа, проверка ставится в очередь; повтор с тем же движком и скриптом возвращает тот же шаблон; аудит; TemplateRef | forbidden, validation | AC-004-05 |
+| check_template(template) | content с MFA | повторный запуск неудачной или не выполнявшейся проверки; идущую и успешную не трогает | forbidden, not_found | |
+| list_templates() | content с MFA, admin с MFA | TemplateItem: uuid, название, движок, версия, дата, состояние проверки, текст ошибки и строка скрипта; без init_script | forbidden | |
 | catalog(environment) | владелец | TableRef(name, columns) таблиц, видимых роли среды, на момент создания базы текущего поколения, вне схемы public с именем схемы; читается один раз, пусто, пока не прочитан или при сбое чтения | not_found | |
 | get(environment) | владелец, преподаватель области на чтение | состояние и generation; среды kind check видны службе проверки и преподавателю-владельцу, студенту нет | | AC-006-06; AC-010-05 |
 | freeze(environment, expected_generation, token) | workflow отправки | запрет входа на время снимка; токен задаёт вызывающий, повтор с ним безопасен; FreezeRef(token, generation) | conflict, version_conflict, unavailable | AC-009-15 |
@@ -23,6 +26,8 @@
 | save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
 В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`, в M1a-015 `freeze`, `unfreeze`, `snapshot`, `snapshot_ref`, `check_copy` и `create_check_copy`, а `reset` принимает источник `snapshot`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
+
+Проверка шаблона идёт операцией `environments.check_template` (ключ `check_template:<uuid шаблона>:<номер запуска>`, `retry_safe`): под ролью среды в учебном кластере строится временная база и сразу удаляется. Ошибка скрипта записывается в результат проверки (SQLSTATE, сообщение, строка) и не повторяется; сбой кластера повторяется и после третьей попытки даёт failed без текста ошибки кластера.
 
 Операция `environments.snapshot` (ключ `snapshot:<uuid среды>:<токен>`, `retry_safe`) делает снимок под токеном заморозки; сверка находит готовый снимок токена. Брошенные недостроенные копии убирает `maintenance.cleanup`, заморозки старше срока без недостроенной копии размораживает `maintenance.recover`; beat запускает их задачами `environments.recover` (раз в минуту) и `environments.cleanup` (раз в 10 минут).
 

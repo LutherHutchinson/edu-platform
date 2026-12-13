@@ -1,0 +1,21 @@
+"""Шаблоны учебной базы из браузера (WORK-M1A-027); права проверяют команды и запросы environments."""
+
+from modules.environments import commands, queries
+from modules.environments.contracts import CHECK_QUEUED, POSTGRESQL
+
+
+def list_page(actor):
+    items = queries.list_templates(actor)
+    return {
+        "items": items,
+        "checking": any(item.status == CHECK_QUEUED for item in items),
+        "can_edit": actor.has_role("content"),
+    }
+
+
+def create(actor, title, script):
+    commands.create_template(actor, title, POSTGRESQL, script)
+
+
+def recheck(actor, template):
+    commands.check_template(actor, template)

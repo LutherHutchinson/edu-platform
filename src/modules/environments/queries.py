@@ -1,5 +1,13 @@
 from modules.environments.access import owned
-from modules.environments.contracts import READY, SNAPSHOT_READY, EnvTarget, TableRef, TemplateRef
+from modules.environments.contracts import (
+    READY,
+    SNAPSHOT_READY,
+    UNCHECKED,
+    EnvTarget,
+    TableRef,
+    TemplateItem,
+    TemplateRef,
+)
 from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
 from modules.environments.models import EnvironmentCatalog, EnvironmentGeneration, EnvironmentTemplate, Snapshot
 
@@ -55,10 +63,29 @@ def snapshot_ref(actor, snapshot):
     return row.to_ref()
 
 
-def get_template(actor, template):
-    """Движок и версия шаблона для публикации заданий; доступно ролям content и admin с MFA."""
+def list_templates(actor):
+    """Все шаблоны с результатом проверки, новые сверху; скрипт не отдаётся."""
+    _require_template_reader(actor)
+    rows = (
+        EnvironmentTemplate.objects.select_related("check_result").defer("init_script").order_by("-created_at", "-id")
+    )
+    return tuple(_item(tpl) for tpl in rows)
+
+
+def _item(tpl):
+    check = getattr(tpl, "check_result", None)
+    status, error, line = (check.status, check.error, check.line) if check else (UNCHECKED, "", None)
+    return TemplateItem(tpl.uuid, tpl.title, tpl.engine, tpl.engine_version, tpl.created_at, status, error, line)
+
+
+def _require_template_reader(actor):
     if not (actor.mfa_passed and (actor.has_role("content") or actor.has_role("admin"))):
         raise Forbidden("content or admin role with MFA is required")
+
+
+def get_template(actor, template):
+    """Движок и версия шаблона для публикации заданий; доступно ролям content и admin с MFA."""
+    _require_template_reader(actor)
     tpl = EnvironmentTemplate.objects.filter(uuid=template).first()
     if tpl is None:
         raise NotFound("template not found")

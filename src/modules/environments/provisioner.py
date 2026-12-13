@@ -48,7 +48,12 @@ class PostgresProvisioner(SnapshotCopier):
             self._create_database(conn, name)
         # скрипт идёт отдельным подключением самой роли среды: прав provisioner у него нет
         with self.control(name, user=name, password=role_password(name)) as conn:
-            conn.execute(init_script)
+            try:
+                conn.execute(init_script)
+            except psycopg.Error as err:
+                # проверка шаблона отличает ошибку скрипта от сбоя кластера
+                err.from_script = True
+                raise
         with self.control() as conn:
             conn.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
 

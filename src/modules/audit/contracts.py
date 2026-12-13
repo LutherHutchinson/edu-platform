@@ -16,6 +16,7 @@ GRADE = "grade"
 ASSESSMENT_RUN = "assessment_run"
 LECTURE = "lecture"
 ARTICLE = "article"
+ENVIRONMENT_TEMPLATE = "environment_template"
 
 
 @dataclass(frozen=True)

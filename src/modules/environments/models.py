@@ -4,6 +4,9 @@ from django.conf import settings
 from django.db import models
 
 from modules.environments.contracts import (
+    CHECK_QUEUED,
+    CHECK_STATUSES,
+    ERROR_LIMIT,
     KINDS,
     ORIGINS,
     PRACTICE,
@@ -13,6 +16,7 @@ from modules.environments.contracts import (
     SNAPSHOT_STATUSES,
     STATUSES,
     TEMPLATE,
+    TITLE_LIMIT,
     EnvironmentRef,
     SnapshotRef,
 )
@@ -31,6 +35,24 @@ class EnvironmentTemplate(models.Model):
     engine_version = models.CharField(max_length=32)
     init_script = models.TextField()
     checksum = models.CharField(max_length=64)
+    title = models.CharField(max_length=TITLE_LIMIT, blank=True, db_default="")
+
+
+class TemplateCheck(models.Model):
+    """Результат пробной сборки; отдельно от шаблона, потому что шаблон не меняется."""
+
+    template = models.OneToOneField(EnvironmentTemplate, on_delete=models.PROTECT, related_name="check_result")
+    status = models.CharField(max_length=16, default=CHECK_QUEUED)
+    # номер запуска входит в ключ операции, повторная проверка идёт новой операцией
+    run = models.PositiveIntegerField(default=1)
+    error = models.CharField(max_length=ERROR_LIMIT, blank=True)
+    line = models.PositiveIntegerField(null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=_in("status", CHECK_STATUSES), name="template_check_status_known")
+        ]
 
 
 class Workspace(models.Model):

@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import authoring, password_reset, review, schedule, student
+from workflows import authoring, password_reset, review, schedule, student, templating
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -371,6 +371,56 @@ def new_article(request):
 def edit_article(request, article):
     build = lambda actor: authoring.article_form(actor, article)  # noqa: E731
     return _material_form(request, build, authoring.publish_article, "workflows:edit_article")
+
+
+@require_GET
+def materials_templates(request):
+    def build(actor):
+        return templating.list_page(actor) | {"saved": "saved" in request.GET}
+
+    return _student_page(request, "workflows/materials_templates.html", build)
+
+
+@require_http_methods(["GET", "POST"])
+def new_template(request):
+    form = {"title": request.POST.get("title", ""), "script": request.POST.get("script", "")}
+    # браузер шлёт переводы строк как CRLF
+    form["script"] = form["script"].replace("\r\n", "\n")
+    error, status = "", 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        # права те же, что у списка: чужому форму не показываем
+        if not templating.list_page(actor)["can_edit"]:
+            raise PermissionDenied
+        if request.method == "POST":
+            try:
+                templating.create(actor, form["title"], form["script"])
+                return redirect(reverse("workflows:materials_templates") + "?saved=1")
+            except AppError as err:
+                if err.code != "validation":
+                    raise
+                error, status = str(err), 422
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/template_form.html", {"form": form, "error": error}, status=status)
+
+
+@require_POST
+def check_template(request, template):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        templating.recheck(actor, template)
+    except AppError as err:
+        return _refusal(err)
+    return redirect("workflows:materials_templates")
+
+
+def _refusal(err):
+    if err.code == "unauthenticated":
+        return redirect("identity:login")
+    if err.code == "forbidden":
+        raise PermissionDenied from err
+    raise Http404 from err
 
 
 def _material_form(request, build, publish, done):
