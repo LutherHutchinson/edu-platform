@@ -70,7 +70,7 @@ storage не зависит от audit: событие о несовпадени
 | subscribe(event_type, consumer, handler) | модули при старте процесса | подписчик события в реестре процесса; `actor` не получает | | AC-010-13 |
 | publish(event) | модули | OutboxMessage в текущей транзакции | | AC-009-03 |
 | once(consumer, event_id) | потребители | false, если уже обработано | | AC-010-13 |
-| stopped_events() | оператор | события, исчерпавшие запуски потребителя: event_id, type, created_at; `actor` не получает | | AC-010-13 |
+| stopped_events() | оператор | события, исчерпавшие запуски потребителя: event_id, type, created_at | | AC-010-13 |
 | redeliver(event_id) | оператор через `manage.py redeliver_event <event_id>` или `--all` | attempts = 0, published_at = null | conflict, not_found | AC-010-13 |
 
 Реестры видов и подписчиков держатся в памяти процесса и заполняются модулями из `AppConfig.ready`.

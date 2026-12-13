@@ -215,7 +215,7 @@ def test_kill_on_the_last_run_stops_the_event(store, django_db_blocker, caplog):
         wait_until(lambda: (store.llen("celery"), store.hlen("unacked")) == (0, 0), timeout=30)
 
     assert int(store.get(calls)) == 1
-    assert [row[0] for row in commands.stopped_events()] == [event_id]
+    assert [row[0] for row in commands.stopped_events(actor())] == [event_id]
 
     # вернувшееся из очереди сообщение обработал потомок, его лог не виден: повторяем тот же шаг здесь
     store.delete(f"operations:crashes:{event_id}")
@@ -324,6 +324,6 @@ def test_all_stopped_events_are_redelivered_at_once(settings, capsys):
     call_command("redeliver_event", "--all")
 
     assert capsys.readouterr().out == "events queued: 2\n"
-    assert commands.stopped_events() == []
+    assert commands.stopped_events(actor()) == []
     with pytest.raises(CommandError):
         call_command("redeliver_event", str(ids[0]), "--all")

@@ -116,7 +116,7 @@ def once(actor, consumer, event_id):
     return created
 
 
-def stopped_events():
+def stopped_events(actor):
     """События, исчерпавшие запуски потребителя: (event_id, type, created_at)."""
     return list(_stopped().order_by("id").values_list("event_id", "type", "created_at"))
 

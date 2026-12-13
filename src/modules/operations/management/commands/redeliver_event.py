@@ -17,22 +17,23 @@ class Command(BaseCommand):
         target.add_argument("--all", action="store_true", dest="every", help="все остановленные события")
 
     def handle(self, *args, event_id, every, **options):
+        actor = ActorContext(user_uuid=None, correlation_id=uuid4())
         if event_id:
-            self._redeliver(event_id)
+            self._redeliver(actor, event_id)
             self.stdout.write("event queued")
             return
-        stopped = commands.stopped_events()
+        stopped = commands.stopped_events(actor)
         if every:
             for row in stopped:
-                self._redeliver(row[0])
+                self._redeliver(actor, row[0])
             self.stdout.write(f"events queued: {len(stopped)}")
             return
         for uuid, kind, created_at in stopped:
             self.stdout.write(f"{uuid} {kind} {created_at:%Y-%m-%d %H:%M} UTC")
 
-    def _redeliver(self, event_id):
+    def _redeliver(self, actor, event_id):
         try:
-            tasks.redeliver(ActorContext(user_uuid=None, correlation_id=uuid4()), event_id)
+            tasks.redeliver(actor, event_id)
         except AppError as err:
             raise CommandError(f"{err.code}: {err}") from err
         except RedisError as err:
