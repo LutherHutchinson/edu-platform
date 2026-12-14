@@ -248,7 +248,7 @@ items:
   title: Остатки сред и отправки
   depends_on:
   - WORK-M1A-029
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-030 - архивация и восстановление среды (AC-006-13..17), режим Session (AC-009-22)
 - id: WORK-M3-001
   title: Технические метрики
