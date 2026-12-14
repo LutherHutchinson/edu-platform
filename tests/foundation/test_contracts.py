@@ -61,6 +61,7 @@ def implemented(module):
         "assignments",
         "assessment",
         "knowledge",
+        "storage",
     ],
 )
 def test_signatures_match_contract(module):
@@ -73,7 +74,9 @@ def test_signatures_match_contract(module):
     assert implemented(module) == expected
 
 
-@pytest.mark.parametrize("module", ["audit", "identity", "academic_structure", "courses", "operations", "environments"])
+@pytest.mark.parametrize(
+    "module", ["audit", "identity", "academic_structure", "courses", "operations", "environments", "storage"]
+)
 def test_dtos_are_immutable(module):
     mod = import_module(f"modules.{module}.contracts")
     dtos = [c for _, c in inspect.getmembers(mod, inspect.isclass) if c.__module__ == mod.__name__]

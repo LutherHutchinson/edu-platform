@@ -50,13 +50,16 @@
 ## storage
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| start_upload(name, size) | пользователь | UploadSession | validation | AC-012-06 |
-| complete_upload(upload) | владелец | карантин, SHA-256, FileVersion; повтор возвращает ту же | conflict, validation | AC-012-01, 05, 08, 10 |
+| start_upload(name, size) | роль content с MFA | UploadSession на час | forbidden, validation | AC-012-06 |
+| complete_upload(upload, content) | владелец | сверка размера и начала файла, SHA-256, неизменяемая FileVersion; повтор возвращает ту же | not_found, validation | AC-012-01, 05, 08, 10 |
 | create_manifest / add_entry / seal | модули | принимаются только доступные и разрешённые объекты | conflict, checksum_mismatch | AC-012-03, 04, 05, 09, 11; AC-009-16 |
-| download_link(object, grant) | модуль-владелец после проверки прав | краткоживущая ссылка | checksum_mismatch | AC-012-02, 03, 04, 07 |
-| cleanup_temporary() | планировщик | объекты из sealed-манифестов не трогает | | AC-012-09 |
+| attachable(versions) | загрузивший файлы | FileRef своих версий, суммы сверены с диском | not_found, checksum_mismatch | AC-012-03, 04 |
+| get_versions(versions) | модули | FileRef по списку, без содержимого | not_found | AC-003-04 |
+| download_link(version) | модуль-владелец после проверки прав | подписанный токен этому пользователю на 5 минут | not_found, forbidden | AC-012-02, 07 |
+| open_download(token) | тот же пользователь | FileRef и содержимое, сумма сверяется | not_found, checksum_mismatch | AC-012-03, 04, 07 |
+| cleanup_temporary() | планировщик | удаляет просроченные незавершённые загрузки; готовые версии не трогает | forbidden | AC-012-09 |
 
-storage не зависит от audit: событие о несовпадении суммы записывает вызывающий модуль.
+storage не зависит от audit: событие о несовпадении суммы записывает вызывающий модуль. Манифесты появятся вместе с файлами в отправке (решение 2 WORK-M1A-029). Файлы лежат в `FILES_ROOT` (WORK-CR-014), отклонённая загрузка на диск не пишется.
 
 ## operations
 `actor` первым аргументом получает каждая команда и запрос. Дополнения приняты в WORK-M1A-004.

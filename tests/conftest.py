@@ -75,6 +75,13 @@ def clear_knowledge():
                 cur.execute(f"DELETE FROM knowledge_{table}")
 
 
+def clear_storage():
+    with connection.cursor() as cur:
+        if "storage_uploadsession" in connection.introspection.table_names(cur):
+            cur.execute("DELETE FROM storage_uploadsession")
+            cur.execute("DELETE FROM storage_fileversion")
+
+
 def clear_assessment():
     with connection.cursor() as cur:
         if "assessment_grade" in connection.introspection.table_names(cur):
@@ -143,6 +150,7 @@ def committed(django_db_setup, django_db_blocker):
         clear_assessment()
         clear_assignments()
         clear_knowledge()
+        clear_storage()
         clear_academic()
         clear_execution()
         clear_environments()
