@@ -1,5 +1,10 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.utils import timezone
+
 from modules.environments.contracts import CHECK
-from modules.environments.exceptions import NotFound
+from modules.environments.exceptions import Forbidden, NotFound
 from modules.environments.models import Environment
 
 
@@ -11,3 +16,12 @@ def owned(actor, environment):
     if env is None or (env.workspace.kind == CHECK and not (actor.has_role("service") or actor.has_role("teacher"))):
         raise NotFound("environment is not available")
     return env
+
+
+def require_scheduler(actor):
+    if actor.user_uuid is not None or not actor.has_role("service"):
+        raise Forbidden("the command belongs to the scheduler")
+
+
+def idle_before():
+    return timezone.now() - timedelta(days=settings.ENVIRONMENT_IDLE_DAYS)

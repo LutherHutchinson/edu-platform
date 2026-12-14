@@ -44,6 +44,7 @@ docker compose --env-file .env -f deploy/compose.yaml exec db /docker-entrypoint
 - `RUNNER_CAPABILITY_KEY`: ключ подписи capability для сервиса runner (`docker compose up runner`, порт `127.0.0.1:55430`); нужен compose и платформе при вызове runner
 - `FILES_ROOT` (необязательная, по умолчанию `var/files` в корне): каталог файлов storage; входит в резервные копии (WORK-CR-014)
 - `FILES_MAX_MB` (необязательная, 20): предел одного файла (OQ-W17)
+- `ENVIRONMENT_IDLE_DAYS` (необязательная, 14): через сколько дней без активности удаляется база одиночной практики
 - `LEARNING_DB_QUOTA_MB` (необязательная, 50): квота учебной базы студента; меньше `SNAPSHOT_MAX_SIZE`, чтобы базу в пределах квоты можно было отправить (OQ-W17)
 - `RUNNER_URL` (необязательная, по умолчанию `http://127.0.0.1:55430`) и `EXECUTION_WAIT_MS`, `EXECUTION_TIMEOUT_MS`, `EXECUTION_MAX_ROWS`, `EXECUTION_MAX_BYTES`: адрес runner и параметры запроса, которые модуль `execution` передаёт в runner (2000 мс, 5000 мс, 1000 строк, 1 000 000 байт); значения консервативные и не продуктовые (OQ-W17)
 - Лимиты runner (необязательные, `RUNNER_*`): `MAX_RUNNING` (8), `MAX_SESSIONS` (32), `SESSION_TTL` (50 с, не больше `idle_in_transaction_session_timeout` роли среды), потолки запроса `MAX_TIMEOUT_MS` (30000), `MAX_ROWS` (10000), `MAX_BYTES` (5000000), `MAX_WAIT_MS` (30000); значения консервативные и не считаются продуктовыми (OQ-W17)

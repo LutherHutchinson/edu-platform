@@ -25,6 +25,7 @@
         <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><h2>Ваше решение</h2></header>
         <div class="panel-body">
           {% if draft %}<p class="draft"><span class="badge mute">Черновик</span> Сохранён {{ draft.saved_at|date:"j E, H:i T" }}</p>{% endif %}
+          {% if recreated %}<p role="status">Пока вы не работали с базой, она была удалена и создана заново из шаблона. Изменения данных не сохранились, текст запроса на месте.</p>{% endif %}
           {% if database == "ready" or not editable %}
             {% include "workflows/practice_editor.html" %}
           {% else %}

@@ -405,6 +405,16 @@ def hold_database(actor, attempt):
         raise Conflict("attempt does not accept answers")
 
 
+def hold_idle_database(actor, environment):
+    """Держит попытки с этой базой; True, если она принадлежит одиночному заданию без идущей отправки."""
+    _require_service(actor)
+    _uuid(environment)
+    mine = Attempt.objects.select_for_update(of=("self",)).filter(environment_id=environment).order_by("pk")
+    rows = list(mine.values_list("status", "assignment__series"))
+    # базы серий пока не очищаются: их состояние негде взять заново
+    return bool(rows) and all(series is None and status != SUBMITTING for status, series in rows)
+
+
 def accept_submit(actor, attempt, expected_revision, idempotency_key):
     """Принимает запрос отправки: проверки и время запроса под блокировкой попытки, затем Operation."""
     if actor.user_uuid is None:

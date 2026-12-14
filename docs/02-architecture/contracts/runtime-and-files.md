@@ -19,10 +19,12 @@
 | check_copy(snapshot) | workflow проверки: те же, что у create_check_copy | пока открыт блок, копия кластера проверок не подменяется; true, если копия начата позже готовности снимка, иначе просит новую | not_found | AC-010-09 |
 | create_check_copy(snapshot, run) | workflow проверки: владелец снимка или преподаватель с MFA | временная среда kind check из готового снимка; повтор с тем же run возвращает ту же среду | not_found, validation | AC-010-01, 05 |
 | drop_check_copy(environment) | только служба проверки от имени владельца копии | закрывает среду kind check (статус archived) и операцией `environments.drop` удаляет базу текущего поколения; повтор безопасен; недостроенная копия после закрытия не открывается | not_found | AC-010-05 |
-| archive_idle(environment, expected_version) | планировщик | серия: снимок, затем удаление базы; прочие: удаление | version_conflict, unavailable | AC-006-13, 14, 15, 17 |
+| archive_idle(environment, expected_version) | планировщик | готовая незамороженная база без активности дольше `ENVIRONMENT_IDLE_DAYS` получает статус archived и удаляется операцией `environments.drop`; какие базы очищать, решает workflow; восстановление базы серии из снимка добавит срез 2 | forbidden, not_found, conflict, version_conflict | AC-006-13, 14, 17 |
+| idle() | планировщик | (uuid, version) сред практики, которые пора очистить | forbidden | AC-006-13 |
+| resume(environment) | владелец | отмечает активность; архивную среду пересоздаёт из шаблона новым поколением | not_found | AC-006-13 |
+| recreated(environment) | владелец | true, если текущее поколение создано вместо очищенного | not_found | AC-006-13 |
 | target(environment, expected_generation) | execution | EnvTarget: имя базы, номер поколения, движок; только для запуска SQL | not_found, conflict, version_conflict | AC-007-01, 06; AC-006-07 |
 | generation_target(generation) | execution | EnvTarget любого поколения своей среды, в том числе отсечённого; для сверки начатых запусков | not_found | AC-007-11 |
-| save_script(workspace, text, expected_version) | владелец | текст SQL в storage | version_conflict | AC-006-13 |
 
 В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`, в M1a-015 `freeze`, `unfreeze`, `snapshot`, `snapshot_ref`, `check_copy` и `create_check_copy`, а `reset` принимает источник `snapshot`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
 

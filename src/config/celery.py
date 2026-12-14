@@ -22,7 +22,7 @@ def register_workflows(**_):
         # повторный setup в потомке пула при spawn вешает его: задачи принимаются и не выполняются
         if not apps.ready:
             django.setup()
-        from workflows import assessment
+        from workflows import assessment, tasks  # noqa: F401
 
         assessment.register()
     except Exception:
