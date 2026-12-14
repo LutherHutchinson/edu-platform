@@ -72,6 +72,8 @@ def test_writes_during_the_freeze_are_either_in_the_frozen_database_or_refused()
                         i += 1
             except psycopg.Error:
                 time.sleep(0.01)
+        # connect_as ходит в ORM, без close поток оставит сессию в test-БД
+        connection.close()
 
     thread = threading.Thread(target=writer)
     thread.start()
@@ -110,6 +112,8 @@ def test_login_racing_with_the_freeze_leaves_no_sessions_once_it_is_confirmed():
                 successes.append(time.monotonic())
             except psycopg.Error:
                 pass
+        # connect_as ходит в ORM, без close поток оставит сессию в test-БД
+        connection.close()
 
     thread = threading.Thread(target=knock)
     thread.start()
