@@ -35,6 +35,8 @@ from shared.markdown import render
 from workflows.student import FIRST_HEADING
 
 SLOT = "sql"
+# восстановленная копия бывает чуть больше своего снимка
+RESTORE_MARGIN = 2 * 1024 * 1024
 
 
 class LateRunUnconfirmed(Conflict):
@@ -53,6 +55,7 @@ def practice_page(actor, offering, assignment):
     # незавершённую попытку продолжают, новую дают только после отправленной
     fresh = attempt is None or attempt.ref.status == SUBMITTED
     database = attempt and _database(actor, attempt)
+    editable = is_open and attempt is not None and attempt.ref.status == IN_PROGRESS
     return {
         "offering": offering,
         "assignment": assignment,
@@ -65,7 +68,8 @@ def practice_page(actor, offering, assignment):
         "max_attempts": statement.max_attempts,
         "can_start": is_open and fresh and used < statement.max_attempts,
         "draft": attempt and attempt.drafts.get(SLOT),
-        "editable": is_open and attempt is not None and attempt.ref.status == IN_PROGRESS,
+        "editable": editable,
+        "reset_to": _reset_plan(actor, attempt)[1] if editable else None,
         "database": database,
         "tables": _tables(actor, attempt) if database == "ready" else {},
         "generation": attempt and environments.get(actor, attempt.ref.environment_uuid).generation,
@@ -152,21 +156,26 @@ def reset_database(actor, offering, assignment, generation, confirmed):
     attempt = _writable_attempt(actor, offering, assignment)
     env = environments.get(actor, attempt.ref.environment_uuid)
     with transaction.atomic():
+        attempts.hold_database(actor, attempt.ref.uuid)
         # сброс меняет базу так же, как запуск SQL: прежнее время отправки после срока не действует
         if risk := assignments.late_run_risk(actor, attempt.ref.uuid):
             if confirmed != risk:
                 raise LateRunUnconfirmed(risk)
             _drop_kept_time(actor, attempt, confirmed)
-        env_commands.reset(actor, env.uuid, generation, _reset_source(actor, attempt))
+        source, _ = _reset_plan(actor, attempt)
+        env_commands.reset(actor, env.uuid, generation, source)
 
 
-def _reset_source(actor, attempt):
+def _reset_plan(actor, attempt):
+    """Из чего соберётся новая база и что об этом сказать студенту."""
     snapshot = assignments.series_snapshot(actor, attempt.ref.uuid)
     if snapshot is None:
-        return TEMPLATE
+        return TEMPLATE, "start"
     ref = environments.snapshot_ref(actor, snapshot)
     # копия сверх квоты не приняла бы ни одного запроса, такую серию начинают с шаблона
-    return ref if ref.size <= settings.LEARNING_DB_QUOTA else TEMPLATE
+    if ref.size > settings.LEARNING_DB_QUOTA - RESTORE_MARGIN:
+        return TEMPLATE, "oversized"
+    return ref, "submission"
 
 
 def result(actor, offering, assignment, execution):
