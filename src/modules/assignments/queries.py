@@ -66,8 +66,11 @@ def series_snapshot(actor, attempt):
         raise NotFound("attempt not found")
     if row.assignment.series_id is None:
         return None
-    sent = Submission.objects.filter(attempt__user_id=row.user_id, attempt__environment_id=row.environment_id)
-    last = sent.order_by("-accepted_at", "-id").first()
+    return _last_snapshot(Submission.objects.filter(attempt__user_id=row.user_id), row.environment_id)
+
+
+def _last_snapshot(sent, environment):
+    last = sent.filter(attempt__environment_id=environment).order_by("-accepted_at", "-id").first()
     return _snapshot_of(last) if last else None
 
 

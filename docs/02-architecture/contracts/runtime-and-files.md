@@ -19,9 +19,10 @@
 | check_copy(snapshot) | workflow проверки: те же, что у create_check_copy | пока открыт блок, копия кластера проверок не подменяется; true, если копия начата позже готовности снимка, иначе просит новую | not_found | AC-010-09 |
 | create_check_copy(snapshot, run) | workflow проверки: владелец снимка или преподаватель с MFA | временная среда kind check из готового снимка; повтор с тем же run возвращает ту же среду | not_found, validation | AC-010-01, 05 |
 | drop_check_copy(environment) | только служба проверки от имени владельца копии | закрывает среду kind check (статус archived) и операцией `environments.drop` удаляет базу текущего поколения; повтор безопасен; недостроенная копия после закрытия не открывается | not_found | AC-010-05 |
-| archive_idle(environment, expected_version) | планировщик | готовая незамороженная база без активности дольше `ENVIRONMENT_IDLE_DAYS` получает статус archived и удаляется операцией `environments.drop`; какие базы очищать, решает workflow; восстановление базы серии из снимка добавит срез 2 | forbidden, not_found, conflict, version_conflict | AC-006-13, 14, 17 |
+| archive_idle(environment, expected_version, snapshot) | планировщик | готовая незамороженная база без активности дольше `ENVIRONMENT_IDLE_DAYS` получает статус archived и удаляется операцией `environments.drop`; с snapshot (готовый снимок этой же среды) восстановление идёт из него, без него из шаблона; что можно удалять, решает workflow | forbidden, not_found, conflict, version_conflict | AC-006-13, 14, 17 |
+| saved_state(environment, snapshot) | планировщик | SavedState(generation, since, size), если снимок описывает текущее поколение, пока в нём ничего не запускали после since; иначе пусто | forbidden | AC-006-14, 15 |
 | idle() | планировщик | (uuid, version) сред практики, которые пора очистить | forbidden | AC-006-13 |
-| resume(environment) | владелец | отмечает активность; архивную среду пересоздаёт из шаблона новым поколением | not_found | AC-006-13 |
+| resume(environment) | владелец | отмечает активность; архивную среду пересоздаёт новым поколением из сохранённого снимка или шаблона | not_found | AC-006-13 |
 | recreated(environment) | владелец | true, если текущее поколение создано вместо очищенного | not_found | AC-006-13 |
 | target(environment, expected_generation) | execution | EnvTarget: имя базы, номер поколения, движок; только для запуска SQL | not_found, conflict, version_conflict | AC-007-01, 06; AC-006-07 |
 | generation_target(generation) | execution | EnvTarget любого поколения своей среды, в том числе отсечённого; для сверки начатых запусков | not_found | AC-007-11 |
@@ -40,6 +41,7 @@
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | run(environment, expected_generation, sql, session, idempotency_key) | владелец через workflow, сервисная роль проверки (назначение `assessment` только над средой вида `check`) | ExecutionDTO: готовый результат или accepted | rate_limited, version_conflict, idempotency_mismatch, unavailable | AC-007-01, 02, 04, 05, 08, 09, 11, 13, 14, 15; AC-006-07 |
+| ran_since(generation, moment) | планировщик | был ли в поколении запуск после moment, без moment любой | forbidden | AC-006-15 |
 | key_is_used(idempotency_key) | workflow перед запуском после срока | да или нет: был ли уже запуск с этим ключом | | WORK-CR-010 |
 | get(execution) | автор запуска | статус и результат; при unknown сверка с runner | | AC-007-02, 06, 11 |
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |

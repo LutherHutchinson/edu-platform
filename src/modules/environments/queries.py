@@ -1,3 +1,4 @@
+from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.environments.access import idle_before, owned, require_scheduler
@@ -8,6 +9,7 @@ from modules.environments.contracts import (
     SNAPSHOT_READY,
     UNCHECKED,
     EnvTarget,
+    SavedState,
     TableRef,
     TemplateItem,
     TemplateRef,
@@ -63,6 +65,22 @@ def idle(actor):
         workspace__kind=PRACTICE, status=READY, frozen_by=None, last_activity_at__lt=idle_before()
     )
     return tuple(rows.order_by("last_activity_at").values_list("uuid", "version"))
+
+
+def saved_state(actor, environment, snapshot):
+    """Описывает ли снимок текущее поколение; были ли потом запуски, вызывающий узнаёт у execution."""
+    require_scheduler(actor)
+    snap = Snapshot.objects.filter(uuid=snapshot, environment__uuid=environment, status=SNAPSHOT_READY).first()
+    if snap is None:
+        return None
+    gen = EnvironmentGeneration.objects.get(
+        environment_id=snap.environment_id, number=F("environment__current_generation")
+    )
+    if gen.restored_from_id == snap.pk:
+        return SavedState(gen.uuid, None, snap.size)
+    if gen.number == snap.generation:
+        return SavedState(gen.uuid, snap.created_at, snap.size)
+    return None
 
 
 def recreated(actor, environment):

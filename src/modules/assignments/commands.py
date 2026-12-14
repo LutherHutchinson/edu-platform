@@ -7,7 +7,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
-from modules.assignments import submit
+from modules.assignments import queries, submit
 from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     CAP,
@@ -52,7 +52,7 @@ from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import PRACTICE
+from modules.environments.contracts import PRACTICE, TEMPLATE
 from modules.environments.exceptions import Busy as EnvironmentBusy
 from modules.environments.exceptions import Unavailable as EnvironmentUnavailable
 from modules.operations import commands as operations
@@ -406,13 +406,16 @@ def hold_database(actor, attempt):
 
 
 def hold_idle_database(actor, environment):
-    """Держит попытки с этой базой; True, если она принадлежит одиночному заданию без идущей отправки."""
+    """Держит попытки с этой базой и говорит, откуда её потом восстановить; пусто, если удалять нельзя."""
     _require_service(actor)
     _uuid(environment)
     mine = Attempt.objects.select_for_update(of=("self",)).filter(environment_id=environment).order_by("pk")
     rows = list(mine.values_list("status", "assignment__series"))
-    # базы серий пока не очищаются: их состояние негде взять заново
-    return bool(rows) and all(series is None and status != SUBMITTING for status, series in rows)
+    if not rows or any(status == SUBMITTING for status, _ in rows):
+        return None
+    if all(series is None for _, series in rows):
+        return TEMPLATE
+    return queries._last_snapshot(Submission.objects.all(), environment)
 
 
 def accept_submit(actor, attempt, expected_revision, idempotency_key):

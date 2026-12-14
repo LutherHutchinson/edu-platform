@@ -10,7 +10,7 @@ from people import actor
 from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
 from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
-from modules.environments.models import Environment, EnvironmentGeneration
+from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.operations.models import Operation
 from shared.actor import ActorContext, Role
 
@@ -151,3 +151,60 @@ def test_a_foreign_database_is_not_resumed():
 
     with pytest.raises(NotFound):
         commands.resume(actor(user=uuid4()), ref.uuid)
+
+
+def snapshot_of(ref, status="ready", generation=1):
+    return Snapshot.objects.create(
+        environment=row(ref),
+        generation=generation,
+        db_name=f"snap_{uuid4().hex[:16]}",
+        status=status,
+        size=1000,
+        token=uuid4(),
+    )
+
+
+# AC-006-14
+def test_an_archived_database_remembers_the_snapshot_it_comes_back_from():
+    who, ref = ready_env()
+    snap = snapshot_of(ref)
+
+    commands.archive_idle(service(), ref.uuid, row(ref).version, snap.uuid)
+    commands.resume(who, ref.uuid)
+
+    new = EnvironmentGeneration.objects.get(number=2)
+    assert (new.origin, new.restored_from) == ("snapshot", snap)
+    assert not queries.recreated(who, ref.uuid)
+
+
+@pytest.mark.parametrize("case", ["foreign", "preparing", "unknown"])
+def test_only_a_ready_snapshot_of_the_same_database_is_accepted(case):
+    _, ref = ready_env()
+    other = ready_env()[1]
+    uuid = {
+        "foreign": lambda: snapshot_of(other).uuid,
+        "preparing": lambda: snapshot_of(ref, status="preparing").uuid,
+        "unknown": uuid4,
+    }[case]()
+
+    with pytest.raises(NotFound):
+        commands.archive_idle(service(), ref.uuid, row(ref).version, uuid)
+
+    assert row(ref).status == "ready"
+
+
+def test_the_saved_state_belongs_to_the_generation_it_was_taken_from():
+    who, ref = ready_env()
+    snap = snapshot_of(ref)
+    first = EnvironmentGeneration.objects.get()
+
+    state = queries.saved_state(service(), ref.uuid, snap.uuid)
+
+    assert (state.generation, state.since, state.size) == (first.uuid, snap.created_at, 1000)
+    Environment.objects.filter(uuid=ref.uuid).update(current_generation=2)
+    EnvironmentGeneration.objects.create(environment=row(ref), number=2, db_name="env_other", db_role="env_other")
+    assert queries.saved_state(service(), ref.uuid, snap.uuid) is None
+    EnvironmentGeneration.objects.filter(number=2).update(origin="snapshot", restored_from=snap)
+    assert queries.saved_state(service(), ref.uuid, snap.uuid).since is None
+    with pytest.raises(Forbidden):
+        queries.saved_state(who, ref.uuid, snap.uuid)

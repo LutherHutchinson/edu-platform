@@ -184,21 +184,26 @@ def resume(actor, environment):
         if restored:
             data = {"generation": env.current_generation}
             audit.record(actor, "environment.restored", ObjectRef(ENVIRONMENT, env.uuid), "opened again", data)
-            _new_generation(actor, env, env.current_generation, origin=ARCHIVE)
+            _new_generation(actor, env, env.current_generation, env.archived_from, origin=ARCHIVE)
     return env.to_ref()
 
 
-def archive_idle(actor, environment, expected_version):
+def archive_idle(actor, environment, expected_version, snapshot=None):
     """Удаляет базу среды практики без активности; что можно удалять, решает вызывающий."""
     require_scheduler(actor)
     env = Environment.objects.select_related("workspace").filter(uuid=environment).first()
     if env is None or env.workspace.kind != PRACTICE:
         raise NotFound("environment is not available")
+    source = None
+    if snapshot is not None:
+        source = Snapshot.objects.filter(uuid=snapshot, environment=env, status=SNAPSHOT_READY).first()
+        if source is None:
+            raise NotFound("snapshot is not available")
     with transaction.atomic():
         # одним обновлением: запуск SQL и открытие страницы меняют ту же строку, побеждает кто-то один
         moved = Environment.objects.filter(
             pk=env.pk, version=expected_version, status=READY, frozen_by=None, last_activity_at__lt=idle_before()
-        ).update(status=ARCHIVED, version=F("version") + 1, updated_at=Now())
+        ).update(status=ARCHIVED, archived_from=source, version=F("version") + 1, updated_at=Now())
         env.refresh_from_db()
         if not moved:
             if env.version != expected_version:

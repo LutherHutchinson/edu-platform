@@ -1,6 +1,9 @@
+from django.db.models import Q
+
 from modules.environments import queries as environments
 from modules.execution import jobs
 from modules.execution.contracts import OPEN_STATUSES
+from modules.execution.exceptions import Forbidden
 from modules.execution.models import ExecutionJob
 from modules.execution.runner import RunnerUnavailable, client
 
@@ -16,6 +19,16 @@ def get(actor, execution):
 def key_is_used(actor, idempotency_key):
     """Запуск с этим ключом уже был: новый под ним не начнётся."""
     return ExecutionJob.objects.filter(actor_id=actor.user_uuid, idempotency_key=idempotency_key).exists()
+
+
+def ran_since(actor, generation, moment):
+    """Был ли в поколении запуск после moment; без moment любой. Незавершённый к этому времени тоже считается."""
+    if actor.user_uuid is not None or not actor.has_role("service"):
+        raise Forbidden("the query belongs to the scheduler")
+    jobs_in = ExecutionJob.objects.filter(generation_id=generation)
+    if moment is not None:
+        jobs_in = jobs_in.filter(Q(created_at__gt=moment) | Q(updated_at__gt=moment))
+    return jobs_in.exists()
 
 
 def _reconcile(actor, job):
