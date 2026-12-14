@@ -1,5 +1,7 @@
 """Вложения на страницах лекции (WORK-M1A-029, срез 3)."""
 
+from uuid import uuid4
+
 import pytest
 from assignment_support import content, make_course
 from course_support import enroll, interval, make_offering, make_teacher
@@ -123,6 +125,14 @@ def test_a_stale_form_with_other_files_is_refused_without_saving_them(author, co
 
     assert res.status_code == 409
     assert FileVersion.objects.count() == 1
+
+
+# AC-012-03
+def test_a_forged_mark_is_a_form_error_and_nothing_is_saved(author, course):
+    res = post(author, new_url(course), form(keep=[str(uuid4())], files=[upload()]))
+
+    assert res.status_code == 422
+    assert not Lecture.objects.exists() and not FileVersion.objects.exists()
 
 
 def student_stage(who, course):

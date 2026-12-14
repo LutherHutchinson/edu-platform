@@ -19,10 +19,6 @@ def open_lecture(actor, offering, lecture):
     return view
 
 
-def lecture_files(actor, offering, lecture):
-    return storage.get_versions(actor, open_lecture(actor, offering, lecture).files)
-
-
 def attachment_token(actor, offering, lecture, file):
     """Токен скачивания после тех же проверок, что и открытие лекции."""
     if file not in open_lecture(actor, offering, lecture).files:
