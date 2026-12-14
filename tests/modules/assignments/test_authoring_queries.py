@@ -83,3 +83,13 @@ def test_author_queries_refuse_others(who):
     for query, *args in calls:
         with pytest.raises(Forbidden):
             query(other, *args)
+
+
+def test_a_series_with_the_same_title_is_reused():
+    who, course = content(), make_course()
+
+    first = commands.create_series(who, course.uuid, "Неделя 1")
+    again = commands.create_series(who, course.uuid, " Неделя 1 ")
+
+    assert again.uuid == first.uuid
+    assert len(queries.list_series(who, course.uuid)) == 1

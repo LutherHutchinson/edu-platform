@@ -105,7 +105,7 @@ def _expected(expected):
     }:
         raise ValidationError("expected: columns, rows и необязательный column_types")
     columns, rows = expected["columns"], expected["rows"]
-    if not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c for c in columns):
+    if not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c and _clean(c) for c in columns):
         raise ValidationError("columns: непустой список имён")
     if not isinstance(rows, list) or len(rows) > MAX_ROWS:
         raise ValidationError(f"rows: список до {MAX_ROWS} строк")

@@ -185,3 +185,21 @@ def test_the_menu_offers_materials_to_the_author_only(author):
     assert re.search(r'href="/materials"[^>]*>', get(author, "/materials").content.decode())
     teacher = make_teacher(make_offering())
     assert 'href="/materials"' not in get(signed_in(teacher), "/teaching").content.decode()
+
+
+def test_a_taken_lecture_address_is_named(author, course):
+    post(author, new_url(course), form())
+
+    response = post(author, new_url(course), form(markdown="# Другая"))
+
+    assert response.status_code == 409 and "Адрес уже занят" in response.content.decode()
+    assert LectureVersion.objects.count() == 1
+
+
+def test_a_taken_article_address_is_named(author):
+    post(author, "/materials/articles/new", form(subject="", topic=""))
+
+    response = post(author, "/materials/articles/new", form(markdown="# Другая", subject="", topic=""))
+
+    assert response.status_code == 409 and "Адрес уже занят" in response.content.decode()
+    assert ReferenceArticleVersion.objects.count() == 1

@@ -4,7 +4,7 @@
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | assignment_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных заданий курса: первый заголовок условия, без него slug; условие не отдаётся; без uuids все задания курса | forbidden | WORK-M1A-018 |
-| create_series(course, title) | роль content с MFA | новая серия заданий курса | validation, forbidden, not_found | AC-010-11 |
+| create_series(course, title) | роль content с MFA | новая серия заданий курса; повтор с тем же названием отдаёт прежнюю | validation, forbidden, not_found | AC-010-11 |
 | create_assignment(course, series, series_position, slug, kind) | роль content с MFA | задание без версий; серия и позиция указываются вместе | validation, forbidden, not_found, conflict | AC-010-11 |
 | publish_version(assignment, statement, engine, template, max_score, max_attempts, expected_number) | роль content | неизменяемая AssignmentVersion; необязательный expected_number защищает от двух версий из одного действия | validation, version_conflict | AC-006-01; AC-010-11 |
 | list_series(course) | content с MFA | серии курса | forbidden, not_found | |

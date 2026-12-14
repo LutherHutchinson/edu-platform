@@ -27,9 +27,7 @@ def list_page(actor, course):
 
 
 def add_series(actor, course, title):
-    # повторная отправка формы не должна плодить одинаковые серии
-    if all(item.title != title.strip() for item in queries.list_series(actor, course)):
-        commands.create_series(actor, course, title)
+    commands.create_series(actor, course, title)
 
 
 def form_page(actor, course=None, assignment=None):

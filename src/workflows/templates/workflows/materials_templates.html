@@ -4,6 +4,7 @@
 {% block heading %}Шаблоны баз{% endblock %}
 {% block alerts %}
 {% if saved %}<p role="status">Шаблон сохранён, идёт пробная сборка базы.</p>{% endif %}
+{% if exists %}<p role="status">Шаблон с таким скриптом уже есть, новый не создавался.</p>{% endif %}
 {% endblock %}
 {% block content %}
 <div class="stack">

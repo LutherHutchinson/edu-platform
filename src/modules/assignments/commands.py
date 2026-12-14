@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
@@ -73,7 +73,13 @@ def create_series(actor, course, title):
     title = _text("title", title, TITLE_LIMIT)
     with transaction.atomic():
         courses.get_course(actor, course)
-        series = AssignmentSeries.objects.create(course_id=course, title=title)
+        with connection.cursor() as cur:
+            key = f"assignments.series:{course}:{title}"
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [key])
+        # серию нельзя удалить, повторная отправка формы не должна плодить одинаковые
+        series = AssignmentSeries.objects.filter(course_id=course, title=title).order_by("id").first()
+        if series is None:
+            series = AssignmentSeries.objects.create(course_id=course, title=title)
     return series.to_ref()
 
 

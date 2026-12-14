@@ -75,3 +75,13 @@ def test_others_get_nothing(who):
 
 def test_a_guest_is_sent_to_login(client):
     assert client.get(LIST).status_code == 302
+
+
+def test_the_same_script_again_says_the_template_exists(author):
+    post(author, NEW, form())
+
+    done = post(author, NEW, form(title="Другое"))
+
+    assert done["Location"] == f"{LIST}?exists=1"
+    page = get(author, done["Location"]).content.decode()
+    assert "уже есть" in page and "идёт пробная сборка" not in page

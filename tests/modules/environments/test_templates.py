@@ -228,3 +228,39 @@ def test_a_passed_template_is_not_rechecked():
     commands.check_template(author(), tpl.uuid)
 
     assert TemplateCheck.objects.get().status == "passed" and Operation.objects.count() == 1
+
+
+def test_a_script_that_never_ends_is_stopped_and_reported(monkeypatch):
+    monkeypatch.setattr(template_check, "TRIAL_LIMIT", 2, raising=False)
+    before = cluster_names()
+    create("SET statement_timeout = 0;\nSELECT pg_sleep(30);")
+
+    op = run_check()
+
+    item = queries.list_templates(author())[0]
+    assert (op.status, item.status) == ("succeeded", "failed")
+    assert "дольше" in item.error
+    assert cluster_names() == before
+
+
+@pytest.mark.parametrize("copy", ["COPY t TO STDOUT;", "COPY t FROM STDIN;"], ids=["to_stdout", "from_stdin"])
+def test_copy_through_the_client_is_a_script_error(copy):
+    before = cluster_names()
+    create(f"CREATE TABLE t (id int);\n{copy}")
+
+    op = run_check()
+
+    item = queries.list_templates(author())[0]
+    assert (op.status, item.status) == ("succeeded", "failed")
+    assert "COPY" in item.error
+    assert cluster_names() == before
+
+
+def test_a_script_cannot_make_its_database_undroppable():
+    before = cluster_names()
+    create("DO $$BEGIN EXECUTE format('ALTER DATABASE %I IS_TEMPLATE true', current_database()); END$$;")
+
+    op = run_check()
+
+    assert (op.status, queries.list_templates(author())[0].status) == ("succeeded", "passed")
+    assert cluster_names() == before

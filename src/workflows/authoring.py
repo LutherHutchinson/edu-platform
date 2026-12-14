@@ -4,7 +4,7 @@ import hashlib
 
 from modules.courses import queries as courses
 from modules.knowledge import commands, queries
-from modules.knowledge.exceptions import ValidationError, VersionConflict
+from modules.knowledge.exceptions import Conflict, ValidationError, VersionConflict
 
 
 def home_page(actor):
@@ -54,8 +54,10 @@ def publish_lecture(actor, page):
         return commands.load_lecture(actor, course, slug, text, [], _checksum(text), expected).uuid
     except VersionConflict:
         for item in queries.list_lectures(actor, course):
-            if item.slug == slug and queries.lecture_source(actor, item.uuid).markdown == text:
-                return item.uuid
+            if item.slug == slug:
+                if queries.lecture_source(actor, item.uuid).markdown == text:
+                    return item.uuid
+                _refuse_taken(page)
         raise
 
 
@@ -72,7 +74,14 @@ def publish_article(actor, page):
                 found = queries.article_source(actor, item.uuid)
                 if (found.markdown, found.subject, found.topic) == (text, subject, topic):
                     return item.uuid
+                _refuse_taken(page)
         raise
+
+
+def _refuse_taken(page):
+    # форма нового материала: версия ни при чём, занят адрес
+    if not page["source"]:
+        raise Conflict("Адрес уже занят другим материалом, выберите другой.")
 
 
 def _form(course, source, form):

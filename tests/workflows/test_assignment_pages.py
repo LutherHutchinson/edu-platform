@@ -41,6 +41,13 @@ def criteria_file(data=None, raw=None):
     return SimpleUploadedFile("criteria.json", body, content_type="application/json")
 
 
+def criteria_with_column(name):
+    """name уже записан JSON-экранированием."""
+    head = '{"criteria": [{"key": "a", "weight": 1, "title": "t"}], '
+    test = '"tests": {"a": {"query": "SELECT 1", "expected": {"columns": ["' + name + '"], "rows": []}}}}'
+    return (head + test).encode()
+
+
 @pytest.fixture
 def course():
     return make_course()
@@ -146,8 +153,10 @@ def test_an_assignment_without_criteria_is_marked_as_manual(author, course, tpl)
         (b"\xff\xfe", "UTF-8"),
         (b" " * 500_001, "500 КБ"),
         (b'{"criteria": [{"key": "a", "weight": 1, "title": "t"}], "tests": {}}', "тесты: ровно"),
+        (criteria_with_column("\\u0000"), "columns"),
+        (criteria_with_column("\\ud800"), "columns"),
     ],
-    ids=["syntax", "not_object", "empty", "nan", "deep", "encoding", "big", "no_tests"],
+    ids=["syntax", "not_object", "empty", "nan", "deep", "encoding", "big", "no_tests", "nul_column", "surrogate"],
 )
 def test_a_bad_criteria_file_publishes_nothing(author, course, tpl, body, message):
     response = post(author, new_url(course), form(tpl, criteria=criteria_file(raw=body)))

@@ -35,6 +35,7 @@ GRADE_REFUSALS = {
 PUBLISH_REFUSALS = {
     "validation": None,
     "version_conflict": "Материал уже изменили. Скопируйте свой текст и откройте страницу заново.",
+    "conflict": None,
 }
 ASSIGNMENT_REFUSALS = {
     "validation": None,
@@ -381,7 +382,8 @@ def edit_article(request, article):
 @require_GET
 def materials_templates(request):
     def build(actor):
-        return templating.list_page(actor) | {"saved": "saved" in request.GET}
+        flags = {"saved": "saved" in request.GET, "exists": "exists" in request.GET}
+        return templating.list_page(actor) | flags
 
     return _student_page(request, "workflows/materials_templates.html", build)
 
@@ -399,8 +401,8 @@ def new_template(request):
             raise PermissionDenied
         if request.method == "POST":
             try:
-                templating.create(actor, form["title"], form["script"])
-                return redirect(reverse("workflows:materials_templates") + "?saved=1")
+                done = "saved" if templating.create(actor, form["title"], form["script"]) else "exists"
+                return redirect(f"{reverse('workflows:materials_templates')}?{done}=1")
             except AppError as err:
                 if err.code != "validation":
                     raise
@@ -508,13 +510,9 @@ def _material_form(request, build, publish, done):
                 if err.code not in PUBLISH_REFUSALS:
                     raise
                 page["error"] = PUBLISH_REFUSALS[err.code] or str(err)
-                status = 409 if err.code == "version_conflict" else 422
+                status = 422 if err.code == "validation" else 409
     except AppError as err:
-        if err.code == "unauthenticated":
-            return redirect("identity:login")
-        if err.code == "forbidden":
-            raise PermissionDenied from err
-        raise Http404 from err
+        return _refusal(err)
     return render(request, "workflows/material_form.html", page, status=status)
 
 

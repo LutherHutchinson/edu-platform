@@ -14,7 +14,9 @@ def list_page(actor):
 
 
 def create(actor, title, script):
-    commands.create_template(actor, title, POSTGRESQL, script)
+    """False, если шаблон с этим скриптом уже был и новый не создавался."""
+    before = {item.uuid for item in queries.list_templates(actor)}
+    return commands.create_template(actor, title, POSTGRESQL, script).uuid not in before
 
 
 def recheck(actor, template):
