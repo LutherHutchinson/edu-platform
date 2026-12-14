@@ -70,7 +70,8 @@ def test_only_the_five_nearest_are_shown(stage):
     for day in range(1, 8):
         practice(stage, f"Работа {day}", days=day)
 
-    html = main(stage[3])
+    # календарь недели показывает все сроки, лимит в пять касается остальной страницы
+    html = re.sub(r'<section class="week".*?</section>', "", main(stage[3]), flags=re.S)
 
     assert "Работа 5" in html
     assert "Работа 6" not in html
