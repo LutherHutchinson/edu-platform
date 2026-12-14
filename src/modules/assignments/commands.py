@@ -31,6 +31,7 @@ from modules.assignments.exceptions import (
     IdempotencyMismatch,
     LateRunRiskChanged,
     NotFound,
+    SubmissionPending,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -388,6 +389,20 @@ def drop_submit_time(actor, attempt, confirmed):
             data = {"accepted_at": kept.submit_accepted_at.isoformat()}
             ref = ObjectRef(ATTEMPT, kept.uuid)
             audit.record(actor, "assignment.submit_time_dropped", ref, "запуск SQL после срока", data)
+
+
+def hold_database(actor, attempt):
+    """Держит попытки с этой базой до конца транзакции вызывающего, чтобы её не сменили посреди отправки."""
+    row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid).first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("attempt not found")
+    # порядок по pk тот же, что в drop_submit_time, иначе взаимная блокировка
+    mine = Attempt.objects.select_for_update().filter(user_id=row.user_id, environment_id=row.environment_id)
+    statuses = {a.pk: a.status for a in mine.order_by("pk")}
+    if SUBMITTING in statuses.values():
+        raise SubmissionPending("a submission with this database is not finished")
+    if statuses[row.pk] != IN_PROGRESS:
+        raise Conflict("attempt does not accept answers")
 
 
 def accept_submit(actor, attempt, expected_revision, idempotency_key):

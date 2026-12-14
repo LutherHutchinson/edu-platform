@@ -191,6 +191,8 @@ SNAPSHOTS = {
     "hold_s": float(os.environ.get("SNAPSHOT_HOLD_S", "900")),
 }
 
+# база сверх квоты не принимает запросы до сброса; меньше предела снимка, чтобы её можно было отправить
+LEARNING_DB_QUOTA = int(os.environ.get("LEARNING_DB_QUOTA_MB", "50")) * 1024 * 1024
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:55430")
 RUNNER_CAPABILITY_KEY = secret("RUNNER_CAPABILITY_KEY")
 # второй runner смотрит только в кластер проверок, ключ свой: токен студенческого к нему не подходит

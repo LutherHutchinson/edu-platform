@@ -11,6 +11,8 @@ MAX_DRAIN = 10_000_000
 DB_NAME = re.compile(r"env_[0-9a-f]{16}")
 FIELDS = {"execution_id", "db_name", "generation", "engine", "engine_version", "mode", "sql", "limits", "wait_ms"}
 LIMITS = {"timeout_ms", "max_rows", "max_bytes"}
+# без квоты идут проверочные копии
+QUOTA = "max_db_bytes"
 SESSION = re.compile(r"/v1/sessions/([0-9a-f-]{36})")
 PATH = re.compile(r"/v1/executions/([0-9a-f-]{36})(/cancel)?")
 
@@ -239,7 +241,7 @@ def _parse(raw):
             and data["sql"]
             and _int(data["wait_ms"], 0)
             and isinstance(data["limits"], dict)
-            and set(data["limits"]) == LIMITS
+            and set(data["limits"]) - {QUOTA} == LIMITS
             and all(_int(v, 1) for v in data["limits"].values())
             and (data["mode"] == "statement" or _canonical(data.get("session_id")))
         )

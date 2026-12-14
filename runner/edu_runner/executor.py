@@ -5,6 +5,7 @@ import math
 import select
 import threading
 from collections import OrderedDict
+from contextlib import nullcontext
 from decimal import Decimal
 
 import psycopg
@@ -24,6 +25,8 @@ CEILINGS = {"timeout_ms": 30_000, "max_rows": 10_000, "max_bytes": 5_000_000}
 CONNECT_WAIT = 7.0
 COPY_STATUSES = (pq.ExecStatus.COPY_IN, pq.ExecStatus.COPY_OUT, pq.ExecStatus.COPY_BOTH)
 COPY_REFUSED = {"code": "0A000", "message": "COPY is not supported"}
+# имена с pg_catalog: студент может подменить search_path и завести свои функции
+DB_SIZE = "SELECT pg_catalog.pg_database_size(pg_catalog.current_database())"
 
 
 class _Run:
@@ -78,7 +81,7 @@ class Executor:
 
     def start(self, req):
         """Full при исчерпанном лимите, SessionError при недоступной сессии; тогда ничего не запущено."""
-        limits = {k: min(v, self._ceilings[k]) for k, v in req["limits"].items()}
+        limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
         run = _Run({**req, "limits": limits})
         with self._lock:
             if len(self._runs) >= self._max_running:
@@ -150,6 +153,9 @@ class Executor:
 
     def _execute(self, run):
         if run.session:
+            if refusal := self._quota_refusal(run):
+                self.sessions.release(run.session)
+                return refusal
             kind, outcome = self._go(run, run.session.conn)
             if kind == "lost":
                 self.sessions.lose(run.session)
@@ -161,7 +167,23 @@ class Executor:
         except psycopg.Error:
             return "infra_error", UNAVAILABLE, None, True
         with conn:
-            return self._go(run, conn)[1]
+            return self._quota_refusal(run, conn) or self._go(run, conn)[1]
+
+    def _quota_refusal(self, run, conn=None):
+        """Исход без отправки SQL, если база больше квоты или её размер не узнать; иначе None."""
+        quota = run.req["limits"].get("max_db_bytes")
+        if quota is None:
+            return None
+        try:
+            # в сессии отдельное соединение: запрос в её транзакции взял бы снимок раньше команды студента
+            with nullcontext(conn) if conn else self._cluster.connect(run.req["db_name"]) as own:
+                size = own.execute(DB_SIZE).fetchone()[0]
+        except psycopg.Error:
+            return "infra_error", UNAVAILABLE, None, True
+        if size <= quota:
+            return None
+        message = f"База занимает {_mb(size)} МБ, квота {_mb(quota)} МБ"
+        return "sql_error", {"code": "quota_exceeded", "message": message}, None, True
 
     def _go(self, run, conn):
         """Запись pid до отправки SQL; отмена, пришедшая раньше, снимает отправку совсем."""
@@ -263,6 +285,10 @@ def _read(conn, sql, limits):
     if code == "" or code.startswith(("08", "57P")):
         return "lost", None, None, out.risky
     return "infra_error" if _server_fault(code) else "sql_error", error, None, out.risky
+
+
+def _mb(size):
+    return math.ceil(size / 1024 / 1024)
 
 
 def _server_fault(code):

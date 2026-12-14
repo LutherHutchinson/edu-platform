@@ -18,6 +18,12 @@ START_REFUSALS = {
     "closed": "Доступ к заданию закрыт",
     "attempts_exhausted": "Попытки закончились",
 }
+RESET_REFUSALS = {
+    "closed": START_REFUSALS["closed"],
+    "conflict": "Эта попытка уже отправлена или база пока занята. Обновите страницу и попробуйте ещё раз.",
+    "version_conflict": "База задания уже обновилась. Обновите страницу.",
+    "submission_pending": "Пока работа с этой базой отправляется, сбросить её нельзя.",
+}
 RUN_REFUSALS = {
     "closed": "Доступ к заданию закрыт",
     "conflict": "Эта попытка уже отправлена или база пока не готова. Обновите страницу.",
@@ -195,6 +201,28 @@ def start(request, offering, assignment):
             raise Http404 from err
         page = practices.practice_page(actor, offering, assignment)
         page["error"] = START_REFUSALS.get(err.code, "Не удалось начать задание, попробуйте ещё раз")
+        return render(request, "workflows/practice.html", page, status=409)
+    return redirect("workflows:practice", offering, assignment)
+
+
+@require_POST
+def reset(request, offering, assignment):
+    value = request.POST.get("generation", "")
+    # не число и слишком длинное значение отклоняются как чужое поколение
+    generation = int(value) if value.isdecimal() and len(value) < 10 else 0
+    try:
+        actor = accounts.get_actor(request.session)
+        practices.reset_database(actor, offering, assignment, generation, request.POST.get("confirm_late"))
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code in ("not_found", "forbidden"):
+            raise Http404 from err
+        page = practices.practice_page(actor, offering, assignment)
+        if isinstance(err, practices.LateRunUnconfirmed):
+            page["late_reset"] = err.risk
+        else:
+            page["error"] = RESET_REFUSALS.get(err.code, "Не удалось сбросить базу, попробуйте ещё раз")
         return render(request, "workflows/practice.html", page, status=409)
     return redirect("workflows:practice", offering, assignment)
 

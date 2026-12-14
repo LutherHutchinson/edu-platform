@@ -264,3 +264,15 @@ def test_a_script_cannot_make_its_database_undroppable():
 
     assert (op.status, queries.list_templates(author())[0].status) == ("succeeded", "passed")
     assert cluster_names() == before
+
+
+def test_a_script_that_fills_the_database_over_quota_fails_the_check(settings):
+    settings.LEARNING_DB_QUOTA = 1_000_000
+    before = cluster_names()
+    create()
+
+    run_check()
+
+    item = queries.list_templates(author())[0]
+    assert item.status == "failed" and "квота 1 МБ" in item.error
+    assert cluster_names() == before

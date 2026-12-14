@@ -58,6 +58,19 @@ def late_run_risk(actor, attempt):
     return submit.worst_risk(actor, rows, now)
 
 
+def series_snapshot(actor, attempt):
+    """Снимок последней принятой отправки серии с этой базой; None вне серии и пока отправок нет."""
+    mine = Attempt.objects.select_related("assignment").filter(uuid=attempt, user_id=actor.user_uuid)
+    row = mine.first()
+    if row is None or actor.user_uuid is None:
+        raise NotFound("attempt not found")
+    if row.assignment.series_id is None:
+        return None
+    sent = Submission.objects.filter(attempt__user_id=row.user_id, attempt__environment_id=row.environment_id)
+    last = sent.order_by("-accepted_at", "-id").first()
+    return _snapshot_of(last) if last else None
+
+
 def review_queue(actor, offering, assignment=None, page=1):
     """Отправки потока от студентов области преподавателя, новые сверху."""
     if type(page) is not int or not 1 <= page <= MAX_PAGE:

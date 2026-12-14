@@ -2465,3 +2465,25 @@ body.special {
   margin: 0;
   font-size: 14px;
 }
+
+.reset {
+  margin-top: 14px;
+}
+
+.reset summary {
+  display: inline-block;
+  padding: 10px 16px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  font: 600 14px/1.3 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  list-style: none;
+}
+
+.reset summary::-webkit-details-marker {
+  display: none;
+}
+
+.reset[open] summary {
+  margin-bottom: 14px;
+}

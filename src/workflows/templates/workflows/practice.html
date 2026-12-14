@@ -30,6 +30,7 @@
           {% else %}
             {% include "workflows/practice_state.html" %}
           {% endif %}
+          {% if editable and database != "preparing" %}{% include "workflows/practice_reset.html" %}{% endif %}
         </div>
       </section>
     {% endif %}
