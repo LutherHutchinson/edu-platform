@@ -8,6 +8,6 @@
     {% csrf_token %}
     <input type="hidden" name="generation" value="{{ generation }}">
     {% if late_reset %}<input type="hidden" name="confirm_late" value="{{ late_reset }}">{% endif %}
-    <button type="submit" class="quiet">Да, сбросить</button>
+    <button type="submit">Да, сбросить</button>
   </form>
 </details>
