@@ -242,13 +242,13 @@ items:
   title: Хранилище и артефакты
   depends_on:
   - WORK-M0-009
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-029 - WORK-FR-012
 - id: WORK-M1A-030
   title: Остатки сред и отправки
   depends_on:
   - WORK-M1A-029
-  status: blocked
+  status: ready
   acceptance: Паспорт WORK-M1A-030 - архивация и восстановление среды (AC-006-13..17), режим Session (AC-009-22)
 - id: WORK-M3-001
   title: Технические метрики
