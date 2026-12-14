@@ -12,8 +12,10 @@ from django.utils import timezone
 from web import get, post, signed_in
 
 from modules.assignments import commands as attempts
+from modules.assignments.exceptions import Conflict
 from modules.assignments.models import Attempt
 from modules.environments import commands as env_commands
+from modules.environments import queries as environments
 from modules.environments.contracts import READY
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import provisioner, role_password
@@ -145,3 +147,42 @@ def test_the_real_database_is_dropped_and_built_again(clean_cluster):  # noqa: F
 
     new = EnvironmentGeneration.objects.get(number=2).db_name
     assert new != old and sql(new, "SELECT id FROM field") == [(1,)]
+
+
+# AC-009-20, 21
+def test_the_job_keeps_a_database_with_a_kept_submission_time():
+    started()
+    Attempt.objects.update(submit_accepted_at=timezone.now() - timedelta(days=15), submit_content_hash="a" * 64)
+
+    archiving.archive_idle()
+
+    assert status() == "ready"
+
+
+def test_a_submission_is_not_accepted_over_an_archived_database(settings):
+    settings.SUBMIT_WITH_DB_ENABLED = True
+    stage = started()
+    attempt = Attempt.objects.get()
+    attempts.save_answer(stage.student, attempt.uuid, "sql", "SELECT 1", None)
+    archiving.archive_idle()
+
+    with pytest.raises(Conflict):
+        attempts.accept_submit(stage.student, attempt.uuid, 1, "key-1")
+
+    assert Attempt.objects.get().status == "in_progress"
+
+
+@pytest.mark.usefixtures("clean_cluster")
+def test_the_recreation_notice_is_gone_after_the_first_run(serve):
+    stage = started()
+    client = signed_in(stage.student)
+    archiving.archive_idle()
+    get(client, url(stage))
+    box = environments.get(stage.student, Attempt.objects.get().environment_id)
+    run_provision(box, 2)
+    serve()
+
+    assert "создана заново" in get(client, url(stage)).content.decode()
+    post(client, url(stage, "/run"), {"sql": "SELECT 1", "revision": "", "key": str(uuid4())})
+
+    assert "создана заново" not in get(client, url(stage)).content.decode()

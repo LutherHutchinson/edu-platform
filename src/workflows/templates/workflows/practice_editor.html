@@ -6,6 +6,7 @@
   {% if editable and submission_enabled %}
     <input type="hidden" name="attempt" value="{{ attempt.ref.uuid }}">
     <input type="hidden" name="submit_key" value="{{ submit_key }}">
+    <input type="hidden" name="generation" value="{{ generation }}">
   {% endif %}
   <label for="sql">SQL-запрос</label>
   <textarea id="sql" name="sql" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"{% if not editable %} readonly{% endif %}>

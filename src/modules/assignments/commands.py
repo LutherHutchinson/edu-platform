@@ -53,7 +53,7 @@ from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import PRACTICE, TEMPLATE
+from modules.environments.contracts import ARCHIVED, PRACTICE, TEMPLATE
 from modules.environments.exceptions import Busy as EnvironmentBusy
 from modules.environments.exceptions import Unavailable as EnvironmentUnavailable
 from modules.environments.exceptions import VersionConflict as GenerationChanged
@@ -413,10 +413,11 @@ def hold_idle_database(actor, environment):
     _require_service(actor)
     _uuid(environment)
     mine = Attempt.objects.select_for_update(of=("self",)).filter(environment_id=environment).order_by("pk")
-    rows = list(mine.values_list("status", "assignment__series"))
-    if not rows or any(status == SUBMITTING for status, _ in rows):
+    rows = list(mine.values_list("status", "assignment__series", "submit_accepted_at"))
+    # сохранённое после сбоя платформы время отправки относится к нынешней базе, пересоздавать её нельзя
+    if not rows or any(status == SUBMITTING or (status == IN_PROGRESS and kept) for status, _, kept in rows):
         return None
-    if all(series is None for _, series in rows):
+    if all(series is None for _, series, _ in rows):
         return TEMPLATE
     return queries._last_snapshot(Submission.objects.all(), environment)
 
@@ -468,6 +469,9 @@ def _accept(actor, attempt, expected_revision, idempotency_key, released):
             return _replay(actor, row, idempotency_key, payload)
         if revision != expected_revision:
             raise VersionConflict("draft was changed")
+        # под замком попытки: очистка берёт его же, и её результат уже виден
+        if environments.get(actor, row.environment_id).status == ARCHIVED:
+            raise Conflict("database was cleaned up")
         now = timezone.now()
         # после сбоя платформы и при том же черновике считается первый принятый запрос (AC-009-20, 21)
         kept = row.submit_accepted_at is not None and row.submit_content_hash == digest

@@ -64,6 +64,7 @@ BAD_REQUEST = "Не получилось выполнить действие, п
 SESSION_GONE = "Сессия закрыта, незавершённая транзакция отменена. Запрос не выполнен."
 SESSION_REFUSALS = {
     "closed": START_REFUSALS["closed"],
+    "submission_pending": RUN_REFUSALS["submission_pending"],
     "conflict": "В сессии ещё выполняется запрос или база изменилась. Обновите страницу.",
     "rate_limited": "Свободных сессий сейчас нет, попробуйте позже. Запросы без сессии работают.",
     "unavailable": "Учебный сервер недоступен, попробуйте позже.",
@@ -391,7 +392,8 @@ def submit(request, offering, assignment):
         if not sql.strip():
             error = "Введите запрос"
         else:
-            practices.submit(actor, offering, assignment, attempt, sql, revision, request.POST.get("submit_key", ""))
+            key, generation = request.POST.get("submit_key", ""), request.POST.get("generation")
+            practices.submit(actor, offering, assignment, attempt, sql, revision, key, generation)
             return HttpResponse(headers={"HX-Refresh": "true"})
     except ValueError:
         error = BAD_REQUEST
