@@ -230,13 +230,13 @@ items:
   depends_on:
   - WORK-M1A-010
   - WORK-M1A-014
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-027 - автор контента публикует без консоли, преподаватель открывает группе и задаёт сроки; часть WORK-FR-005
 - id: WORK-M1A-028
   title: Квота объёма учебной базы
   depends_on:
   - WORK-M1A-012
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-028 - AC-006-09, большая база не останавливает копирование в кластер проверок
 - id: WORK-M1A-029
   title: Хранилище и артефакты
