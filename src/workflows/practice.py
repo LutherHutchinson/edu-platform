@@ -24,7 +24,7 @@ from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import PROVISIONING, READY, RESETTING, TEMPLATE
+from modules.environments.contracts import ARCHIVED, PROVISIONING, READY, RESETTING, TEMPLATE
 from modules.execution import commands as executions
 from modules.execution import queries as execution_results
 from modules.execution.contracts import input_error
@@ -54,8 +54,12 @@ def practice_page(actor, offering, assignment):
     used = attempt.ref.number if attempt else 0
     # незавершённую попытку продолжают, новую дают только после отправленной
     fresh = attempt is None or attempt.ref.status == SUBMITTED
-    database = attempt and _database(actor, attempt)
     editable = is_open and attempt is not None and attempt.ref.status == IN_PROGRESS
+    # до чтения состояния: очищенная база начинает создаваться заново с этого открытия
+    if editable:
+        env_commands.resume(actor, attempt.ref.environment_uuid)
+    database = attempt and _database(actor, attempt)
+    session = _current_session(actor, attempt) if editable and database == "ready" else None
     return {
         "offering": offering,
         "assignment": assignment,
@@ -71,9 +75,12 @@ def practice_page(actor, offering, assignment):
         "editable": editable,
         "reset_to": _reset_plan(actor, attempt)[1] if editable else None,
         "database": database,
+        "recreated": editable and environments.recreated(actor, attempt.ref.environment_uuid),
         "tables": _tables(actor, attempt) if database == "ready" else {},
         "generation": attempt and environments.get(actor, attempt.ref.environment_uuid).generation,
         "run_key": uuid4(),
+        "session": session,
+        "session_ttl": settings.EXECUTION["session_ttl"],
         "submit_key": uuid4(),
         "submission_enabled": submission_enabled(),
         "submission": _submission(actor, offering, assignment, attempt) if attempt else None,
@@ -83,6 +90,24 @@ def practice_page(actor, offering, assignment):
 def _tables(actor, attempt):
     refs = environments.catalog(actor, attempt.ref.environment_uuid)
     return {ref.name: list(ref.columns) for ref in refs}
+
+
+def _current_session(actor, attempt):
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    return execution_results.current_session(actor, env.uuid, env.generation)
+
+
+def open_session(actor, offering, assignment):
+    attempt = _writable_attempt(actor, offering, assignment)
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    # повторное нажатие и вторая вкладка получают ту же сессию: соединений в кластере мало
+    current = _current_session(actor, attempt)
+    return current or executions.open_session(actor, env.uuid, env.generation)
+
+
+def close_session(actor, offering, assignment, session):
+    _own_attempt(actor, offering, assignment)
+    executions.close_session(actor, session)
 
 
 def database_state(actor, offering, assignment):
@@ -141,14 +166,14 @@ def _drop_kept_time(actor, attempt, confirmed):
         raise LateRunUnconfirmed(err.risk) from err
 
 
-def run_sql(actor, offering, assignment, sql, key):
+def run_sql(actor, offering, assignment, sql, key, session=None):
     # execution сроков не знает, доступ проверяется здесь
     attempt = _writable_attempt(actor, offering, assignment)
     # время могли сохранить снова, пока готовился запуск
     if risk := assignments.late_run_risk(actor, attempt.ref.uuid):
         raise LateRunUnconfirmed(risk)
     env = environments.get(actor, attempt.ref.environment_uuid)
-    return executions.run(actor, env.uuid, env.generation, sql, None, key)
+    return executions.run(actor, env.uuid, env.generation, sql, session, key)
 
 
 def reset_database(actor, offering, assignment, generation, confirmed):
@@ -194,6 +219,9 @@ def submit(actor, offering, assignment, attempt_uuid, sql, revision, key):
         raise Conflict("attempt has changed")
     if not submission_enabled():
         raise Unavailable("submission is not enabled")
+    # страница открыта с тех пор, как базу очистили: в отправку попала бы пустая
+    if environments.get(actor, attempt.ref.environment_uuid).status == ARCHIVED:
+        raise Conflict("database was cleaned up")
     attempts.submit_answer(actor, attempt_uuid, SLOT, sql, revision, key)
 
 

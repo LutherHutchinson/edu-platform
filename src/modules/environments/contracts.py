@@ -81,6 +81,15 @@ class SnapshotRef:
 
 
 @dataclass(frozen=True)
+class SavedState:
+    """Снимок описывает поколение, пока в нём ничего не запускали после since; since пусто, если не запускали вовсе."""
+
+    generation: UUID
+    since: datetime | None
+    size: int
+
+
+@dataclass(frozen=True)
 class EnvTarget:
     """Адрес поколения для модуля execution; единственное место, где имя базы покидает environments."""
 

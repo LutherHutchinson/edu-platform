@@ -1,15 +1,29 @@
-from modules.environments.access import owned
+import psycopg
+from django.db.models import F
+from django.db.models.functions import Now
+
+from modules.environments.access import idle_before, owned, require_scheduler
 from modules.environments.contracts import (
+    ARCHIVE,
+    PRACTICE,
     READY,
     SNAPSHOT_READY,
     UNCHECKED,
     EnvTarget,
+    SavedState,
     TableRef,
     TemplateItem,
     TemplateRef,
 )
-from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
-from modules.environments.models import EnvironmentCatalog, EnvironmentGeneration, EnvironmentTemplate, Snapshot
+from modules.environments.exceptions import Conflict, Forbidden, NotFound, Unavailable, VersionConflict
+from modules.environments.models import (
+    Environment,
+    EnvironmentCatalog,
+    EnvironmentGeneration,
+    EnvironmentTemplate,
+    Snapshot,
+)
+from modules.environments.provisioner import provisioner
 
 
 def get(actor, environment):
@@ -28,13 +42,66 @@ def catalog(actor, environment):
 def target(actor, environment, expected_generation):
     """Адрес поколения только для execution; поколение должно быть текущим, среда готовой."""
     env = owned(actor, environment)
+    _require_usable(env, expected_generation)
+    # запуск SQL отмечает активность тем же условным обновлением, которое проверяет очистка
+    usable = Environment.objects.filter(pk=env.pk, status=READY, frozen_by=None, current_generation=expected_generation)
+    if not usable.update(last_activity_at=Now()):
+        _require_usable(owned(actor, environment), expected_generation)
+        raise Conflict("environment is not ready")
+    return _target(EnvironmentGeneration.objects.get(environment=env, number=expected_generation), env)
+
+
+def _require_usable(env, expected_generation):
     if env.status != READY:
         raise Conflict("environment is not ready")
     if env.frozen_by is not None:
         raise Conflict("environment is frozen")
     if env.current_generation != expected_generation:
         raise VersionConflict("generation is not current")
-    return _target(EnvironmentGeneration.objects.get(environment=env, number=expected_generation), env)
+
+
+def idle(actor):
+    """(uuid, version) сред практики, которые пора очистить."""
+    require_scheduler(actor)
+    rows = Environment.objects.filter(
+        workspace__kind=PRACTICE, status=READY, frozen_by=None, last_activity_at__lt=idle_before()
+    )
+    return tuple(rows.order_by("last_activity_at").values_list("uuid", "version"))
+
+
+def has_open_transaction(actor, environment, expected_generation):
+    """Незавершённая транзакция в любом соединении роли среды."""
+    env = owned(actor, environment)
+    if env.current_generation != expected_generation:
+        raise VersionConflict("generation is not current")
+    name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
+    try:
+        return provisioner.open_transaction(name)
+    except psycopg.Error as err:
+        raise Unavailable("cluster is not available") from err
+
+
+def saved_state(actor, environment, snapshot):
+    """Описывает ли снимок текущее поколение; были ли потом запуски, вызывающий узнаёт у execution."""
+    require_scheduler(actor)
+    snap = Snapshot.objects.filter(uuid=snapshot, environment__uuid=environment, status=SNAPSHOT_READY).first()
+    if snap is None:
+        return None
+    gen = EnvironmentGeneration.objects.get(
+        environment_id=snap.environment_id, number=F("environment__current_generation")
+    )
+    if gen.restored_from_id == snap.pk:
+        return SavedState(gen.uuid, None, snap.size)
+    if gen.number == snap.generation:
+        return SavedState(gen.uuid, snap.created_at, snap.size)
+    return None
+
+
+def recreated(actor, environment):
+    """True, если текущее поколение создано вместо очищенного."""
+    env = owned(actor, environment)
+    current = EnvironmentGeneration.objects.filter(environment=env, number=env.current_generation)
+    return current.filter(origin=ARCHIVE).exists()
 
 
 def generation_target(actor, generation):

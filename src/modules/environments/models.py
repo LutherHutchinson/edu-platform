@@ -95,6 +95,8 @@ class Environment(models.Model):
     current_generation = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=16, default=PROVISIONING)
     last_activity_at = models.DateTimeField(null=True)
+    # из какого снимка восстанавливать очищенную базу; пусто значит из шаблона
+    archived_from = models.ForeignKey("Snapshot", null=True, on_delete=models.PROTECT, related_name="+")
     # токен заморозки на время снимка: чужой токен заморозку не снимает
     frozen_by = models.UUIDField(null=True)
     frozen_at = models.DateTimeField(null=True)

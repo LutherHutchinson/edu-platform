@@ -12,11 +12,7 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 # сброс пароля вне WORK-M0-009, перевод вне WORK-M1A-006
 DEFERRED = {
     # environments: снимки и архивация в следующих задачах
-    "archive_idle",
     "check_quota",
-    "save_script",
-    # execution: команды появляются срезами WORK-M1A-013
-    "has_open_transaction",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}

@@ -50,6 +50,12 @@ urlpatterns = [
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/state", views.state, name="practice_state"),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/draft", views.draft, name="practice_draft"),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/run", views.run, name="practice_run"),
+    path("my/courses/<uuid:offering>/practices/<uuid:assignment>/session", views.open_session, name="practice_session"),
+    path(
+        "my/courses/<uuid:offering>/practices/<uuid:assignment>/session/close",
+        views.close_session,
+        name="practice_session_close",
+    ),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/reset", views.reset, name="practice_reset"),
     path("my/courses/<uuid:offering>/practices/<uuid:assignment>/submit", views.submit, name="practice_submit"),
     path(

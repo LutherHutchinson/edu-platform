@@ -12,8 +12,9 @@ from django.db.models.functions import Now
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ENVIRONMENT_TEMPLATE, ObjectRef
 from modules.environments import check_cluster, snapshots
-from modules.environments.access import owned
+from modules.environments.access import idle_before, owned, require_scheduler
 from modules.environments.contracts import (
+    ARCHIVE,
     ARCHIVED,
     CHECK,
     CHECK_FAILED,
@@ -21,6 +22,7 @@ from modules.environments.contracts import (
     ENGINE_VERSIONS,
     FAILED,
     KINDS,
+    PRACTICE,
     READY,
     RESETTING,
     SANDBOX,
@@ -37,6 +39,7 @@ from modules.environments.exceptions import (
     Conflict,
     Forbidden,
     NotFound,
+    SessionOpen,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -49,7 +52,7 @@ from modules.environments.models import (
     TemplateCheck,
     Workspace,
 )
-from modules.environments.provisioner import FreezeFailed, provisioner
+from modules.environments.provisioner import FreezeFailed, TransactionOpen, provisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
@@ -143,17 +146,75 @@ def ensure(actor, owner, offering, kind, scope, template):
         ws, created = Workspace.objects.get_or_create(
             owner_id=owner, offering_uuid=offering, kind=kind, scope_uuid=scope
         )
-        env = _create(actor, ws, tpl) if created else ws.environment
-    return env.to_ref()
+        if created:
+            return _create(actor, ws, tpl).to_ref()
+        return resume(actor, ws.environment.uuid)
 
 
 def _create(actor, ws, tpl):
     env = Environment.objects.create(
-        workspace=ws, template=tpl, profile=ws.kind, engine=tpl.engine, engine_version=tpl.engine_version
+        workspace=ws,
+        template=tpl,
+        profile=ws.kind,
+        engine=tpl.engine,
+        engine_version=tpl.engine_version,
+        last_activity_at=Now(),
     )
     audit.record(actor, "environment.created", ObjectRef(ENVIRONMENT, env.uuid), "first access", {"kind": ws.kind})
     _new_generation(actor, env, 1)
     return env
+
+
+def resume(actor, environment):
+    """Отмечает активность своей среды; очищенную создаёт заново из шаблона."""
+    env = owned(actor, environment)
+    # проверочную копию после закрытия не открывают
+    if env.workspace.owner_id != actor.user_uuid or env.workspace.kind == CHECK:
+        raise NotFound("environment is not available")
+    with transaction.atomic():
+        restored = Environment.objects.filter(pk=env.pk, status=ARCHIVED).update(
+            current_generation=F("current_generation") + 1,
+            status=RESETTING,
+            version=F("version") + 1,
+            updated_at=Now(),
+            last_activity_at=Now(),
+        )
+        if not restored:
+            Environment.objects.filter(pk=env.pk).update(last_activity_at=Now())
+        env.refresh_from_db()
+        if restored:
+            data = {"generation": env.current_generation}
+            audit.record(actor, "environment.restored", ObjectRef(ENVIRONMENT, env.uuid), "opened again", data)
+            _new_generation(actor, env, env.current_generation, env.archived_from, origin=ARCHIVE)
+    return env.to_ref()
+
+
+def archive_idle(actor, environment, expected_version, snapshot=None):
+    """Удаляет базу среды практики без активности; что можно удалять, решает вызывающий."""
+    require_scheduler(actor)
+    env = Environment.objects.select_related("workspace").filter(uuid=environment).first()
+    if env is None or env.workspace.kind != PRACTICE:
+        raise NotFound("environment is not available")
+    source = None
+    if snapshot is not None:
+        source = Snapshot.objects.filter(uuid=snapshot, environment=env, status=SNAPSHOT_READY).first()
+        if source is None:
+            raise NotFound("snapshot is not available")
+    with transaction.atomic():
+        # одним обновлением: запуск SQL и открытие страницы меняют ту же строку, побеждает кто-то один
+        moved = Environment.objects.filter(
+            pk=env.pk, version=expected_version, status=READY, frozen_by=None, last_activity_at__lt=idle_before()
+        ).update(status=ARCHIVED, archived_from=source, version=F("version") + 1, updated_at=Now())
+        env.refresh_from_db()
+        if not moved:
+            if env.version != expected_version:
+                raise VersionConflict("environment was changed")
+            raise Conflict("environment is in use")
+        gen = EnvironmentGeneration.objects.get(environment=env, number=env.current_generation)
+        data = {"generation": gen.number}
+        audit.record(actor, "environment.archived", ObjectRef(ENVIRONMENT, env.uuid), "idle", data)
+        operations.begin(actor, DROP, f"drop:{gen.uuid}", _digest(f"drop:{gen.uuid}"))
+    return env.to_ref()
 
 
 def reset(actor, environment, expected_generation, source):
@@ -199,14 +260,14 @@ def _own_snapshot(actor, snapshot, env):
     return row
 
 
-def _new_generation(actor, env, number, snap=None):
+def _new_generation(actor, env, number, snap=None, origin=TEMPLATE):
     name = f"env_{secrets.token_hex(8)}"
     gen = EnvironmentGeneration.objects.create(
         environment=env,
         number=number,
         db_name=name,
         db_role=name,
-        origin=SNAPSHOT if snap else TEMPLATE,
+        origin=SNAPSHOT if snap else origin,
         restored_from=snap,
     )
     # провижининг идёт операцией: повтор безопасен, сверка находит готовую базу
@@ -256,6 +317,8 @@ def freeze(actor, environment, expected_generation, token):
     name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
     try:
         provisioner.freeze(name)
+    except TransactionOpen as err:
+        raise SessionOpen("finish the transaction first") from err
     except (FreezeFailed, psycopg.Error) as err:
         raise Unavailable("freeze is not confirmed") from err
     return FreezeRef(token, expected_generation)

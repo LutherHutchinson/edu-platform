@@ -21,7 +21,7 @@ from django.db import DatabaseError
 
 from modules.audit.models import AuditEvent
 from modules.environments import blockers, commands
-from modules.environments.exceptions import Unavailable
+from modules.environments.exceptions import SessionOpen, Unavailable
 from modules.environments.models import Snapshot
 
 pytestmark = [pytest.mark.usefixtures("committed", "clean_cluster")]
@@ -143,15 +143,18 @@ def test_foreign_uncommitted_lock_does_not_stop_the_snapshot():
     terminated(lock)
 
 
-# F-SNP-05, P2-1
-def test_own_uncommitted_role_change_does_not_stop_the_freeze():
+# F-SNP-05, P2-1, AC-009-22
+def test_own_uncommitted_role_change_fails_the_freeze_without_hanging_it():
     _, who, ref = make_ready()
     db = db_of(ref)
     lock = uncommitted(db, f"ALTER ROLE {db} SET work_mem = '2MB'")
 
-    completed(lambda: commands.freeze(who, ref.uuid, 1, uuid4()), lock)
+    run = Background(lambda: commands.freeze(who, ref.uuid, 1, uuid4()))
+    run.join(LIMIT)
 
-    terminated(lock)
+    assert not run.is_alive() and isinstance(run.error, SessionOpen), run.error
+    assert lock.execute("SELECT 1").fetchone() == (1,)
+    lock.close()
 
 
 # WORK-CR-004: обрыв сессии другого студента допустим только с записью в аудит

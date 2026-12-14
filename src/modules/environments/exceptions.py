@@ -1,6 +1,15 @@
 from shared.errors import AppError, Conflict, Forbidden, NotFound, ValidationError
 
-__all__ = ["Busy", "Conflict", "Forbidden", "NotFound", "ValidationError", "Unavailable", "VersionConflict"]
+__all__ = [
+    "Busy",
+    "Conflict",
+    "Forbidden",
+    "NotFound",
+    "SessionOpen",
+    "ValidationError",
+    "Unavailable",
+    "VersionConflict",
+]
 
 
 class VersionConflict(Conflict):
@@ -15,3 +24,9 @@ class Busy(Conflict):
     """Копию строит другой процесс: повторить позже, это не отказ."""
 
     code = "busy"
+
+
+class SessionOpen(Conflict):
+    """В базе среды незавершённая транзакция студента: платформа её не трогает."""
+
+    code = "session_open"

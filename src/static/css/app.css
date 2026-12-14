@@ -2352,6 +2352,12 @@ body.special {
   color: var(--act);
 }
 
+.editor #session {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+
 .editor .actions {
   display: flex;
   flex-wrap: wrap;

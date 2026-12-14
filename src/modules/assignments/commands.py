@@ -7,7 +7,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
-from modules.assignments import submit
+from modules.assignments import queries, submit
 from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     CAP,
@@ -31,6 +31,7 @@ from modules.assignments.exceptions import (
     IdempotencyMismatch,
     LateRunRiskChanged,
     NotFound,
+    SessionOpen,
     SubmissionPending,
     Unavailable,
     ValidationError,
@@ -52,9 +53,10 @@ from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import PRACTICE
+from modules.environments.contracts import PRACTICE, TEMPLATE
 from modules.environments.exceptions import Busy as EnvironmentBusy
 from modules.environments.exceptions import Unavailable as EnvironmentUnavailable
+from modules.environments.exceptions import VersionConflict as GenerationChanged
 from modules.operations import commands as operations
 from modules.operations.contracts import FAILED, Event
 from modules.operations.exceptions import IdempotencyMismatch as OperationMismatch
@@ -347,7 +349,8 @@ def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_
     _uuid(attempt)
     _check_answer(slot, content, expected_revision)
     # здесь, а не в accept_submit: внутри этой транзакции кластер держал бы блокировку попытки
-    _release_previous_freeze(actor, attempt)
+    released = _release_previous_freeze(actor, attempt)
+    _require_no_transaction(actor, attempt)
     with transaction.atomic():
         row = Attempt.objects.select_for_update().filter(uuid=attempt, user_id=actor.user_uuid).first()
         if row is None:
@@ -361,7 +364,7 @@ def submit_answer(actor, attempt, slot, content, expected_revision, idempotency_
         elif row.submit_key == idempotency_key and (answer is None or answer.content != content):
             raise IdempotencyMismatch("key is already used with another draft")
         revision, _ = submit.draft(row)
-        return accept_submit(actor, attempt, revision, idempotency_key)
+        return _accept(actor, attempt, revision, idempotency_key, released)
 
 
 def drop_submit_time(actor, attempt, confirmed):
@@ -405,6 +408,19 @@ def hold_database(actor, attempt):
         raise Conflict("attempt does not accept answers")
 
 
+def hold_idle_database(actor, environment):
+    """Держит попытки с этой базой и говорит, откуда её потом восстановить; пусто, если удалять нельзя."""
+    _require_service(actor)
+    _uuid(environment)
+    mine = Attempt.objects.select_for_update(of=("self",)).filter(environment_id=environment).order_by("pk")
+    rows = list(mine.values_list("status", "assignment__series"))
+    if not rows or any(status == SUBMITTING for status, _ in rows):
+        return None
+    if all(series is None for _, series in rows):
+        return TEMPLATE
+    return queries._last_snapshot(Submission.objects.all(), environment)
+
+
 def accept_submit(actor, attempt, expected_revision, idempotency_key):
     """Принимает запрос отправки: проверки и время запроса под блокировкой попытки, затем Operation."""
     if actor.user_uuid is None:
@@ -414,6 +430,29 @@ def accept_submit(actor, attempt, expected_revision, idempotency_key):
     if not settings.SUBMIT_WITH_DB_ENABLED:
         raise Unavailable("submission is not enabled")
     released = _release_previous_freeze(actor, attempt)
+    _require_no_transaction(actor, attempt)
+    return _accept(actor, attempt, expected_revision, idempotency_key, released)
+
+
+def _require_no_transaction(actor, attempt):
+    """До транзакции платформы: обращение к кластеру не держит блокировку попытки."""
+    row = Attempt.objects.filter(uuid=attempt, user_id=actor.user_uuid, status=IN_PROGRESS).first()
+    if row is None:
+        return
+    try:
+        box = environments.get(actor, row.environment_id)
+        unfinished = environments.has_open_transaction(actor, box.uuid, box.generation)
+    except (NotFound, EnvironmentUnavailable, GenerationChanged):
+        # время отправки важнее: то же самое проверит заморозка перед снимком
+        return
+    if unfinished:
+        raise SessionOpen("finish the transaction first")
+
+
+def _accept(actor, attempt, expected_revision, idempotency_key, released):
+    submit.check_input(expected_revision, idempotency_key)
+    if not settings.SUBMIT_WITH_DB_ENABLED:
+        raise Unavailable("submission is not enabled")
     with transaction.atomic():
         row = (
             Attempt.objects.select_for_update(of=("self",))
