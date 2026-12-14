@@ -1,3 +1,4 @@
+import psycopg
 from django.db.models import F
 from django.db.models.functions import Now
 
@@ -14,7 +15,7 @@ from modules.environments.contracts import (
     TemplateItem,
     TemplateRef,
 )
-from modules.environments.exceptions import Conflict, Forbidden, NotFound, VersionConflict
+from modules.environments.exceptions import Conflict, Forbidden, NotFound, Unavailable, VersionConflict
 from modules.environments.models import (
     Environment,
     EnvironmentCatalog,
@@ -22,6 +23,7 @@ from modules.environments.models import (
     EnvironmentTemplate,
     Snapshot,
 )
+from modules.environments.provisioner import provisioner
 
 
 def get(actor, environment):
@@ -65,6 +67,18 @@ def idle(actor):
         workspace__kind=PRACTICE, status=READY, frozen_by=None, last_activity_at__lt=idle_before()
     )
     return tuple(rows.order_by("last_activity_at").values_list("uuid", "version"))
+
+
+def has_open_transaction(actor, environment, expected_generation):
+    """Незавершённая транзакция в любом соединении роли среды."""
+    env = owned(actor, environment)
+    if env.current_generation != expected_generation:
+        raise VersionConflict("generation is not current")
+    name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
+    try:
+        return provisioner.open_transaction(name)
+    except psycopg.Error as err:
+        raise Unavailable("cluster is not available") from err
 
 
 def saved_state(actor, environment, snapshot):

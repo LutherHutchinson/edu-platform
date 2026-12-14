@@ -13,8 +13,6 @@ CONTRACTS = ROOT / "docs/02-architecture/contracts"
 DEFERRED = {
     # environments: снимки и архивация в следующих задачах
     "check_quota",
-    # execution: команды появляются срезами WORK-M1A-013
-    "has_open_transaction",
 }
 # сам строит контекст, поэтому его не получает
 BUILDS_ACTOR = {"get_actor"}

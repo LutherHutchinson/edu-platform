@@ -6,7 +6,7 @@ from modules.assignments.exceptions import NotFound, ValidationError
 from modules.assignments.models import Attempt, Submission
 from modules.environments import commands as environments
 from modules.environments import queries as env_queries
-from modules.environments.exceptions import Busy
+from modules.environments.exceptions import Busy, SessionOpen
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
@@ -39,6 +39,10 @@ def run(ref, attempt=1, beat=None):
             code = "snapshot_refused" if isinstance(err, ValidationError) else "environment_missing"
             _give_up(owner, row, ref.uuid, code)
             raise HandlerFailed(code) from err
+        except SessionOpen as err:
+            # повтор доставки ничего не даст, пока студент сам не завершит транзакцию
+            _give_up(owner, row, ref.uuid, "session_open")
+            raise HandlerFailed("session_open") from err
         except Busy:
             # копию строит другой процесс: доставка повторится, отправку этим не проваливаем
             raise

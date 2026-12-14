@@ -25,6 +25,7 @@
 | resume(environment) | владелец | отмечает активность; архивную среду пересоздаёт новым поколением из сохранённого снимка или шаблона | not_found | AC-006-13 |
 | recreated(environment) | владелец | true, если текущее поколение создано вместо очищенного | not_found | AC-006-13 |
 | target(environment, expected_generation) | execution | EnvTarget: имя базы, номер поколения, движок; только для запуска SQL | not_found, conflict, version_conflict | AC-007-01, 06; AC-006-07 |
+| has_open_transaction(environment, expected_generation) | владелец | true, если у роли среды есть незавершённая транзакция, по pg_stat_activity учебного кластера | not_found, version_conflict, unavailable | AC-009-22 |
 | generation_target(generation) | execution | EnvTarget любого поколения своей среды, в том числе отсечённого; для сверки начатых запусков | not_found | AC-007-11 |
 
 В M1a-012 действуют `ensure`, `reset` (source только `template`) и `get` для владельца среды, в M1a-013 добавлены `target` и `generation_target`, в M1a-015 `freeze`, `unfreeze`, `snapshot`, `snapshot_ref`, `check_copy` и `create_check_copy`, а `reset` принимает источник `snapshot`; прочие строки раздела появляются в задачах снимков и архивации. Среда не `ready`, пока провижининг не закончен; `reset` меняет `current_generation` сразу, старое поколение отсекается. Пароль роли среды не хранится, он вычисляется HMAC от `db_name` ключом `LEARNING_ROLE_KEY`.
@@ -47,7 +48,6 @@
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
 | open_session(environment, expected_generation) | владелец | SessionRef: SQLSession с TTL | version_conflict, rate_limited, unavailable | AC-007-03, 12, 16 |
 | close_session(session) | владелец | откат транзакции, итоговый статус сессии | conflict, unavailable | AC-007-03, 12 |
-| has_open_transaction(environment, expected_generation) | workflow отправки | да или нет | | AC-009-15 |
 
 Статусы sql_error и infra_error различаются всегда. Ошибка самого сервера (SQLSTATE классов 53, кроме 53400, 58 и XX) это infra_error; ошибка из RAISE это sql_error при любом коде. Повторная отправка в runner не выполняется ни для какого статуса.
 

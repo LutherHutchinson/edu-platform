@@ -18,6 +18,7 @@ STATEMENT_TIMEOUT_MS = 120_000
 DROP_TRIES = 5
 DROP_PAUSE = 0.3
 TERMINATE_WAIT_MS = 1000
+OPEN_TRANSACTION_MS = 500
 POLL_PAUSE = 0.05
 # больше подсказки не нужны, а чужая схема не должна раздувать страницу
 CATALOG_COLUMNS = 2000
@@ -27,6 +28,10 @@ def role_password(name):
     """Пароль роли среды считается из имени и ключа: в БД платформы его нет."""
     _check(name)
     return hmac.new(settings.LEARNING_ROLE_KEY.encode(), f"role:{name}".encode(), hashlib.sha256).hexdigest()
+
+
+class TransactionOpen(Exception):
+    pass
 
 
 class FreezeFailed(Exception):
@@ -138,6 +143,12 @@ class PostgresProvisioner(SnapshotCopier):
             self._set_login(conn, name, False)
             self._confirm_empty(conn, name, started, limits)
 
+    def open_transaction(self, name):
+        _check(name)
+        query = "SELECT 1 FROM pg_stat_activity WHERE usename = %s AND state LIKE 'idle in transaction%%'"
+        with self.control() as conn:
+            return conn.execute(query, [name]).fetchone() is not None
+
     def has_source_access(self, name):
         _check(name)
         with self.control() as conn:
@@ -181,7 +192,16 @@ class PostgresProvisioner(SnapshotCopier):
 
     def _drain(self, conn, name, force):
         # простаивающие сессии закрываются сразу, выполняющиеся запросы ждут до конца drain
-        for pid, state in conn.execute("SELECT pid, state FROM pg_stat_activity WHERE usename = %s", [name]).fetchall():
+        query = (
+            "SELECT pid, state, clock_timestamp() - state_change > %s * interval '1 millisecond' "
+            "FROM pg_stat_activity WHERE usename = %s"
+        )
+        for pid, state, settled in conn.execute(query, [OPEN_TRANSACTION_MS, name]).fetchall():
+            # незавершённую транзакцию платформа не откатывает; между командами одного запроса простой короче
+            if not force and (state or "").startswith("idle in transaction"):
+                if settled:
+                    raise TransactionOpen("the environment has an open transaction")
+                continue
             if force or state != "active":
                 conn.execute("SELECT pg_terminate_backend(%s, %s)", [pid, TERMINATE_WAIT_MS])
 

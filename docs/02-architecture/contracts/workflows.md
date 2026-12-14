@@ -40,8 +40,8 @@
 ## Отправка работы
 | Шаг | Действие | При сбое |
 |---|---|---|
-| 1 | assignments.accept_submit в транзакции; открытая транзакция в SQL-сессии даёт session_open (AC-009-22) | ничего не изменено |
-| 2 | environments.freeze, ожидание текущих запусков, закрытие сессий | fail_submit, unfreeze |
+| 1 | assignments.accept_submit; до транзакции environments.has_open_transaction, незавершённая даёт session_open (AC-009-22); при недоступном кластере отправка принимается и проверяется на шаге 2 | ничего не изменено |
+| 2 | environments.freeze: простаивающие соединения закрываются, незавершённая транзакция не обрывается и проваливает отправку с session_open | fail_submit, unfreeze |
 | 3 | environments.snapshot и storage.seal вне транзакции | fail_submit, unfreeze, незапечатанное удаляется очисткой |
 | 4 | assignments.complete_submit | повтор шага с тем же манифестом |
 | 5 | environments.unfreeze | повторяется до успеха |

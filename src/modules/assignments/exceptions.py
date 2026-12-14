@@ -8,6 +8,7 @@ __all__ = [
     "IdempotencyMismatch",
     "LateRunRiskChanged",
     "NotFound",
+    "SessionOpen",
     "SubmissionPending",
     "TooLate",
     "Unavailable",
@@ -26,6 +27,10 @@ class Closed(Conflict):
 
 class AttemptsExhausted(Conflict):
     code = "attempts_exhausted"
+
+
+class SessionOpen(Conflict):
+    code = "session_open"
 
 
 class SubmissionPending(Conflict):

@@ -39,6 +39,7 @@ from modules.environments.exceptions import (
     Conflict,
     Forbidden,
     NotFound,
+    SessionOpen,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -51,7 +52,7 @@ from modules.environments.models import (
     TemplateCheck,
     Workspace,
 )
-from modules.environments.provisioner import FreezeFailed, provisioner
+from modules.environments.provisioner import FreezeFailed, TransactionOpen, provisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
@@ -316,6 +317,8 @@ def freeze(actor, environment, expected_generation, token):
     name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
     try:
         provisioner.freeze(name)
+    except TransactionOpen as err:
+        raise SessionOpen("finish the transaction first") from err
     except (FreezeFailed, psycopg.Error) as err:
         raise Unavailable("freeze is not confirmed") from err
     return FreezeRef(token, expected_generation)
