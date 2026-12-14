@@ -7,6 +7,7 @@ __all__ = [
     "IdempotencyMismatch",
     "NotFound",
     "RateLimited",
+    "SessionGone",
     "Unavailable",
     "ValidationError",
     "VersionConflict",
@@ -19,3 +20,9 @@ class IdempotencyMismatch(Conflict):
 
 class Unavailable(AppError):
     code = "unavailable"
+
+
+class SessionGone(Conflict):
+    """Сессии больше нет: незавершённая в ней транзакция отменена."""
+
+    code = "session_gone"

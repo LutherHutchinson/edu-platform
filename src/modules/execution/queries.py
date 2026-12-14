@@ -1,10 +1,11 @@
 from django.db.models import Q
+from django.utils import timezone
 
 from modules.environments import queries as environments
-from modules.execution import jobs
-from modules.execution.contracts import OPEN_STATUSES
+from modules.execution import jobs, sessions
+from modules.execution.contracts import OPEN, OPEN_STATUSES
 from modules.execution.exceptions import Forbidden
-from modules.execution.models import ExecutionJob
+from modules.execution.models import ExecutionJob, SQLSession
 from modules.execution.runner import RunnerUnavailable, client
 
 
@@ -14,6 +15,19 @@ def get(actor, execution):
     if job.status in OPEN_STATUSES:
         _reconcile(actor, job)
     return jobs.to_ref(job)
+
+
+def current_session(actor, environment, expected_generation):
+    """Ещё живая по сроку сессия владельца в этом поколении или None."""
+    target = environments.target(actor, environment, expected_generation)
+    sess = (
+        SQLSession.objects.filter(
+            actor_id=actor.user_uuid, generation_id=target.generation_uuid, status=OPEN, expires_at__gt=timezone.now()
+        )
+        .order_by("-expires_at")
+        .first()
+    )
+    return sessions.ref(sess) if sess else None
 
 
 def key_is_used(actor, idempotency_key):

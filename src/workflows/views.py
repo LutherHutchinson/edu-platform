@@ -2,6 +2,7 @@ from dataclasses import replace
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
@@ -60,6 +61,13 @@ SCHEDULE_FIELDS = (
     "mode", "percent_per_day", "max_penalty", "cap_percent",
 )  # fmt: skip
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
+SESSION_GONE = "Сессия закрыта, незавершённая транзакция отменена. Запрос не выполнен."
+SESSION_REFUSALS = {
+    "closed": START_REFUSALS["closed"],
+    "conflict": "В сессии ещё выполняется запрос или база изменилась. Обновите страницу.",
+    "rate_limited": "Свободных сессий сейчас нет, попробуйте позже. Запросы без сессии работают.",
+    "unavailable": "Учебный сервер недоступен, попробуйте позже.",
+}
 SUBMIT_REFUSALS = {
     "closed": START_REFUSALS["closed"],
     "attempts_exhausted": START_REFUSALS["attempts_exhausted"],
@@ -303,11 +311,12 @@ def run(request, offering, assignment):
         key, confirmed = request.POST.get("key", ""), request.POST.get("confirm_late")
         # новый ключ нужен форме и после отказа запуска
         context = {"key": uuid4()}
+        session = request.POST.get("session") or None
         if not sql.strip():
             return context | {"error": "Введите запрос"}
         try:
             context["revision"] = practices.prepare_run(actor, offering, assignment, sql, revision, key, confirmed)
-            ref = practices.run_sql(actor, offering, assignment, sql, key)
+            ref = practices.run_sql(actor, offering, assignment, sql, key, session)
         except practices.LateRunUnconfirmed as err:
             return context | {"late_run": err.risk, "offering": offering, "assignment": assignment}
         except AppError as err:
@@ -317,6 +326,9 @@ def run(request, offering, assignment):
             refusals = RUN_REFUSALS
             if "revision" in context:
                 refusals = refusals | {"version_conflict": "База задания обновилась. Обновите страницу."}
+            if err.code == "session_gone":
+                gone = {"session_closed": True, "offering": offering, "assignment": assignment}
+                return context | gone | {"error": SESSION_GONE}
             error = refusals.get(err.code, BAD_REQUEST)
             if err.code == "submission_pending" and "revision" not in context:
                 error += " Текст запроса не сохранён."
@@ -324,6 +336,38 @@ def run(request, offering, assignment):
         return context | _result_context(offering, assignment, ref)
 
     return _fragment(request, build)
+
+
+@require_POST
+def open_session(request, offering, assignment):
+    def build(actor):
+        return practices.open_session(actor, offering, assignment)
+
+    return _session_block(request, offering, assignment, build)
+
+
+@require_POST
+def close_session(request, offering, assignment):
+    session = request.POST.get("session", "")
+
+    def build(actor):
+        practices.close_session(actor, offering, assignment, session)
+
+    # после отказа сессия может быть ещё открыта, кнопка закрытия остаётся
+    return _session_block(request, offering, assignment, build, keep={"uuid": session})
+
+
+def _session_block(request, offering, assignment, build, keep=None):
+    try:
+        context = {"session": build(accounts.get_actor(request.session))}
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        if err.code in ("not_found", "forbidden"):
+            raise Http404 from err
+        context = {"session": keep, "error": SESSION_REFUSALS.get(err.code, BAD_REQUEST)}
+    context |= {"offering": offering, "assignment": assignment, "session_ttl": settings.EXECUTION["session_ttl"]}
+    return render(request, "workflows/practice_session.html", context)
 
 
 @require_GET

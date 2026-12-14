@@ -12,6 +12,7 @@ from modules.execution.exceptions import (
     IdempotencyMismatch,
     NotFound,
     RateLimited,
+    SessionGone,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -130,7 +131,7 @@ def _refused(job, reply, sess):
         raise Conflict("environment or session is busy")
     if sess and code in SESSION_LOSS:
         sessions.set_status(sess, SESSION_LOSS[code])
-        raise Conflict("session is not available")
+        raise SessionGone("session is not available")
 
 
 def _check(sql, session, key):
@@ -192,7 +193,7 @@ def _open_refused(reply):
 def _open_session_of(actor, session, target):
     sess = sessions.own(actor, session)
     if sess.status != OPEN:
-        raise Conflict("session is not open")
+        raise SessionGone("session is not open")
     if sess.generation_id != target.generation_uuid:
         raise VersionConflict("session belongs to another generation")
     return sess
