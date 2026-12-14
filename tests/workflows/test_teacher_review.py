@@ -34,7 +34,7 @@ def test_teacher_sees_who_sent_what_and_when():
 
     titles = assignments.assignment_titles(env.teacher, env.course.uuid, [env.assignment.uuid])
     assert name(env.student) in html and f"<td>{titles[env.assignment.uuid]}</td>" in html
-    assert "с опозданием" in html and "UTC" in html
+    assert "с опозданием" in html and "MSK" in html
 
 
 def test_group_teacher_does_not_see_other_groups():

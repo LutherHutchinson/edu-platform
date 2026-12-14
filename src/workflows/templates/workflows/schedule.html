@@ -8,7 +8,8 @@
 {% if saved %}<p role="status">Сохранено.</p>{% endif %}
 {% endblock %}
 {% block content %}
-<p>Всё время на этой странице и у студентов указано по UTC.</p>
+{% get_current_timezone as zone %}
+<p>Всё время на этой странице и у студентов указано по поясу вуза ({{ zone }}).</p>
 {% if offering.groups|length > 1 %}
   <nav class="place" aria-label="Группа">
     {% for g in offering.groups %}
@@ -46,8 +47,8 @@
               <input type="hidden" name="group" value="{{ group.uuid }}">
               <input type="hidden" name="target" value="{{ item.uuid }}">
               <input type="hidden" name="expected_number" value="{{ item.deadline.number }}">
-              <label>Срок, UTC <input type="datetime-local" name="due_at" value="{{ item.deadline.due_at|utc|date:'Y-m-d\TH:i' }}" required></label>
-              <label>Крайняя дата, UTC (необязательно) <input type="datetime-local" name="cutoff_at" value="{{ item.deadline.cutoff_at|utc|date:'Y-m-d\TH:i' }}"></label>
+              <label>Срок <input type="datetime-local" name="due_at" value="{{ item.deadline.due_at|date:'Y-m-d\TH:i' }}" required></label>
+              <label>Крайняя дата (необязательно) <input type="datetime-local" name="cutoff_at" value="{{ item.deadline.cutoff_at|date:'Y-m-d\TH:i' }}"></label>
               <label>Причина <input name="reason" maxlength="500" required></label>
               <button type="submit">Сохранить срок</button>
             </form>

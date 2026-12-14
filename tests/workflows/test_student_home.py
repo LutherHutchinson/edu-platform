@@ -1,7 +1,8 @@
 """Главная студента: курсы и ближайшие сроки (WORK-M1A-018, срез 4)."""
 
 import re
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from assignment_support import content, make_course, new_assignment, open_assignment, publish
@@ -25,15 +26,16 @@ def stage():
     return course, offering, teacher, enroll(offering, teacher)
 
 
-def practice(stage, title, days=None):
+def practice(stage, title, days=None, due=None):
     course, offering, teacher, _ = stage
     author = content()
     task = new_assignment(author, course)
     publish(author, task, statement=f"# {title}")
     open_assignment(teacher, offering, task)
     if days is not None:
-        scope = DeadlineScope(offering.uuid, offering.group_uuids[0])
         due = timezone.now() + timedelta(days=days)
+    if due is not None:
+        scope = DeadlineScope(offering.uuid, offering.group_uuids[0])
         courses.set_deadline(teacher, scope, task.uuid, due, None, "срок", None)
     return task
 
@@ -175,7 +177,19 @@ def test_an_opened_lecture_is_not_said_to_open_later(stage):
 def test_times_in_the_week_name_the_zone(stage):
     practice(stage, "Со сроком", days=7)
 
-    assert re.search(r"срок \d\d:\d\d UTC", calendar(stage[3], "?week=1"))
+    assert re.search(r"срок \d\d:\d\d MSK", calendar(stage[3], "?week=1"))
+
+
+def test_a_deadline_after_midnight_stands_on_its_university_day(stage):
+    today = timezone.localdate()
+    wednesday = today + timedelta(days=9 - today.weekday())
+    # в UTC это ещё вторник
+    due = datetime.combine(wednesday, time(0, 30), tzinfo=ZoneInfo("Europe/Moscow"))
+    practice(stage, "Ночная", due=due)
+
+    cells = days(calendar(stage[3], "?week=1"))
+
+    assert [number for number, cell in cells if "Ночная" in cell] == [wednesday.day]
 
 
 def test_a_past_deadline_is_not_asked_to_be_handed_in(stage):

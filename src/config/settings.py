@@ -114,8 +114,8 @@ LOGGING = {
     },
 }
 WSGI_APPLICATION = "config.wsgi.application"
-# без этого Django показывает время по Чикаго
-TIME_ZONE = "UTC"
+# пояс вуза: в нём вводят и видят время, в базе остаётся UTC
+TIME_ZONE = os.environ.get("PLATFORM_TIME_ZONE", "Europe/Moscow")
 USE_TZ = True
 LANGUAGE_CODE = "ru-ru"
 DATABASES = {

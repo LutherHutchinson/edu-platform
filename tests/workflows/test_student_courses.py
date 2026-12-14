@@ -236,7 +236,7 @@ def test_the_course_card_names_the_nearest_deadline(stage):
 
     html = get(signed_in(student), LIST).content.decode()
 
-    assert f"ближайший срок: {date_format(near, 'j E')}" in html
+    assert f"ближайший срок: {date_format(timezone.localtime(near), 'j E')}" in html
 
 
 def test_a_course_card_without_deadlines_says_nothing_about_them(stage):

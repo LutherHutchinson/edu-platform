@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from assignment_support import content, make_course, new_assignment, publish
 from course_support import enroll, make_offering, make_student, make_teacher
+from django.utils import timezone
 from knowledge_support import new_lecture
 from people import actor, make_user
 from web import get, post, signed_in
@@ -42,7 +43,7 @@ def stage():
 
 
 def stamp(moment):
-    return moment.strftime("%Y-%m-%dT%H:%M")
+    return timezone.localtime(moment).strftime("%Y-%m-%dT%H:%M")
 
 
 def moment(days):
@@ -108,18 +109,18 @@ def test_the_page_lists_what_the_course_has_with_current_values(stage):
     assert 'name="expected_version" value="1"' in html
     assert html.count('name="expected_number" value="1"') == 2
     assert 'value="10.00"' in html and 'value="50.50"' in html
-    assert "UTC" in html
+    assert "Europe/Moscow" in html and "UTC" not in html
 
 
-def test_the_entered_deadline_is_utc(stage):
-    due = moment(7)
+def test_the_entered_deadline_is_university_time(stage):
+    day = moment(7).date()
 
-    post(web(stage), f"{stage.base}/deadline", deadline(stage, due_at=stamp(due), cutoff_at=""))
+    post(web(stage), f"{stage.base}/deadline", deadline(stage, due_at=f"{day}T15:00", cutoff_at=""))
 
     found = courses.effective_deadline(
         stage.student, stage.student.user_uuid, stage.offering.uuid, stage.assignment.uuid
     )
-    assert (found.due_at, found.cutoff_at) == (due, None)
+    assert (found.due_at, found.cutoff_at) == (datetime(day.year, day.month, day.day, 12, tzinfo=UTC), None)
 
 
 @pytest.mark.parametrize(
