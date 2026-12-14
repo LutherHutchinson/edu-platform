@@ -48,6 +48,7 @@
 | cancel(execution) | автор запуска | cancelled или фактический исход | conflict | AC-007-10 |
 | open_session(environment, expected_generation) | владелец | SessionRef: SQLSession с TTL | version_conflict, rate_limited, unavailable | AC-007-03, 12, 16 |
 | current_session(environment, expected_generation) | владелец | SessionRef ещё не истёкшей сессии в этом поколении или пусто | version_conflict, conflict | AC-007-03 |
+| has_runs(environment, expected_generation) | владелец | да или нет: были ли его запуски в этом поколении | version_conflict, conflict | AC-006-13 |
 | close_session(session) | владелец | откат транзакции, итоговый статус сессии | conflict, unavailable | AC-007-03, 12 |
 
 Статусы sql_error и infra_error различаются всегда. Ошибка самого сервера (SQLSTATE классов 53, кроме 53400, 58 и XX) это infra_error; ошибка из RAISE это sql_error при любом коде. Повторная отправка в runner не выполняется ни для какого статуса.

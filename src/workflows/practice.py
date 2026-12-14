@@ -30,6 +30,7 @@ from modules.execution import queries as execution_results
 from modules.execution.contracts import input_error
 from modules.execution.exceptions import IdempotencyMismatch
 from modules.execution.exceptions import ValidationError as InputRefused
+from shared.errors import AppError
 from shared.headings import heading
 from shared.markdown import render
 from workflows.student import FIRST_HEADING
@@ -59,7 +60,7 @@ def practice_page(actor, offering, assignment):
     if editable:
         env_commands.resume(actor, attempt.ref.environment_uuid)
     database = attempt and _database(actor, attempt)
-    session = _current_session(actor, attempt) if editable and database == "ready" else None
+    session, ran = _activity(actor, attempt) if editable else (None, False)
     return {
         "offering": offering,
         "assignment": assignment,
@@ -75,7 +76,7 @@ def practice_page(actor, offering, assignment):
         "editable": editable,
         "reset_to": _reset_plan(actor, attempt)[1] if editable else None,
         "database": database,
-        "recreated": editable and environments.recreated(actor, attempt.ref.environment_uuid),
+        "recreated": editable and not ran and environments.recreated(actor, attempt.ref.environment_uuid),
         "tables": _tables(actor, attempt) if database == "ready" else {},
         "generation": attempt and environments.get(actor, attempt.ref.environment_uuid).generation,
         "run_key": uuid4(),
@@ -92,17 +93,35 @@ def _tables(actor, attempt):
     return {ref.name: list(ref.columns) for ref in refs}
 
 
-def _current_session(actor, attempt):
+def _activity(actor, attempt):
+    """Живая сессия и были ли запуски в текущей базе; у неготовой и замороженной базы нет ни того, ни другого."""
     env = environments.get(actor, attempt.ref.environment_uuid)
-    return execution_results.current_session(actor, env.uuid, env.generation)
+    if env.status != READY or env.frozen:
+        return None, False
+    try:
+        session = execution_results.current_session(actor, env.uuid, env.generation)
+        return session, execution_results.has_runs(actor, env.uuid, env.generation)
+    except Conflict:
+        # базу заморозили или сменили между проверкой и запросом: страница всё равно открывается
+        return None, False
 
 
 def open_session(actor, offering, assignment):
     attempt = _writable_attempt(actor, offering, assignment)
     env = environments.get(actor, attempt.ref.environment_uuid)
-    # повторное нажатие и вторая вкладка получают ту же сессию: соединений в кластере мало
-    current = _current_session(actor, attempt)
-    return current or executions.open_session(actor, env.uuid, env.generation)
+    failure = None
+    with transaction.atomic():
+        # замок на попытках: параллельное нажатие дождётся и получит ту же сессию
+        attempts.hold_database(actor, attempt.ref.uuid)
+        current = execution_results.current_session(actor, env.uuid, env.generation)
+        if current:
+            return current
+        try:
+            return executions.open_session(actor, env.uuid, env.generation)
+        except AppError as err:
+            # отметку о потерянной сессии и аудит откатывать нельзя
+            failure = err
+    raise failure
 
 
 def close_session(actor, offering, assignment, session):
@@ -213,15 +232,19 @@ def submission_enabled():
     return settings.SUBMIT_WITH_DB_ENABLED and settings.ASSESSMENT_ENABLED
 
 
-def submit(actor, offering, assignment, attempt_uuid, sql, revision, key):
+def submit(actor, offering, assignment, attempt_uuid, sql, revision, key, generation=None):
     attempt = _own_attempt(actor, offering, assignment)
     if attempt.ref.uuid != attempt_uuid:
         raise Conflict("attempt has changed")
     if not submission_enabled():
         raise Unavailable("submission is not enabled")
     # страница открыта с тех пор, как базу очистили: в отправку попала бы пустая
-    if environments.get(actor, attempt.ref.environment_uuid).status == ARCHIVED:
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    if env.status == ARCHIVED:
         raise Conflict("database was cleaned up")
+    # форма открыта до того, как базу пересоздали или сбросили
+    if generation is not None and generation != str(env.generation):
+        raise Conflict("database was replaced")
     attempts.submit_answer(actor, attempt_uuid, SLOT, sql, revision, key)
 
 

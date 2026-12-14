@@ -13,6 +13,7 @@ from test_student_practice_run import close, env, run, url  # noqa: F401
 from web import get, post, signed_in
 
 from modules.assignments.models import Attempt
+from modules.environments import commands as env_commands
 from modules.environments.models import EnvironmentGeneration
 from modules.execution.models import SQLSession
 
@@ -143,3 +144,31 @@ def test_a_closed_assignment_opens_no_session(env, serve):
 
     assert SESSION.search(html) is None and 'role="alert"' in html
     assert not SQLSession.objects.exists()
+
+
+def test_a_frozen_database_does_not_break_the_page_or_the_reset(env, serve):
+    serve()
+    attempt = Attempt.objects.get()
+    token = uuid4()
+    env_commands.freeze(env.student, attempt.environment_id, 1, token)
+    client = signed_in(env.student)
+
+    page = get(client, url(env))
+    reset = post(client, url(env, "/reset"), {"generation": "1"})
+    env_commands.unfreeze(env.student, attempt.environment_id, token)
+
+    assert page.status_code == 200 and SESSION.search(page.content.decode()) is None
+    assert reset.status_code == 409
+
+
+def test_a_form_from_a_replaced_database_is_not_submitted(env, serve, settings):
+    settings.SUBMIT_WITH_DB_ENABLED = settings.ASSESSMENT_ENABLED = True
+    attempt = Attempt.objects.get()
+    client = signed_in(env.student)
+    assert 'name="generation" value="1"' in get(client, url(env)).content.decode()
+    data = {"sql": "SELECT 1", "revision": "", "attempt": str(attempt.uuid), "submit_key": "k" * 32}
+
+    html = post(client, url(env, "/submit"), data | {"generation": "9"}).content.decode()
+
+    assert "Состояние попытки изменилось" in html
+    assert Attempt.objects.get().status == "in_progress"

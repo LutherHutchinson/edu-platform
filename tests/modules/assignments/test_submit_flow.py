@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from cluster_support import clean_cluster, connect_as, db_of  # noqa: F401
 from course_support import ADMIN
+from django.db import connection
 from django.utils import timezone
 from submit_support import (
     accept,
@@ -188,7 +189,9 @@ def test_a_write_during_the_submission_is_either_in_the_snapshot_or_rejected():
                 acked.append(i)
             except psycopg.Error:
                 state["stopped_by_freeze"] = True
-                return
+                break
+        # connect_as ходит в ORM, без close поток оставит сессию в test-БД
+        connection.close()
 
     thread = threading.Thread(target=writer, daemon=True)
     thread.start()

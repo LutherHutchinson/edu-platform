@@ -30,6 +30,12 @@ def current_session(actor, environment, expected_generation):
     return sessions.ref(sess) if sess else None
 
 
+def has_runs(actor, environment, expected_generation):
+    """Был ли в этом поколении хоть один запуск владельца."""
+    target = environments.target(actor, environment, expected_generation)
+    return ExecutionJob.objects.filter(actor_id=actor.user_uuid, generation_id=target.generation_uuid).exists()
+
+
 def key_is_used(actor, idempotency_key):
     """Запуск с этим ключом уже был: новый под ним не начнётся."""
     return ExecutionJob.objects.filter(actor_id=actor.user_uuid, idempotency_key=idempotency_key).exists()
