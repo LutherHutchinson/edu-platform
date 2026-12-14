@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{% if source %}{{ source.slug }}{% else %}Новое задание{% endif %}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials_assignments' course.uuid %}">← Задания</a></p>{% endblock %}
+{% block heading %}{% if source %}{{ source.slug }}{% else %}Новое задание{% endif %}{% endblock %}
+{% block alerts %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if published %}<p role="status">Опубликована версия {{ source.number }}. Группе задание открывает преподаватель.</p>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="stack">
+{% if not templates %}
+  <p>Нет проверенных шаблонов базы. <a class="soft" href="{% url 'workflows:materials_templates' %}">Шаблоны баз</a></p>
+{% endif %}
+{% if source.number %}
+<section class="panel">
+  <header class="panel-head"><h2>Проверка версии {{ source.number }}</h2></header>
+  <ul class="items">
+    {% for c in criteria %}
+      <li><b>{{ c.title }}</b><small>{{ c.key }} · вес {{ c.weight }}</small></li>
+    {% empty %}
+      <li>Автопроверки нет, оценка ставится вручную</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<form class="stack authoring" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="hidden" name="expected_number" value="{{ form.expected_number }}">
+  {% if not source %}
+    <label>Адрес: латинские буквы, цифры и дефис <input name="slug" value="{{ form.slug }}" maxlength="63" required></label>
+    <label>Вид
+      <select name="kind">
+        <option value="graded"{% if form.kind == "graded" %} selected{% endif %}>На оценку</option>
+        <option value="trainer"{% if form.kind == "trainer" %} selected{% endif %}>Тренажёр</option>
+      </select></label>
+    <label>Серия
+      <select name="series">
+        <option value="">Без серии</option>
+        {% for item in series %}<option value="{{ item.uuid }}"{% if form.series == item.uuid|stringformat:"s" %} selected{% endif %}>{{ item.title }}</option>{% endfor %}
+      </select></label>
+    <label>Номер в серии, только вместе с серией <input name="position" value="{{ form.position }}" inputmode="numeric"></label>
+  {% endif %}
+  <label>Условие в Markdown
+    <textarea name="statement" rows="12" required>
+{{ form.statement }}</textarea></label>
+  <label>Шаблон базы
+    <select name="template" required>
+      <option value="">Выберите</option>
+      {% for item in templates %}<option value="{{ item.uuid }}"{% if form.template == item.uuid|stringformat:"s" %} selected{% endif %}>{{ item.title|default:"Без названия" }} · {{ item.created_at|date:"j E, H:i" }}</option>{% endfor %}
+    </select></label>
+  <label>Максимальный балл <input name="max_score" value="{{ form.max_score }}" inputmode="decimal" required></label>
+  <label>Число попыток <input name="max_attempts" value="{{ form.max_attempts }}" inputmode="numeric" required></label>
+  <label>Файл критериев (JSON). Без него оценка ставится вручную <input type="file" name="criteria" accept=".json,application/json"></label>
+  <details>
+    <summary>Формат файла критериев</summary>
+<pre>{% verbatim %}{
+  "criteria": [{"key": "names", "weight": 1, "title": "Названия полей"}],
+  "tests": {"names": {"query": "SELECT name FROM field",
+                      "expected": {"columns": ["name"], "rows": [["north"]]}}},
+  "options": {"ordered": false}
+}{% endverbatim %}</pre>
+  </details>
+  {% if criteria %}
+    <label><input type="checkbox" name="manual" value="1"{% if manual %} checked{% endif %}> Проверять новую версию вручную, без критериев</label>
+  {% endif %}
+  <div class="actions">
+    <button class="soft" type="submit" name="action" value="preview">Предпросмотр</button>
+    <button type="submit" name="action" value="publish">Опубликовать</button>
+  </div>
+</form>
+{% if preview %}
+  <h2>Предпросмотр: {{ preview.title }}</h2>
+  <article class="panel lesson">{{ preview.html|safe }}</article>
+{% endif %}
+</div>
+{% endblock %}

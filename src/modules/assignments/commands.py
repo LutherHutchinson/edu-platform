@@ -94,7 +94,7 @@ def create_assignment(actor, course, series, series_position, slug, kind):
     return row.to_ref()
 
 
-def publish_version(actor, assignment, statement, engine, template, max_score, max_attempts):
+def publish_version(actor, assignment, statement, engine, template, max_score, max_attempts, expected_number=None):
     """Новая неизменяемая версия; движок и его версия берутся из шаблона."""
     require_content(actor)
     _uuid(assignment)
@@ -106,6 +106,8 @@ def publish_version(actor, assignment, statement, engine, template, max_score, m
         row = Assignment.objects.select_for_update().filter(uuid=assignment).first()
         if row is None:
             raise NotFound("assignment not found")
+        if expected_number is not None and (row.current_version or 0) != expected_number:
+            raise VersionConflict("assignment has another current version")
         tpl = environments.get_template(actor, template)
         if engine != tpl.engine:
             raise ValidationError("движок не совпадает с шаблоном")

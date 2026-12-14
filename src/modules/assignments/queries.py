@@ -8,6 +8,7 @@ from modules.assignments.access import require_content
 from modules.assignments.contracts import (
     IN_PROGRESS,
     SERVICE,
+    AssignmentItem,
     AttemptSubmission,
     AttemptView,
     DraftRef,
@@ -15,9 +16,17 @@ from modules.assignments.contracts import (
     ReviewItem,
     ReviewPage,
     StatementRef,
+    VersionSource,
 )
 from modules.assignments.exceptions import Conflict, Forbidden, NotFound, ValidationError
-from modules.assignments.models import AssignmentVersion, Attempt, LatePolicyVersion, Submission
+from modules.assignments.models import (
+    Assignment,
+    AssignmentSeries,
+    AssignmentVersion,
+    Attempt,
+    LatePolicyVersion,
+    Submission,
+)
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound as CourseNotFound
@@ -201,6 +210,55 @@ def _statement(version):
         version.statement,
         version.engine,
         version.engine_version,
+        version.max_attempts,
+    )
+
+
+def list_series(actor, course):
+    require_content(actor)
+    courses.get_course(actor, course)
+    rows = AssignmentSeries.objects.filter(course__uuid=course).order_by("created_at", "id")
+    return tuple(row.to_ref() for row in rows)
+
+
+def list_assignments(actor, course):
+    """Все задания курса для автора, в том числе без версии."""
+    require_content(actor)
+    courses.get_course(actor, course)
+    texts = AssignmentVersion.objects.filter(assignment__course__uuid=course, number=F("assignment__current_version"))
+    texts = dict(texts.values_list("assignment__uuid", "statement"))
+    rows = Assignment.objects.filter(course__uuid=course).select_related("series")
+    rows = rows.order_by("series__created_at", "series_position", "created_at", "id")
+    return tuple(
+        AssignmentItem(
+            row.uuid,
+            row.slug,
+            row.kind,
+            heading(texts.get(row.uuid, ""), row.slug),
+            row.series.title if row.series_id else "",
+            row.series_position,
+            row.current_version,
+        )
+        for row in rows
+    )
+
+
+def version_source(actor, assignment):
+    require_content(actor)
+    row = Assignment.objects.filter(uuid=assignment).first()
+    if row is None:
+        raise NotFound("assignment not found")
+    version = row.versions.filter(number=row.current_version).first()
+    head = (row.uuid, row.course_id, row.slug, row.kind)
+    if version is None:
+        return VersionSource(*head, None, 0, "", None, None, None)
+    return VersionSource(
+        *head,
+        version.uuid,
+        version.number,
+        version.statement,
+        version.environment_template_id,
+        version.max_score,
         version.max_attempts,
     )
 

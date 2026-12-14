@@ -3,7 +3,11 @@
 {% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials' %}">← Материалы</a></p>{% endblock %}
 {% block heading %}{{ course.title }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'workflows:new_lecture' course.uuid %}">Новая лекция</a></p>
+<div class="stack">
+<div class="actions">
+  <a class="soft" href="{% url 'workflows:new_lecture' course.uuid %}">Новая лекция</a>
+  <a class="soft" href="{% url 'workflows:materials_assignments' course.uuid %}">Задания курса</a>
+</div>
 <section class="panel">
   <ul class="items">
     {% for item in items %}
@@ -13,4 +17,5 @@
     {% endfor %}
   </ul>
 </section>
+</div>
 {% endblock %}

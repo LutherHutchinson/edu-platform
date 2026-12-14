@@ -37,7 +37,9 @@
 | courses | list_courses() | content, admin с MFA | курсы для выбора |
 | courses | offering_content_rules(offering) | преподаватель потока | действующие доступность и сроки с номерами версий |
 | knowledge | list_lectures(course), lecture_source(lecture) | content с MFA | список и исходный Markdown текущей версии |
-| assignments | list_assignments(course), version_source(assignment) | content с MFA | список, условие и параметры текущей версии |
+| assignments | list_series(course), list_assignments(course), version_source(assignment) | content с MFA | серии, список, условие и параметры текущей версии |
+| assignments | publish_version(..., expected_number) | content с MFA | необязательный номер текущей версии, version_conflict |
+| assessment | published_criteria(assignment_version), same_criteria(...) | content с MFA | публичные критерии и сверка повторной отправки; скрытые тесты не отдаются |
 | assignments | late_policies(offering) | преподаватель потока | действующие политики с номерами |
 
 Преподавателю для выбора цели нужны названия лекций и заданий потока: отдаются существующими `lecture_titles` и `assignment_titles`, склейка в `workflows`.

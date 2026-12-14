@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Задания: {{ course.title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials_course' course.uuid %}">← {{ course.title }}</a></p>{% endblock %}
+{% block heading %}Задания{% endblock %}
+{% block alerts %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="stack">
+<div class="actions"><a class="soft" href="{% url 'workflows:new_assignment' course.uuid %}">Новое задание</a></div>
+<section class="panel">
+  <ul class="items">
+    {% for item in items %}
+      <li>
+        <b>{{ item.title }}</b> <a class="soft" href="{% url 'workflows:edit_assignment' item.uuid %}">Изменить</a>
+        <small>{{ item.slug }} · {% if item.kind == "trainer" %}тренажёр{% else %}на оценку{% endif %}{% if item.series_title %} · {{ item.series_title }}, {{ item.series_position }}{% endif %} · {% if item.current_version %}версия {{ item.current_version }}{% else %}без версии{% endif %}</small>
+      </li>
+    {% empty %}
+      <li>Заданий пока нет</li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Серии</h2></header>
+  <ul class="items">
+    {% for item in series %}<li><b>{{ item.title }}</b></li>{% empty %}<li>Серий нет. Задания одной серии делят одну базу студента.</li>{% endfor %}
+  </ul>
+</section>
+<form class="stack authoring" method="post" action="{% url 'workflows:new_series' course.uuid %}">
+  {% csrf_token %}
+  <label>Название новой серии <input name="title" maxlength="200" required></label>
+  <div class="actions"><button class="soft" type="submit">Добавить серию</button></div>
+</form>
+</div>
+{% endblock %}

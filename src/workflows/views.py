@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import authoring, password_reset, review, schedule, student, templating
+from workflows import assigning, authoring, password_reset, review, schedule, student, templating
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -35,6 +35,11 @@ GRADE_REFUSALS = {
 PUBLISH_REFUSALS = {
     "validation": None,
     "version_conflict": "Материал уже изменили. Скопируйте свой текст и откройте страницу заново.",
+}
+ASSIGNMENT_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Задание уже изменили. Скопируйте свой текст и откройте страницу заново.",
+    "conflict": "Адрес или место в серии уже заняты.",
 }
 SCHEDULE_REFUSALS = {
     "validation": None,
@@ -413,6 +418,66 @@ def check_template(request, template):
     except AppError as err:
         return _refusal(err)
     return redirect("workflows:materials_templates")
+
+
+@require_GET
+def materials_assignments(request, course):
+    return _student_page(
+        request, "workflows/materials_assignments.html", lambda actor: assigning.list_page(actor, course)
+    )
+
+
+@require_POST
+def new_series(request, course):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            assigning.add_series(actor, course, request.POST.get("title", ""))
+        except AppError as err:
+            if err.code != "validation":
+                raise
+            page = assigning.list_page(actor, course) | {"error": str(err)}
+            return render(request, "workflows/materials_assignments.html", page, status=422)
+    except AppError as err:
+        return _refusal(err)
+    return redirect("workflows:materials_assignments", course)
+
+
+@require_http_methods(["GET", "POST"])
+def new_assignment(request, course):
+    return _assignment_form(request, lambda actor: assigning.form_page(actor, course=course))
+
+
+@require_http_methods(["GET", "POST"])
+def edit_assignment(request, assignment):
+    return _assignment_form(request, lambda actor: assigning.form_page(actor, assignment=assignment))
+
+
+def _assignment_form(request, build):
+    status = 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        page = build(actor)
+        page["published"] = "published" in request.GET
+        if request.method == "POST":
+            form = {name: request.POST.get(name, "") for name in page["form"]}
+            # браузер шлёт переводы строк как CRLF
+            form["statement"] = form["statement"].replace("\r\n", "\n")
+            page |= {"form": form, "published": False, "manual": "manual" in request.POST}
+            try:
+                if request.POST.get("action") != "publish":
+                    page["preview"] = assigning.preview(actor, form["statement"])
+                else:
+                    done = assigning.publish(actor, page, request.FILES.get("criteria"), page["manual"])
+                    return redirect(reverse("workflows:edit_assignment", args=[done]) + "?published=1")
+            except AppError as err:
+                if err.code not in ASSIGNMENT_REFUSALS:
+                    raise
+                page["error"] = ASSIGNMENT_REFUSALS[err.code] or str(err)
+                status = 422 if err.code == "validation" else 409
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/assignment_form.html", page, status=status)
 
 
 def _refusal(err):

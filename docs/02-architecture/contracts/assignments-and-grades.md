@@ -6,7 +6,10 @@
 | assignment_titles(course, uuids) | вошедший пользователь, только через workflow доступа | названия опубликованных заданий курса: первый заголовок условия, без него slug; условие не отдаётся; без uuids все задания курса | forbidden | WORK-M1A-018 |
 | create_series(course, title) | роль content с MFA | новая серия заданий курса | validation, forbidden, not_found | AC-010-11 |
 | create_assignment(course, series, series_position, slug, kind) | роль content с MFA | задание без версий; серия и позиция указываются вместе | validation, forbidden, not_found, conflict | AC-010-11 |
-| publish_version(assignment, statement, engine, template, max_score, max_attempts) | роль content | неизменяемая AssignmentVersion | validation | AC-006-01; AC-010-11 |
+| publish_version(assignment, statement, engine, template, max_score, max_attempts, expected_number) | роль content | неизменяемая AssignmentVersion; необязательный expected_number защищает от двух версий из одного действия | validation, version_conflict | AC-006-01; AC-010-11 |
+| list_series(course) | content с MFA | серии курса | forbidden, not_found | |
+| list_assignments(course) | content с MFA | задания курса: адрес, вид, название, серия, позиция, номер текущей версии | forbidden, not_found | |
+| version_source(assignment) | content с MFA | параметры задания и исходный текст текущей версии; номер 0, если версии нет | forbidden, not_found | |
 | set_late_policy(offering, assignment, mode, params, expected_number) | преподаватель всего потока | новая LatePolicyVersion потока для задания; params по mode: deduction (percent_per_day, max_penalty), cap (cap_percent), manual (пусто) | validation, forbidden, not_found, version_conflict | AC-003-14, 15, 16 |
 | late_policies(offering) | преподаватель всего потока | действующие LatePolicyRef заданий потока с номерами версий | forbidden, not_found | AC-003-14 |
 | start_attempt(offering, assignment) | студент-владелец | Attempt и среда практики (серия или задание); повторный вызов возвращает незавершённую; без доступа один not_found, при закрытии с попыткой closed | conflict, attempts_exhausted, closed | AC-006-01, 10, 12; AC-009-02, 07; AC-003-11 |
@@ -35,6 +38,8 @@
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
 | publish_criteria(assignment_version, criteria, tests, options) | роль content | неизменяемые CriteriaVersion и TestSet; критерий PostgreSQL это ключ, вес, запрос проверки и эталонный результат, правила сравнения (порядок строк, дубликаты) в `options` | conflict, validation | AC-010-11, 12 |
+| published_criteria(assignment_version) | content с MFA | опубликованные ключи, веса и названия без скрытых тестов; пусто, если критериев нет | forbidden | |
+| same_criteria(assignment_version, criteria, tests, options) | content с MFA | совпадает ли набор с опубликованным, criteria = None означает отсутствие; нужно для повторной отправки формы, тесты наружу не отдаются | forbidden, validation | |
 | start_run(submission) | сервисная роль, повторно преподаватель | AssessmentRun со статусом queued, закреплённый за версией критериев задания отправки; сервису повтор доставки отдаёт тот же запуск; преподаватель создаёт запуск n+1 только после завершённого запуска или технического сбоя; выключатель `ASSESSMENT_ENABLED` | conflict, forbidden, not_found, unavailable | AC-010-01, 09, 13; AC-009-03 |
 | record_result(run, outputs) | сервисная роль | `outputs` это исходы по ключам критериев закреплённой версии (`passed`, `timeout`, публичное сообщение); баллы по весам и итог по политике считает команда; CriterionResult и автоматическая ревизия; ручную ревизию не перекрывает | conflict | AC-010-01, 02, 04, 10, 12, 13, 15, 16, 17, 18, 19, 20, 22 |
 | record_failure(run, kind) | сервисная роль | technical_failure без ревизии и без оценки; `kind` это короткий код; повтор безопасен; после завершённого запуска conflict | conflict, validation, not_found | AC-010-09 |
