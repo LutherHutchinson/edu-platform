@@ -2,9 +2,13 @@
 
 import hashlib
 
+from django.conf import settings
+
 from modules.courses import queries as courses
 from modules.knowledge import commands, queries
 from modules.knowledge.exceptions import Conflict, ValidationError, VersionConflict
+from modules.storage import commands as storage_commands
+from modules.storage import queries as storage
 
 
 def home_page(actor):
@@ -25,10 +29,14 @@ def articles_page(actor):
 def lecture_form(actor, course=None, lecture=None):
     if lecture is None:
         queries.list_lectures(actor, course)
-        return _form(courses.get_course(actor, course), None, {"slug": "", "markdown": "", "expected_number": "0"})
+        form = {"slug": "", "markdown": "", "expected_number": "0"}
+        return _form(courses.get_course(actor, course), None, form)
     source = queries.lecture_source(actor, lecture)
     form = {"markdown": source.markdown, "expected_number": str(source.number)}
-    return _form(courses.get_course(actor, source.course_uuid), source, form)
+    page = _form(courses.get_course(actor, source.course_uuid), source, form)
+    page["files"] = storage.get_versions(actor, source.files)
+    page["keep"] = [str(uuid) for uuid in source.files]
+    return page
 
 
 def article_form(actor, article=None):
@@ -50,14 +58,22 @@ def publish_lecture(actor, page):
     form, course = page["form"], page["course"].uuid
     slug, text = _slug(page), form["markdown"]
     expected = _expected(form["expected_number"])
+    keep, uploads = page["keep"], page["uploads"]
+    if len(keep) + len(uploads) > commands.FILES_LIMIT:
+        raise ValidationError(f"не больше {commands.FILES_LIMIT} файлов на лекцию")
     try:
-        return commands.load_lecture(actor, course, slug, text, [], _checksum(text), expected).uuid
+        # до загрузки файлов: повтор и устаревшая форма не должны оставлять копии на диске
+        current = _published(actor, course, slug)
+        if (current.number if current else 0) != expected:
+            raise VersionConflict("material was changed")
+        files = keep + [_store(actor, upload) for upload in uploads]
+        return commands.load_lecture(actor, course, slug, text, files, _checksum(text), expected).uuid
     except VersionConflict:
-        for item in queries.list_lectures(actor, course):
-            if item.slug == slug:
-                if queries.lecture_source(actor, item.uuid).markdown == text:
-                    return item.uuid
-                _refuse_taken(page)
+        current = _published(actor, course, slug)
+        if current:
+            if _same(actor, current.uuid, text, keep, uploads):
+                return current.uuid
+            _refuse_taken(page)
         raise
 
 
@@ -78,6 +94,28 @@ def publish_article(actor, page):
         raise
 
 
+def _published(actor, course, slug):
+    return next((item for item in queries.list_lectures(actor, course) if item.slug == slug), None)
+
+
+def _store(actor, upload):
+    # имя и размер проверяются до чтения файла в память
+    session = storage_commands.start_upload(actor, upload.name, upload.size)
+    return str(storage_commands.complete_upload(actor, session.uuid, upload.read()).uuid)
+
+
+def _same(actor, lecture, text, keep, uploads):
+    """Опубликовано ровно то, что прислала форма."""
+    source = queries.lecture_source(actor, lecture)
+    if source.markdown != text:
+        return False
+    sent = [(file.name, file.sha256) for file in storage.get_versions(actor, keep)]
+    for upload in uploads:
+        upload.seek(0)
+        sent.append((upload.name, hashlib.sha256(upload.read()).hexdigest()))
+    return sent == [(file.name, file.sha256) for file in storage.get_versions(actor, source.files)]
+
+
 def _refuse_taken(page):
     # форма нового материала: версия ни при чём, занят адрес
     if not page["source"]:
@@ -85,7 +123,14 @@ def _refuse_taken(page):
 
 
 def _form(course, source, form):
-    return {"course": course, "source": source, "form": form, "is_article": course is None}
+    return {
+        "course": course,
+        "source": source,
+        "form": form,
+        "is_article": course is None,
+        "files_limit": commands.FILES_LIMIT,
+        "files_max": settings.FILES_MAX,
+    }
 
 
 def _slug(page):

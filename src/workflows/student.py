@@ -125,6 +125,8 @@ def lecture_page(actor, offering, lecture):
         raise NotFound("not found")
     return {
         "offering": offering,
+        "lecture": lecture,
+        "files": materials.lecture_files(actor, offering, lecture),
         "number": lectures[here]["number"],
         "practices": _practices(actor, schedule, now),
         "title": view.title,

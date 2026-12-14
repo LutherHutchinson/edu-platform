@@ -6,12 +6,14 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
 from workflows import assigning, authoring, password_reset, review, schedule, student, templating
+from workflows import materials as access
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -167,6 +169,20 @@ def lecture(request, offering, lecture):
     return _student_page(
         request, "workflows/lecture.html", lambda actor: student.lecture_page(actor, offering, lecture)
     )
+
+
+@require_GET
+@never_cache
+def lecture_file(request, offering, lecture, file):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        ref, content = access.download(actor, access.attachment_token(actor, offering, lecture, file))
+    except AppError as err:
+        return _refusal(err)
+    response = HttpResponse(content, content_type=ref.content_type)
+    # всегда скачивание: в браузере файл не открывается
+    response["Content-Disposition"] = content_disposition_header(True, ref.name)
+    return response
 
 
 @require_GET
@@ -529,6 +545,7 @@ def _material_form(request, build, publish, done):
             # браузер шлёт переводы строк как CRLF
             form["markdown"] = form["markdown"].replace("\r\n", "\n")
             page |= {"form": form, "published": False}
+            page |= {"keep": request.POST.getlist("keep"), "uploads": request.FILES.getlist("files")}
             try:
                 if request.POST.get("action") != "publish":
                     page["preview"] = authoring.preview(actor, form["markdown"])
