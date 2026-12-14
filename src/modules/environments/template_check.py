@@ -1,9 +1,11 @@
 """Пробная сборка базы из шаблона: под ролью среды в учебном кластере, база сразу удаляется."""
 
 import hashlib
+import math
 from threading import Event, Timer
 
 import psycopg
+from django.conf import settings
 from django.db.models.functions import Now
 
 from modules.environments.contracts import CHECK_FAILED, CHECK_PASSED, CHECK_QUEUED, ERROR_LIMIT
@@ -31,7 +33,7 @@ def run(ref, attempt=1, beat=None):
         raise HandlerFailed("check_failed")
     expired = Event()
     try:
-        _trial(_db_name(row.template), row.template.init_script, expired)
+        size = _trial(_db_name(row.template), row.template.init_script, expired)
     except Exception as err:
         fault = _script_fault(err, row.template.init_script, expired)
         if fault:
@@ -41,6 +43,9 @@ def run(ref, attempt=1, beat=None):
             _finish(row, CHECK_FAILED, UNAVAILABLE)
             raise HandlerFailed("check_failed") from err
         raise
+    if size > (quota := settings.LEARNING_DB_QUOTA):
+        _finish(row, CHECK_FAILED, f"база после скрипта занимает {_mb(size)} МБ, квота {_mb(quota)} МБ")
+        return CHECK_FAILED
     _finish(row, CHECK_PASSED)
     return CHECK_PASSED
 
@@ -62,9 +67,14 @@ def _trial(name, script, expired):
     watchdog.start()
     try:
         provisioner.create(name, script)
+        return provisioner.size(name)
     finally:
         watchdog.cancel()
         provisioner.drop(name)
+
+
+def _mb(size):
+    return math.ceil(size / 1024 / 1024)
 
 
 def _script_fault(err, script, expired):

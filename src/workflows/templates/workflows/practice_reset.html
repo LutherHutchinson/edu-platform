@@ -1,0 +1,13 @@
+<details class="reset"{% if late_reset %} open{% endif %}>
+  <summary>Сбросить базу</summary>
+  {% if late_reset %}
+    <p role="alert">{% if late_reset == "never" %}После сброса работу, которая не ушла на проверку, отправить будет уже нельзя.{% else %}После сброса работа, которая не ушла на проверку, будет считаться сданной позже: время первой отправки не сохранится.{% endif %}</p>
+  {% endif %}
+  <p class="hint">Все изменения в базе будут потеряны. Для заданий серии база вернётся к последней отправленной работе. Черновик и отправки останутся.</p>
+  <form method="post" action="{% url 'workflows:practice_reset' offering assignment %}">
+    {% csrf_token %}
+    <input type="hidden" name="generation" value="{{ generation }}">
+    {% if late_reset %}<input type="hidden" name="confirm_late" value="{{ late_reset }}">{% endif %}
+    <button type="submit" class="quiet">Да, сбросить</button>
+  </form>
+</details>

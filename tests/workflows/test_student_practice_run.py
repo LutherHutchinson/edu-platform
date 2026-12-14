@@ -551,3 +551,13 @@ def test_the_page_says_why_the_run_waits_for_the_submission(env, monkeypatch):
 
     assert "Отправка работы с этой базой ещё не завершена" in html and not ExecutionJob.objects.exists()
     assert "Текст запроса не сохранён" in html
+
+
+def test_a_database_over_quota_is_explained(env, serve, settings):
+    serve()
+    settings.LEARNING_DB_QUOTA = 1_000_000
+
+    html = run(env, "SELECT 1")
+
+    assert "запрос не выполнен" in html and "квота 1 МБ" in html
+    assert "Сбросить базу" in html and "Ошибка в запросе" not in html

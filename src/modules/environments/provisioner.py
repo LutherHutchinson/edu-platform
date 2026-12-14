@@ -103,6 +103,10 @@ class PostgresProvisioner(SnapshotCopier):
         with self.control() as conn:
             return {row[0] for row in conn.execute(query).fetchall()}
 
+    def size(self, name):
+        with self.control() as conn:
+            return conn.execute("SELECT pg_database_size(%s)", [name]).fetchone()[0]
+
     def terminate(self, name):
         """Обрывает все сессии роли среды."""
         _check(name)

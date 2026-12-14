@@ -22,8 +22,9 @@ from modules.assignments.exceptions import (
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
+from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import PROVISIONING, READY, RESETTING
+from modules.environments.contracts import PROVISIONING, READY, RESETTING, TEMPLATE
 from modules.execution import commands as executions
 from modules.execution import queries as execution_results
 from modules.execution.contracts import input_error
@@ -67,6 +68,7 @@ def practice_page(actor, offering, assignment):
         "editable": is_open and attempt is not None and attempt.ref.status == IN_PROGRESS,
         "database": database,
         "tables": _tables(actor, attempt) if database == "ready" else {},
+        "generation": attempt and environments.get(actor, attempt.ref.environment_uuid).generation,
         "run_key": uuid4(),
         "submit_key": uuid4(),
         "submission_enabled": submission_enabled(),
@@ -125,6 +127,10 @@ def _drop_submit_time(actor, attempt, sql, key, risk, confirmed):
     env = environments.get(actor, attempt.ref.environment_uuid)
     if env.status != READY or env.frozen:
         raise Conflict("environment is not ready")
+    _drop_kept_time(actor, attempt, confirmed)
+
+
+def _drop_kept_time(actor, attempt, confirmed):
     try:
         attempts.drop_submit_time(actor, attempt.ref.uuid, confirmed)
     except LateRunRiskChanged as err:
@@ -139,6 +145,28 @@ def run_sql(actor, offering, assignment, sql, key):
         raise LateRunUnconfirmed(risk)
     env = environments.get(actor, attempt.ref.environment_uuid)
     return executions.run(actor, env.uuid, env.generation, sql, None, key)
+
+
+def reset_database(actor, offering, assignment, generation, confirmed):
+    """Новая база из шаблона, у серии из последней принятой отправки (AC-006-16)."""
+    attempt = _writable_attempt(actor, offering, assignment)
+    env = environments.get(actor, attempt.ref.environment_uuid)
+    with transaction.atomic():
+        # сброс меняет базу так же, как запуск SQL: прежнее время отправки после срока не действует
+        if risk := assignments.late_run_risk(actor, attempt.ref.uuid):
+            if confirmed != risk:
+                raise LateRunUnconfirmed(risk)
+            _drop_kept_time(actor, attempt, confirmed)
+        env_commands.reset(actor, env.uuid, generation, _reset_source(actor, attempt))
+
+
+def _reset_source(actor, attempt):
+    snapshot = assignments.series_snapshot(actor, attempt.ref.uuid)
+    if snapshot is None:
+        return TEMPLATE
+    ref = environments.snapshot_ref(actor, snapshot)
+    # копия сверх квоты не приняла бы ни одного запроса, такую серию начинают с шаблона
+    return ref if ref.size <= settings.LEARNING_DB_QUOTA else TEMPLATE
 
 
 def result(actor, offering, assignment, execution):

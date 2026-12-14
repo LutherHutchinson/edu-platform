@@ -66,6 +66,10 @@
         "max_bytes": {
           "type": "integer",
           "minimum": 1
+        },
+        "max_db_bytes": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

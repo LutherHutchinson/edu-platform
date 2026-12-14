@@ -118,3 +118,17 @@ def test_the_query_text_of_an_assessment_job_stays_out_of_the_audit(ready, serve
     commands.run(svc, box, 1, "SELECT 'hidden-marker-77'", None, "check-1")
 
     assert "hidden-marker-77" not in repr(list(AuditEvent.objects.values()))
+
+
+# WORK-M1A-028: квота относится к базам студентов, проверочные копии идут без неё
+def test_the_quota_does_not_apply_to_a_check_copy(ready, serve, settings):
+    env = ready()
+    serve()
+    svc, box = as_check(env)
+    settings.LEARNING_DB_QUOTA = 1_000_000
+
+    checked = commands.run(svc, box, 1, "SELECT 1", None, "check-1")
+    own = commands.run(env.actor, env.ref.uuid, 1, "SELECT 1", None, "own-1")
+
+    assert checked.status == "succeeded"
+    assert (own.status, own.result.error_code) == ("sql_error", "quota_exceeded")

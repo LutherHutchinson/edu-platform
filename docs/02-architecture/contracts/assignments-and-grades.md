@@ -26,6 +26,7 @@
 | get_attempt(offering, assignment) | студент-владелец | AttemptView последней своей попытки с условием её версии и черновиками или пусто; закрытое задание остаётся видно | not_found, forbidden | AC-003-11 |
 | get_attempt_submission(attempt) | владелец | UUID отправки и признак неподтверждённой отправки после сбоя; без артефактов и технической диагностики | not_found | WORK-M1A-020 |
 | late_run_risk(attempt) | владелец | None, `later` или `never`: что изменит запуск SQL после срока; учитываются все неотправленные работы с той же базой; отказ, пока не завершена просроченная отправка с этой базой | not_found, conflict, submission_pending | AC-009-20 |
+| series_snapshot(attempt) | владелец | UUID снимка последней принятой отправки серии с этой базой; пусто вне серии и пока отправок нет | not_found | AC-006-16 |
 | review_queue(offering, assignment, page) | преподаватель потока с MFA | страница по 50: отправка, студент, задание, время приёма, опоздание; новые сверху; только студенты области | forbidden, not_found, validation | AC-009-12, AC-010-06 |
 | review_item(offering, submission) | преподаватель потока с MFA | строка review_queue по одной отправке; чужая и неизвестная дают один not_found | forbidden, not_found | AC-009-04, AC-010-06 |
 | review_assignments(offering) | преподаватель потока с MFA | UUID заданий, по которым есть отправки студентов области | forbidden, not_found | AC-009-12 |

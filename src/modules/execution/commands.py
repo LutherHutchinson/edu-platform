@@ -90,7 +90,7 @@ def _send(job, target, sql, sess):
         "engine_version": target.engine_version,
         "mode": "session" if sess else "statement",
         "sql": sql,
-        "limits": {k: settings.EXECUTION[k] for k in ("timeout_ms", "max_rows", "max_bytes")},
+        "limits": _limits(target),
         "wait_ms": settings.EXECUTION["wait_ms"],
     }
     if sess:
@@ -107,6 +107,13 @@ def _send(job, target, sql, sess):
             sessions.touch(sess)
         return jobs.apply(job, reply.body)
     _refused(job, reply, sess)
+
+
+def _limits(target):
+    limits = {k: settings.EXECUTION[k] for k in ("timeout_ms", "max_rows", "max_bytes")}
+    if target.kind != CHECK:
+        limits["max_db_bytes"] = settings.LEARNING_DB_QUOTA
+    return limits
 
 
 def _refused(job, reply, sess):
