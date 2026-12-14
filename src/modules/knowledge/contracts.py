@@ -27,6 +27,7 @@ class MaterialView:
     number: int
     title: str
     html: str
+    files: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,3 +57,4 @@ class MaterialSource:
     markdown: str
     subject: str = ""
     topic: str = ""
+    files: tuple[UUID, ...] = ()

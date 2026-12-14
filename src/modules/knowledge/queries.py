@@ -77,7 +77,7 @@ def list_articles(actor):
 def lecture_source(actor, lecture):
     require_content(actor)
     row, version = _current(Lecture, lecture)
-    return MaterialSource(row.uuid, row.course_uuid, row.slug, version.number, version.markdown)
+    return MaterialSource(row.uuid, row.course_uuid, row.slug, version.number, version.markdown, files=_files(version))
 
 
 def article_source(actor, article):
@@ -91,6 +91,10 @@ def preview(actor, markdown):
     require_content(actor)
     check_text(markdown)
     return heading(markdown, "Без названия"), render(markdown)
+
+
+def _files(version):
+    return tuple(UUID(f) for f in version.attachments)
 
 
 def _items(rows):
@@ -112,7 +116,8 @@ def _view(actor, model, uuid, lecture_course):
     row, version = _current(model, uuid)
     course = row.course_uuid if lecture_course else None
     title = heading(version.markdown, row.slug)
-    return MaterialView(row.uuid, course, row.slug, version.number, title, render(version.markdown))
+    files = _files(version) if lecture_course else ()
+    return MaterialView(row.uuid, course, row.slug, version.number, title, render(version.markdown), files)
 
 
 def _current(model, uuid):

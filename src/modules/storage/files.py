@@ -51,7 +51,7 @@ def read(row):
     except FileNotFoundError:
         content = None
     if content is None or hashlib.sha256(content).hexdigest() != row.sha256:
-        raise ChecksumMismatch("stored file does not match its checksum")
+        raise ChecksumMismatch(row.uuid)
     return content
 
 
