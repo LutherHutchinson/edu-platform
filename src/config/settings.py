@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "modules.assignments",
     "modules.assessment",
     "modules.knowledge",
+    "modules.storage",
 ]
 AUTH_USER_MODEL = "identity.User"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
@@ -154,6 +155,16 @@ CELERY_BEAT_SCHEDULE = {
     "operations-relay": {"task": "operations.relay", "schedule": 5.0, "options": {"expires": 60}},
     "environments-recover": {"task": "environments.recover", "schedule": 60.0, "options": {"expires": 60}},
     "environments-cleanup": {"task": "environments.cleanup", "schedule": 600.0, "options": {"expires": 600}},
+    "storage-cleanup": {"task": "storage.cleanup", "schedule": 3600.0, "options": {"expires": 600}},
+}
+
+# файлы storage на диске сервера (WORK-CR-014), каталог входит в резервные копии
+FILES_ROOT = os.environ.get("FILES_ROOT") or str(Path(__file__).resolve().parents[2] / "var" / "files")
+FILES_MAX = int(os.environ.get("FILES_MAX_MB", "20")) * 1024 * 1024
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "files": {"BACKEND": "django.core.files.storage.FileSystemStorage", "OPTIONS": {"location": FILES_ROOT}},
 }
 
 # учебный кластер отдельный сервер; провижининг под учётной записью без прав суперпользователя

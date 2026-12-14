@@ -1,9 +1,13 @@
 from django.utils import timezone
 
+from modules.audit import commands as audit
+from modules.audit.contracts import FILE, ObjectRef
 from modules.courses import queries as courses
 from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
 from modules.knowledge import queries as knowledge
+from modules.storage import queries as storage
+from modules.storage.exceptions import ChecksumMismatch
 
 
 def open_lecture(actor, offering, lecture):
@@ -13,6 +17,21 @@ def open_lecture(actor, offering, lecture):
     if view.course_uuid != courses.course_of(actor, offering):
         raise NotFound("not found")
     return view
+
+
+def attachment_token(actor, offering, lecture, file):
+    """Токен скачивания после тех же проверок, что и открытие лекции."""
+    if file not in open_lecture(actor, offering, lecture).files:
+        raise NotFound("not found")
+    return storage.download_link(actor, file)
+
+
+def download(actor, token):
+    try:
+        return storage.open_download(actor, token)
+    except ChecksumMismatch as err:
+        audit.record(actor, "file.checksum_mismatch", ObjectRef(FILE, err.version), "скачивание", {})
+        raise
 
 
 def open_article(actor, article):

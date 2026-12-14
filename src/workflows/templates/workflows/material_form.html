@@ -12,7 +12,7 @@
 {% if published %}<p role="status">Опубликована версия {{ source.number }}.{% if not is_article %} Группе лекцию открывает преподаватель.{% endif %}</p>{% endif %}
 {% endblock %}
 {% block content %}
-<form class="stack authoring" method="post">
+<form class="stack authoring" method="post"{% if not is_article %} enctype="multipart/form-data"{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="expected_number" value="{{ form.expected_number }}">
   {% if not source %}
@@ -25,6 +25,18 @@
   <label>Текст в Markdown
     <textarea name="markdown" rows="20" required>
 {{ form.markdown }}</textarea></label>
+  {% if not is_article %}
+    {% if files %}
+      <div>
+        <p>Файлы лекции. Снимите отметку, чтобы убрать файл из новой версии.</p>
+        {% for file in files %}
+          <label><input type="checkbox" name="keep" value="{{ file.uuid }}"{% if file.uuid|stringformat:"s" in keep %} checked{% endif %}> {{ file.name }} · {{ file.size|filesizeformat }}</label>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <label>Добавить файлы <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.txt,.sql,.csv,.docx,.pptx,.xlsx,.zip"></label>
+    <p class="hint">До {{ files_limit }} файлов по {{ files_max|filesizeformat }}. Они загружаются при публикации, после предпросмотра или ошибки выберите их заново.</p>
+  {% endif %}
   <div class="actions">
     <button class="soft" type="submit" name="action" value="preview">Предпросмотр</button>
     <button type="submit" name="action" value="publish">Опубликовать</button>

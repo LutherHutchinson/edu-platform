@@ -13,9 +13,9 @@
 1. Лекция: courses.check_access по зачислению и группе, цель lecture
 2. knowledge.get_lecture по uuid; лекция должна принадлежать курсу потока (courses.course_of), иначе тот же not_found
 2a. Статья справочника: любое активное зачисление (courses.my_offerings), без расписания, затем knowledge.get_article (решение WORK-M1A-018)
-3. Вложения выдаются тем же путём, когда появится storage (AC-003-04; AC-004-06)
+3. Вложения: список и токен скачивания выдаются после тех же проверок доступа, файл не из текущей версии лекции даёт not_found (AC-003-04; AC-004-06; AC-012-03). Ссылка на странице постоянная: один запрос проверяет доступ заново, получает токен на 5 минут и отдаёт файл как вложение, токен в адрес не попадает (AC-012-07). Несовпадение суммы записывается в аудит как `file.checksum_mismatch`
 
-Код: `src/workflows/materials.py`, `open_lecture(actor, offering, lecture)` и `open_article(actor, article)`.
+Код: `src/workflows/materials.py`, `open_lecture(actor, offering, lecture)`, `open_article(actor, article)`, `attachment_token` и `download`.
 
 ## Сброс среды
 1. Для задания серии: assignments находит последнюю принятую отправку серии и её снимок (OQ-W23)

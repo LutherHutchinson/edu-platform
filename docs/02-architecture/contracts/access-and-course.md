@@ -72,7 +72,7 @@
 ## knowledge
 | Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
 |---|---|---|---|---|
-| load_lecture(course, slug, markdown, attachments, checksum, expected_number) | роль content с MFA | новая неизменяемая версия лекции курса, переключение current атомарно; attachments пока только пустой список; expected_number необязателен: номер текущей версии, 0 у ещё не опубликованной | validation, forbidden, version_conflict | AC-004-01, 03, 05, 08, 09 |
+| load_lecture(course, slug, markdown, attachments, checksum, expected_number) | роль content с MFA | новая неизменяемая версия лекции курса, переключение current атомарно; attachments это до 10 версий файлов storage: новые только свои и с верной суммой, уже приложенные к текущей версии переносятся без проверки; expected_number необязателен: номер текущей версии, 0 у ещё не опубликованной | validation, forbidden, version_conflict | AC-004-01, 03, 05, 08, 09 |
 | load_article(slug, markdown, checksum, subject, topic, expected_number) | роль content с MFA | новая неизменяемая версия статьи справочника; subject и topic необязательны, до 63 печатных знаков, без них остаются прежние; expected_number как у load_lecture | validation, forbidden, version_conflict | AC-004-02, 03, 05, 08, 09 |
 | get_lecture(lecture) | вошедший пользователь, только через workflow доступа | MaterialView: безопасный HTML текущей версии, строится при чтении; без записи и событий | forbidden, validation, not_found | AC-004-01, 02, 04, 07 |
 | get_article(article) | вошедший пользователь, только через workflow доступа | MaterialView статьи справочника с названием, course_uuid пусто | forbidden, validation, not_found | AC-004-02, 04, 07 |

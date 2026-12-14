@@ -10,6 +10,21 @@
       <p class="lesson-meta">Лекция {{ number }}</p>
       {{ html|safe }}
     </article>
+    {% if files %}
+      <section class="panel">
+        <header class="panel-head"><h2>Файлы лекции</h2></header>
+        <ul class="rows">
+          {% for file in files %}
+            <li>
+              <div class="row-main"><b>{{ file.name }}</b><small>{{ file.size|filesizeformat }}</small></div>
+              <div class="row-state">
+                <a class="quiet" href="{% url 'workflows:lecture_file' offering lecture file.uuid %}" aria-label="Скачать «{{ file.name }}»">Скачать</a>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
     <nav class="pager" aria-label="Соседние лекции">
       {% if previous.is_open %}<a class="quiet" href="{% url 'workflows:lecture' offering previous.uuid %}">← Предыдущая лекция</a>{% endif %}
       {% if next.is_open %}

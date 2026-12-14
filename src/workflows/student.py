@@ -9,6 +9,7 @@ from modules.assignments import queries as assignments
 from modules.courses import queries as courses
 from modules.courses.exceptions import NotFound
 from modules.knowledge import queries as knowledge
+from modules.storage import queries as storage
 from workflows import materials
 
 DEADLINES = 5
@@ -125,6 +126,8 @@ def lecture_page(actor, offering, lecture):
         raise NotFound("not found")
     return {
         "offering": offering,
+        "lecture": lecture,
+        "files": storage.get_versions(actor, view.files),
         "number": lectures[here]["number"],
         "practices": _practices(actor, schedule, now),
         "title": view.title,

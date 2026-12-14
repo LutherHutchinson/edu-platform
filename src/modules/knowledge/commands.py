@@ -5,30 +5,43 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 
 from modules.audit import commands as audit
-from modules.audit.contracts import ARTICLE, LECTURE, ObjectRef
+from modules.audit.contracts import ARTICLE, FILE, LECTURE, ObjectRef
 from modules.knowledge.access import check_text, require_content
 from modules.knowledge.exceptions import ValidationError, VersionConflict
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
+from modules.storage import queries as storage
+from modules.storage.exceptions import ChecksumMismatch
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
 NAME_LIMIT = 63
+FILES_LIMIT = 10
 
 
 def load_lecture(actor, course, slug, markdown, attachments, checksum, expected_number=None):
-    """Новая неизменяемая версия лекции курса; вложения появятся вместе с storage."""
+    """Новая неизменяемая версия лекции курса; attachments это полный список её файлов."""
     require_content(actor)
     if not isinstance(course, UUID):
         raise ValidationError("курс должен быть UUID")
     _check(slug, markdown, checksum)
-    if attachments != []:
-        raise ValidationError("вложения пока не поддерживаются")
+    files = _ids(attachments)
     _check_expected(expected_number)
+    # до транзакции: событие о повреждённом файле не должно откатиться вместе с отказом
+    added = [f for f in files if f not in _attached(Lecture.objects.filter(course_uuid=course, slug=slug).first())]
+    _verify(actor, added)
     with transaction.atomic():
         lecture = _locked(Lecture, course_uuid=course, slug=slug)
         _match(lecture, expected_number)
+        if set(files) - set(added) - set(_attached(lecture)):
+            raise VersionConflict("material was changed")
         number = (lecture.current_version or 0) + 1
-        version = LectureVersion.objects.create(lecture=lecture, number=number, markdown=markdown, checksum=checksum)
+        version = LectureVersion.objects.create(
+            lecture=lecture,
+            number=number,
+            markdown=markdown,
+            checksum=checksum,
+            attachments=[str(f) for f in files],
+        )
         _switch(lecture, number)
         data = {"course_uuid": str(course), "slug": slug, "number": number, "checksum": checksum}
         audit.record(actor, "material.version_loaded", ObjectRef(LECTURE, lecture.uuid), "загрузка лекции", data)
@@ -59,6 +72,32 @@ def load_article(actor, slug, markdown, checksum, subject=None, topic=None, expe
         }
         audit.record(actor, "material.version_loaded", ObjectRef(ARTICLE, article.uuid), "загрузка статьи", data)
     return version.to_ref()
+
+
+def _ids(attachments):
+    if not isinstance(attachments, list | tuple) or len(attachments) > FILES_LIMIT:
+        raise ValidationError(f"вложения: список до {FILES_LIMIT} файлов")
+    try:
+        ids = [f if isinstance(f, UUID) else UUID(f) for f in attachments]
+    except (ValueError, TypeError, AttributeError):
+        raise ValidationError("вложение: идентификатор файла") from None
+    if len(set(ids)) != len(ids):
+        raise ValidationError("один файл приложен дважды")
+    return ids
+
+
+def _attached(lecture):
+    if lecture is None or not lecture.current_version:
+        return []
+    return [UUID(f) for f in lecture.versions.get(number=lecture.current_version).attachments]
+
+
+def _verify(actor, files):
+    try:
+        storage.attachable(actor, files)
+    except ChecksumMismatch as err:
+        audit.record(actor, "file.checksum_mismatch", ObjectRef(FILE, err.version), "прикрепление", {})
+        raise ValidationError("файл повреждён, загрузите его заново") from err
 
 
 def _locked(model, **key):

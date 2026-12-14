@@ -33,6 +33,8 @@ class LectureVersion(models.Model):
     number = models.PositiveIntegerField()
     markdown = models.TextField()
     checksum = models.CharField(max_length=64)
+    # uuid версий файлов storage по порядку; db_default: старый код во время выкладки поле не знает
+    attachments = models.JSONField(default=list, db_default=models.Value([], models.JSONField()))
 
     class Meta:
         constraints = [
