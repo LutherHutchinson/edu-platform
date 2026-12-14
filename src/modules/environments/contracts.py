@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from uuid import UUID
 
 PRACTICE = "practice"
@@ -24,6 +25,21 @@ SNAPSHOT_READY = "ready"
 SNAPSHOT_FAILED = "failed"
 ABANDONED = "abandoned"
 SNAPSHOT_STATUSES = (PREPARING, SNAPSHOT_READY, SNAPSHOT_FAILED, ABANDONED)
+
+
+POSTGRESQL = "postgresql"
+# версию учебной СУБД задаёт платформа, она совпадает с образом learning-db
+ENGINE_VERSIONS = {POSTGRESQL: "18"}
+TITLE_LIMIT = 100
+SCRIPT_LIMIT = 100_000
+ERROR_LIMIT = 500
+
+CHECK_QUEUED = "queued"
+CHECK_PASSED = "passed"
+CHECK_FAILED = "failed"
+# у шаблона нет строки проверки: он заведён не через create_template
+UNCHECKED = "unchecked"
+CHECK_STATUSES = (CHECK_QUEUED, CHECK_PASSED, CHECK_FAILED)
 
 
 @dataclass(frozen=True)
@@ -83,3 +99,17 @@ class TemplateRef:
     uuid: UUID
     engine: str
     engine_version: str
+
+
+@dataclass(frozen=True)
+class TemplateItem:
+    """Строка списка шаблонов с результатом проверки; скрипта здесь нет."""
+
+    uuid: UUID
+    title: str
+    engine: str
+    engine_version: str
+    created_at: datetime
+    status: str
+    error: str
+    line: int | None

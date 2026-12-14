@@ -2,7 +2,8 @@ from uuid import UUID
 
 from django.db.models import F
 
-from modules.assessment.access import require_service
+from modules.assessment import criteria as check
+from modules.assessment.access import require_content, require_service
 from modules.assessment.comparison import matches
 from modules.assessment.contracts import (
     ACTIVE,
@@ -66,6 +67,24 @@ def grade_revisions(actor, submission):
         )
         for r in rows
     )
+
+
+def published_criteria(actor, assignment_version):
+    """Ключи, веса и названия без скрытых тестов; пусто, если критериев нет."""
+    require_content(actor)
+    row = CriteriaVersion.objects.filter(assignment_version=assignment_version).first()
+    return tuple(row.criteria) if row else ()
+
+
+def same_criteria(actor, assignment_version, criteria, tests, options):
+    """Совпадает ли набор с опубликованным; сами тесты наружу не отдаются."""
+    require_content(actor)
+    row = CriteriaVersion.objects.filter(assignment_version=assignment_version).first()
+    if criteria is None or row is None:
+        return criteria is None and row is None
+    public = check.check_criteria(criteria)
+    hidden = check.check_tests(tests, [c["key"] for c in public])
+    return check.checksum(public, hidden, check.check_options(options)) == row.checksum
 
 
 def has_published_criteria(actor, submission):

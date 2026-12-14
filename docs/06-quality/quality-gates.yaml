@@ -192,7 +192,7 @@ gates:
   status: not_passed
   criteria:
   - id: G6-01
-    requirement: Сквозные сценарии M1a
+    requirement: Сквозные сценарии всей платформы (WORK-CR-006)
     evidence: null
     status: not_verified
   - id: G6-02

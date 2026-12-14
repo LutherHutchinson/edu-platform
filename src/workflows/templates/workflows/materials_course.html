@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ course.title }}{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials' %}">← Материалы</a></p>{% endblock %}
+{% block heading %}{{ course.title }}{% endblock %}
+{% block content %}
+<div class="stack">
+<div class="actions">
+  <a class="soft" href="{% url 'workflows:new_lecture' course.uuid %}">Новая лекция</a>
+  <a class="soft" href="{% url 'workflows:materials_assignments' course.uuid %}">Задания курса</a>
+</div>
+<section class="panel">
+  <ul class="items">
+    {% for item in items %}
+      <li><b>{{ item.title }}</b> <a class="soft" href="{% url 'workflows:edit_lecture' item.uuid %}">Изменить</a><small>{{ item.slug }} · версия {{ item.number }}</small></li>
+    {% empty %}
+      <li>Лекций пока нет</li>
+    {% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

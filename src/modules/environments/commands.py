@@ -5,27 +5,33 @@ from contextlib import contextmanager, suppress
 from uuid import UUID
 
 import psycopg
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F
 from django.db.models.functions import Now
 
 from modules.audit import commands as audit
-from modules.audit.contracts import ENVIRONMENT, ObjectRef
+from modules.audit.contracts import ENVIRONMENT, ENVIRONMENT_TEMPLATE, ObjectRef
 from modules.environments import check_cluster, snapshots
 from modules.environments.access import owned
 from modules.environments.contracts import (
     ARCHIVED,
     CHECK,
+    CHECK_FAILED,
+    CHECK_QUEUED,
+    ENGINE_VERSIONS,
     FAILED,
     KINDS,
     READY,
     RESETTING,
     SANDBOX,
+    SCRIPT_LIMIT,
     SNAPSHOT,
     SNAPSHOT_READY,
     TEMPLATE,
+    TITLE_LIMIT,
     FreezeRef,
     SnapshotRef,
+    TemplateRef,
 )
 from modules.environments.exceptions import (
     Conflict,
@@ -35,15 +41,94 @@ from modules.environments.exceptions import (
     ValidationError,
     VersionConflict,
 )
-from modules.environments.models import Environment, EnvironmentGeneration, EnvironmentTemplate, Snapshot, Workspace
+from modules.environments.models import (
+    Environment,
+    EnvironmentGeneration,
+    EnvironmentTemplate,
+    Snapshot,
+    TemplateCheck,
+    Workspace,
+)
 from modules.environments.provisioner import FreezeFailed, provisioner
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
 SNAPSHOT_OP = "environments.snapshot"
+CHECK_TEMPLATE = "environments.check_template"
 
 log = logging.getLogger(__name__)
+
+
+def create_template(actor, title, engine, init_script):
+    """Новый шаблон и его проверка; тот же скрипт второй раз отдаёт прежний шаблон."""
+    _require_author(actor)
+    title = title.strip()
+    _check_template_input(title, engine, init_script)
+    version = ENGINE_VERSIONS[engine]
+    checksum = _digest(init_script)
+    with transaction.atomic():
+        _lock_template(f"{engine}:{version}:{checksum}")
+        tpl = EnvironmentTemplate.objects.filter(engine=engine, engine_version=version, checksum=checksum).first()
+        if tpl is None:
+            tpl = EnvironmentTemplate.objects.create(
+                title=title, engine=engine, engine_version=version, init_script=init_script, checksum=checksum
+            )
+            data = {"engine": engine, "engine_version": version, "checksum": checksum}
+            ref = ObjectRef(ENVIRONMENT_TEMPLATE, tpl.uuid)
+            audit.record(actor, "environment_template.created", ref, "новый шаблон", data)
+            _start_check(actor, TemplateCheck.objects.create(template=tpl))
+    return TemplateRef(tpl.uuid, tpl.engine, tpl.engine_version)
+
+
+def check_template(actor, template):
+    """Повторяет неудачную проверку; идущую и успешную не трогает."""
+    _require_author(actor)
+    with transaction.atomic():
+        tpl = EnvironmentTemplate.objects.filter(uuid=template).first()
+        if tpl is None:
+            raise NotFound("template not found")
+        _lock_template(str(tpl.uuid))
+        row = TemplateCheck.objects.filter(template=tpl).first()
+        if row is None:
+            _start_check(actor, TemplateCheck.objects.create(template=tpl))
+        elif row.status == CHECK_FAILED:
+            row.status, row.run, row.error, row.line = CHECK_QUEUED, row.run + 1, "", None
+            row.save(update_fields=["status", "run", "error", "line", "updated_at"])
+            _start_check(actor, row)
+
+
+def _start_check(actor, row):
+    key = f"check_template:{row.template.uuid}:{row.run}"
+    operations.begin(actor, CHECK_TEMPLATE, key, _digest(key))
+
+
+def _lock_template(key):
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"environments.template:{key}"])
+
+
+def _require_author(actor):
+    if not (actor.mfa_passed and actor.has_role("content")):
+        raise Forbidden("content role with MFA is required")
+
+
+def _check_template_input(title, engine, script):
+    if not 0 < len(title) <= TITLE_LIMIT or not _is_text(title):
+        raise ValidationError("название: от 1 до 100 символов")
+    if engine not in ENGINE_VERSIONS:
+        raise ValidationError("этот движок не поддерживается")
+    if not script.strip() or len(script) > SCRIPT_LIMIT or not _is_text(script):
+        raise ValidationError("скрипт: непустой текст до 100 000 символов")
+
+
+def _is_text(value):
+    # NUL и непарные суррогаты PostgreSQL не примет
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return "\x00" not in value
 
 
 def ensure(actor, owner, offering, kind, scope, template):

@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import password_reset, review, student
+from workflows import assigning, authoring, password_reset, review, schedule, student, templating
 from workflows import practice as practices
 
 START_REFUSALS = {
@@ -32,6 +32,25 @@ GRADE_REFUSALS = {
     "validation": None,
     "conflict": "Сейчас эту работу оценить нельзя. Обновите страницу.",
 }
+PUBLISH_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Материал уже изменили. Скопируйте свой текст и откройте страницу заново.",
+    "conflict": None,
+}
+ASSIGNMENT_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Задание уже изменили. Скопируйте свой текст и откройте страницу заново.",
+    "conflict": "Адрес или место в серии уже заняты.",
+}
+SCHEDULE_REFUSALS = {
+    "validation": None,
+    "version_conflict": "Это уже изменили. Ниже действующие значения, проверьте их и сохраните ещё раз.",
+}
+SCHEDULE_FIELDS = (
+    "group", "kind", "target", "opens_at", "closes_at", "expected_version",
+    "due_at", "cutoff_at", "reason", "expected_number",
+    "mode", "percent_per_day", "max_penalty", "cap_percent",
+)  # fmt: skip
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SUBMIT_REFUSALS = {
     "closed": START_REFUSALS["closed"],
@@ -320,3 +339,225 @@ def _result_context(offering, assignment, ref):
     if ref.result:
         context["rows"] = practices.table(ref)
     return context
+
+
+@require_GET
+def materials(request):
+    return _student_page(request, "workflows/materials.html", authoring.home_page)
+
+
+@require_GET
+def materials_course(request, course):
+    return _student_page(request, "workflows/materials_course.html", lambda actor: authoring.course_page(actor, course))
+
+
+@require_GET
+def materials_articles(request):
+    return _student_page(request, "workflows/materials_articles.html", authoring.articles_page)
+
+
+@require_http_methods(["GET", "POST"])
+def new_lecture(request, course):
+    build = lambda actor: authoring.lecture_form(actor, course=course)  # noqa: E731
+    return _material_form(request, build, authoring.publish_lecture, "workflows:edit_lecture")
+
+
+@require_http_methods(["GET", "POST"])
+def edit_lecture(request, lecture):
+    build = lambda actor: authoring.lecture_form(actor, lecture=lecture)  # noqa: E731
+    return _material_form(request, build, authoring.publish_lecture, "workflows:edit_lecture")
+
+
+@require_http_methods(["GET", "POST"])
+def new_article(request):
+    return _material_form(request, authoring.article_form, authoring.publish_article, "workflows:edit_article")
+
+
+@require_http_methods(["GET", "POST"])
+def edit_article(request, article):
+    build = lambda actor: authoring.article_form(actor, article)  # noqa: E731
+    return _material_form(request, build, authoring.publish_article, "workflows:edit_article")
+
+
+@require_GET
+def materials_templates(request):
+    def build(actor):
+        flags = {"saved": "saved" in request.GET, "exists": "exists" in request.GET}
+        return templating.list_page(actor) | flags
+
+    return _student_page(request, "workflows/materials_templates.html", build)
+
+
+@require_http_methods(["GET", "POST"])
+def new_template(request):
+    form = {"title": request.POST.get("title", ""), "script": request.POST.get("script", "")}
+    # браузер шлёт переводы строк как CRLF
+    form["script"] = form["script"].replace("\r\n", "\n")
+    error, status = "", 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        # права те же, что у списка: чужому форму не показываем
+        if not templating.list_page(actor)["can_edit"]:
+            raise PermissionDenied
+        if request.method == "POST":
+            try:
+                done = "saved" if templating.create(actor, form["title"], form["script"]) else "exists"
+                return redirect(f"{reverse('workflows:materials_templates')}?{done}=1")
+            except AppError as err:
+                if err.code != "validation":
+                    raise
+                error, status = str(err), 422
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/template_form.html", {"form": form, "error": error}, status=status)
+
+
+@require_POST
+def check_template(request, template):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        templating.recheck(actor, template)
+    except AppError as err:
+        return _refusal(err)
+    return redirect("workflows:materials_templates")
+
+
+@require_GET
+def materials_assignments(request, course):
+    return _student_page(
+        request, "workflows/materials_assignments.html", lambda actor: assigning.list_page(actor, course)
+    )
+
+
+@require_POST
+def new_series(request, course):
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            assigning.add_series(actor, course, request.POST.get("title", ""))
+        except AppError as err:
+            if err.code != "validation":
+                raise
+            page = assigning.list_page(actor, course) | {"error": str(err)}
+            return render(request, "workflows/materials_assignments.html", page, status=422)
+    except AppError as err:
+        return _refusal(err)
+    return redirect("workflows:materials_assignments", course)
+
+
+@require_http_methods(["GET", "POST"])
+def new_assignment(request, course):
+    return _assignment_form(request, lambda actor: assigning.form_page(actor, course=course))
+
+
+@require_http_methods(["GET", "POST"])
+def edit_assignment(request, assignment):
+    return _assignment_form(request, lambda actor: assigning.form_page(actor, assignment=assignment))
+
+
+def _assignment_form(request, build):
+    status = 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        page = build(actor)
+        page["published"] = "published" in request.GET
+        if request.method == "POST":
+            form = {name: request.POST.get(name, "") for name in page["form"]}
+            # браузер шлёт переводы строк как CRLF
+            form["statement"] = form["statement"].replace("\r\n", "\n")
+            page |= {"form": form, "published": False, "manual": "manual" in request.POST}
+            try:
+                if request.POST.get("action") != "publish":
+                    page["preview"] = assigning.preview(actor, form["statement"])
+                else:
+                    done = assigning.publish(actor, page, request.FILES.get("criteria"), page["manual"])
+                    return redirect(reverse("workflows:edit_assignment", args=[done]) + "?published=1")
+            except AppError as err:
+                if err.code not in ASSIGNMENT_REFUSALS:
+                    raise
+                page["error"] = ASSIGNMENT_REFUSALS[err.code] or str(err)
+                status = 422 if err.code == "validation" else 409
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/assignment_form.html", page, status=status)
+
+
+def _refusal(err):
+    if err.code == "unauthenticated":
+        return redirect("identity:login")
+    if err.code == "forbidden":
+        raise PermissionDenied from err
+    raise Http404 from err
+
+
+def _material_form(request, build, publish, done):
+    status = 200
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        page = build(actor)
+        page["published"] = "published" in request.GET
+        if request.method == "POST":
+            form = {name: request.POST.get(name, "") for name in page["form"]}
+            # браузер шлёт переводы строк как CRLF
+            form["markdown"] = form["markdown"].replace("\r\n", "\n")
+            page |= {"form": form, "published": False}
+            try:
+                if request.POST.get("action") != "publish":
+                    page["preview"] = authoring.preview(actor, form["markdown"])
+                else:
+                    return redirect(reverse(done, args=[publish(actor, page)]) + "?published=1")
+            except AppError as err:
+                if err.code not in PUBLISH_REFUSALS:
+                    raise
+                page["error"] = PUBLISH_REFUSALS[err.code] or str(err)
+                status = 422 if err.code == "validation" else 409
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/material_form.html", page, status=status)
+
+
+@require_GET
+def teaching_schedule(request, offering):
+    def build(actor):
+        context = schedule.page(actor, offering, request.GET.get("group", ""))
+        return context | {"saved": "saved" in request.GET}
+
+    return _student_page(request, "workflows/schedule.html", build)
+
+
+@require_POST
+def schedule_availability(request, offering):
+    return _schedule_change(request, offering, schedule.set_access)
+
+
+@require_POST
+def schedule_deadline(request, offering):
+    return _schedule_change(request, offering, schedule.set_deadline)
+
+
+@require_POST
+def schedule_late_policy(request, offering):
+    return _schedule_change(request, offering, schedule.set_late_policy)
+
+
+def _schedule_change(request, offering, change):
+    form = {name: request.POST.get(name, "") for name in SCHEDULE_FIELDS}
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        try:
+            change(actor, offering, form)
+        except AppError as err:
+            if err.code not in SCHEDULE_REFUSALS:
+                raise
+            context = schedule.page(actor, offering, form["group"])
+            context["error"] = SCHEDULE_REFUSALS[err.code] or str(err)
+            status = 409 if err.code == "version_conflict" else 422
+            return render(request, "workflows/schedule.html", context, status=status)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return redirect("identity:login")
+        if err.code == "forbidden":
+            raise PermissionDenied from err
+        raise Http404 from err
+    query = urlencode({"group": form["group"], "saved": 1})
+    return redirect(f"{reverse('workflows:teaching_schedule', args=[offering])}?{query}")

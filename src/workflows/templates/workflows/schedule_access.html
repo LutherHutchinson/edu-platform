@@ -1,0 +1,11 @@
+{% load tz %}<form class="stack" method="post" action="{% url 'workflows:schedule_availability' offering.uuid %}">
+  {% csrf_token %}
+  <h3>Доступ группы {{ group.code }}</h3>
+  <input type="hidden" name="group" value="{{ group.uuid }}">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input type="hidden" name="target" value="{{ item.uuid }}">
+  <input type="hidden" name="expected_version" value="{{ item.rule.version }}">
+  <label>Открыть, UTC <input type="datetime-local" name="opens_at" value="{{ item.rule.opens_at|utc|date:'Y-m-d\TH:i' }}" required></label>
+  <label>Закрыть, UTC <input type="datetime-local" name="closes_at" value="{{ item.rule.closes_at|utc|date:'Y-m-d\TH:i' }}" required></label>
+  <button type="submit">Сохранить доступ</button>
+</form>

@@ -11,6 +11,7 @@ COURSES = "M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12"
 REFERENCE = "M6 3h12v18l-6-4-6 4z"
 JOIN = "M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12M11.5 6.5v5M9 9h5"
 TEACHING = "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+MATERIALS = "M4 20h4l11-11-4-4L4 16zM13.5 6.5l4 4"
 KEY = "M7 14a4 4 0 1 1 3.5-2l9 9M16 18l2 2M13 15l2 2"
 
 
@@ -53,6 +54,8 @@ def _links(request):
     teacher = actor.mfa_passed and actor.has_role("teacher")
     if teacher:
         items.append(("Мои потоки", "courses:teaching", TEACHING))
+    if actor.mfa_passed and actor.has_role("content"):
+        items.append(("Материалы", "workflows:materials", MATERIALS))
     if teacher or (actor.mfa_passed and actor.is_admin):
         items.append(("Сброс пароля", "workflows:issue", KEY))
     links = [(label, reverse(name), icon) for label, name, icon in items]

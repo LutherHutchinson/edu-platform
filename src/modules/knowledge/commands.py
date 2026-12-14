@@ -6,17 +6,16 @@ from django.db import IntegrityError, transaction
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ARTICLE, LECTURE, ObjectRef
-from modules.knowledge.access import require_content
-from modules.knowledge.exceptions import ValidationError
+from modules.knowledge.access import check_text, require_content
+from modules.knowledge.exceptions import ValidationError, VersionConflict
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
-MARKDOWN_LIMIT = 200_000
 NAME_LIMIT = 63
 
 
-def load_lecture(actor, course, slug, markdown, attachments, checksum):
+def load_lecture(actor, course, slug, markdown, attachments, checksum, expected_number=None):
     """Новая неизменяемая версия лекции курса; вложения появятся вместе с storage."""
     require_content(actor)
     if not isinstance(course, UUID):
@@ -24,8 +23,10 @@ def load_lecture(actor, course, slug, markdown, attachments, checksum):
     _check(slug, markdown, checksum)
     if attachments != []:
         raise ValidationError("вложения пока не поддерживаются")
+    _check_expected(expected_number)
     with transaction.atomic():
         lecture = _locked(Lecture, course_uuid=course, slug=slug)
+        _match(lecture, expected_number)
         number = (lecture.current_version or 0) + 1
         version = LectureVersion.objects.create(lecture=lecture, number=number, markdown=markdown, checksum=checksum)
         _switch(lecture, number)
@@ -34,13 +35,15 @@ def load_lecture(actor, course, slug, markdown, attachments, checksum):
     return version.to_ref()
 
 
-def load_article(actor, slug, markdown, checksum, subject=None, topic=None):
+def load_article(actor, slug, markdown, checksum, subject=None, topic=None, expected_number=None):
     """Новая неизменяемая версия статьи; без subject и topic остаются прежние."""
     require_content(actor)
     _check(slug, markdown, checksum)
     place = {"subject": _name("subject", subject), "topic": _name("topic", topic)}
+    _check_expected(expected_number)
     with transaction.atomic():
         article = _locked(ReferenceArticle, slug=slug)
+        _match(article, expected_number)
         number = (article.current_version or 0) + 1
         version = ReferenceArticleVersion.objects.create(
             article=article, number=number, markdown=markdown, checksum=checksum
@@ -72,6 +75,16 @@ def _locked(model, **key):
     raise RuntimeError("material row is neither found nor created")
 
 
+def _check_expected(number):
+    if number is not None and (type(number) is not int or number < 0):
+        raise ValidationError("ожидаемая версия: целое число от нуля")
+
+
+def _match(row, expected):
+    if expected is not None and expected != (row.current_version or 0):
+        raise VersionConflict("material was changed")
+
+
 def _switch(row, number):
     row.current_version = number
     row.save(update_fields=["current_version", "updated_at"])
@@ -98,12 +111,7 @@ def _name(label, value):
 def _check(slug, markdown, checksum):
     if not isinstance(slug, str) or not SLUG.fullmatch(slug):
         raise ValidationError("slug: строчные латинские буквы, цифры и дефис, до 63 знаков")
-    if not isinstance(markdown, str) or not markdown.strip() or len(markdown) > MARKDOWN_LIMIT or "\x00" in markdown:
-        raise ValidationError(f"текст: от 1 до {MARKDOWN_LIMIT} знаков без нулевых символов")
-    try:
-        raw = markdown.encode()
-    except UnicodeEncodeError:
-        raise ValidationError("текст содержит непарные суррогаты") from None
+    raw = check_text(markdown)
     if not isinstance(checksum, str) or not CHECKSUM.fullmatch(checksum):
         raise ValidationError("checksum: SHA-256 в нижнем регистре")
     if hashlib.sha256(raw).hexdigest() != checksum:

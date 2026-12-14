@@ -172,3 +172,32 @@ class ReviewPage:
     items: tuple[ReviewItem, ...]
     page: int
     has_next: bool
+
+
+@dataclass(frozen=True)
+class AssignmentItem:
+    """Строка списка заданий автора."""
+
+    uuid: UUID
+    slug: str
+    kind: str
+    title: str
+    series_title: str
+    series_position: int | None
+    current_version: int | None
+
+
+@dataclass(frozen=True)
+class VersionSource:
+    """Задание и исходный текст текущей версии для формы автора; без версии номер 0."""
+
+    assignment_uuid: UUID
+    course_uuid: UUID
+    slug: str
+    kind: str
+    version_uuid: UUID | None
+    number: int
+    statement: str
+    template_uuid: UUID | None
+    max_score: Decimal | None
+    max_attempts: int | None

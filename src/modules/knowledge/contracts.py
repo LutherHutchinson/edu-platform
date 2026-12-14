@@ -37,3 +37,22 @@ class ArticleCard:
     topic: str
     summary_html: str
     example_html: str
+
+
+@dataclass(frozen=True)
+class MaterialItem:
+    uuid: UUID
+    slug: str
+    title: str
+    number: int
+
+
+@dataclass(frozen=True)
+class MaterialSource:
+    uuid: UUID
+    course_uuid: UUID | None
+    slug: str
+    number: int
+    markdown: str
+    subject: str = ""
+    topic: str = ""

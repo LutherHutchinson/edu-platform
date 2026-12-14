@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Новый шаблон{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials_templates' %}">← Шаблоны баз</a></p>{% endblock %}
+{% block heading %}Новый шаблон{% endblock %}
+{% block alerts %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% endblock %}
+{% block content %}
+<form class="stack authoring" method="post">
+  {% csrf_token %}
+  <label>Название <input name="title" value="{{ form.title }}" maxlength="100" required></label>
+  <label>SQL-скрипт PostgreSQL: таблицы и начальные данные
+    <textarea name="script" rows="20" required spellcheck="false">
+{{ form.script }}</textarea></label>
+  <p>Изменить сохранённый шаблон нельзя: для правки создайте новый.</p>
+  <div class="actions"><button type="submit">Сохранить и проверить</button></div>
+</form>
+{% endblock %}

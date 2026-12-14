@@ -48,7 +48,12 @@ class PostgresProvisioner(SnapshotCopier):
             self._create_database(conn, name)
         # скрипт идёт отдельным подключением самой роли среды: прав provisioner у него нет
         with self.control(name, user=name, password=role_password(name)) as conn:
-            conn.execute(init_script)
+            try:
+                conn.execute(init_script)
+            except psycopg.Error as err:
+                # проверка шаблона отличает ошибку скрипта от сбоя кластера
+                err.from_script = True
+                raise
         with self.control() as conn:
             conn.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(sql.Identifier(name), sql.Literal(READY)))
 
@@ -97,6 +102,12 @@ class PostgresProvisioner(SnapshotCopier):
         )
         with self.control() as conn:
             return {row[0] for row in conn.execute(query).fetchall()}
+
+    def terminate(self, name):
+        """Обрывает все сессии роли среды."""
+        _check(name)
+        with self.control() as conn:
+            conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = %s", [name])
 
     def exists(self, name):
         _check(name)
@@ -210,6 +221,9 @@ class PostgresProvisioner(SnapshotCopier):
             try:
                 conn.execute(query)
                 return
+            except psycopg.errors.WrongObjectType:
+                # роль среды может пометить свою базу как template, тогда она не удаляется
+                conn.execute(sql.SQL("ALTER DATABASE {} IS_TEMPLATE false").format(sql.Identifier(name)))
             except (psycopg.errors.InsufficientPrivilege, psycopg.errors.ObjectInUse):
                 # FORCE не может остановить служебный процесс (например autovacuum), на следующей попытке его уже нет
                 if attempt == DROP_TRIES - 1:

@@ -13,6 +13,7 @@ from modules.operations.exceptions import HandlerFailed
 PROVISION = "environments.provision"
 DROP = "environments.drop"
 SNAPSHOT = "environments.snapshot"
+CHECK_TEMPLATE = "environments.check_template"
 # после этого числа неудачных попыток среда объявляется failed и ждёт сброса
 MAX_ATTEMPTS = 3
 log = logging.getLogger(__name__)
@@ -20,12 +21,13 @@ log = logging.getLogger(__name__)
 
 def register_kinds():
     """Виды операций регистрируются при старте процесса; все идемпотентны, повтор безопасен."""
-    # снимки сами берут MAX_ATTEMPTS отсюда, поэтому модуль подключается позже
-    from modules.environments import snapshotting
+    # снимки и проверка шаблонов сами берут MAX_ATTEMPTS отсюда, поэтому подключаются позже
+    from modules.environments import snapshotting, template_check
 
     operations.register(PROVISION, provision, reconcile_provision, True)
     operations.register(DROP, drop, reconcile_drop, True)
     operations.register(SNAPSHOT, snapshotting.run, snapshotting.reconcile, True)
+    operations.register(CHECK_TEMPLATE, template_check.run, template_check.reconcile, True)
 
 
 def provision(ref, attempt=1, beat=None):

@@ -92,3 +92,13 @@ def test_user_without_admin_role_is_refused(monkeypatch):
         )
 
     assert not Group.objects.exists()
+
+
+def test_command_grants_the_content_role_once(run):
+    author = make_user()
+
+    first = run("content", "--email", author.email)
+    again = run("content", "--email", author.email)
+
+    assert first == again == str(author.uuid)
+    assert RoleAssignment.objects.filter(user=author, role="content", revoked_at=None).count() == 1

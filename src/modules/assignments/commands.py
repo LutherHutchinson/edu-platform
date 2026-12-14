@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
@@ -73,7 +73,13 @@ def create_series(actor, course, title):
     title = _text("title", title, TITLE_LIMIT)
     with transaction.atomic():
         courses.get_course(actor, course)
-        series = AssignmentSeries.objects.create(course_id=course, title=title)
+        with connection.cursor() as cur:
+            key = f"assignments.series:{course}:{title}"
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [key])
+        # серию нельзя удалить, повторная отправка формы не должна плодить одинаковые
+        series = AssignmentSeries.objects.filter(course_id=course, title=title).order_by("id").first()
+        if series is None:
+            series = AssignmentSeries.objects.create(course_id=course, title=title)
     return series.to_ref()
 
 
@@ -94,7 +100,7 @@ def create_assignment(actor, course, series, series_position, slug, kind):
     return row.to_ref()
 
 
-def publish_version(actor, assignment, statement, engine, template, max_score, max_attempts):
+def publish_version(actor, assignment, statement, engine, template, max_score, max_attempts, expected_number=None):
     """Новая неизменяемая версия; движок и его версия берутся из шаблона."""
     require_content(actor)
     _uuid(assignment)
@@ -106,6 +112,8 @@ def publish_version(actor, assignment, statement, engine, template, max_score, m
         row = Assignment.objects.select_for_update().filter(uuid=assignment).first()
         if row is None:
             raise NotFound("assignment not found")
+        if expected_number is not None and (row.current_version or 0) != expected_number:
+            raise VersionConflict("assignment has another current version")
         tpl = environments.get_template(actor, template)
         if engine != tpl.engine:
             raise ValidationError("движок не совпадает с шаблоном")
