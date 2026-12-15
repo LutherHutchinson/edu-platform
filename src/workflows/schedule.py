@@ -1,6 +1,6 @@
-"""Доступность, сроки и политика опоздания потока из браузера (WORK-M1A-027); время вводится и видно в UTC."""
+"""Доступность, сроки и политика опоздания потока из браузера (WORK-M1A-027); время в поясе вуза."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -154,7 +154,7 @@ def _number(text):
 
 def _moment(text):
     try:
-        return datetime.strptime(text, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC)
+        return timezone.make_aware(datetime.strptime(text, "%Y-%m-%dT%H:%M"))
     except ValueError:
         raise ValidationError("укажите дату и время") from None
 

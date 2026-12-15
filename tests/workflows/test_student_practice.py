@@ -58,7 +58,7 @@ def test_an_open_practice_shows_the_statement_deadline_and_start(env):
     assert "<h1>Выборка данных</h1>" in html and html.count("<h1>") == 1
     assert "<script>alert" not in html and "&lt;script&gt;" in html
     assert "<dd>0 из 3 использовано</dd>" in html and "Не начато" in html
-    assert "UTC" in html and "срок" in html
+    assert "MSK" in html and "срок" in html
     assert f'action="{url(env, "/start")}"' in html
 
 

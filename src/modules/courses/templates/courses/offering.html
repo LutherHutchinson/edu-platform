@@ -1,5 +1,4 @@
 {% extends "courses/base.html" %}
-{% load tz %}
 {% block title %}{{ offering.title }}{% endblock %}
 {% block heading %}{{ offering.title }}{% endblock %}
 {% block content %}
@@ -54,7 +53,7 @@
 <ul>
   {% for i, group in invites %}
     <li>
-      Группа {{ group.code }}, до {{ i.expires_at|utc|date:"d.m.Y H:i" }} UTC, использований {{ i.used_count }}{% if i.max_uses %} из {{ i.max_uses }}{% endif %}
+      Группа {{ group.code }}, до {{ i.expires_at|date:"d.m.Y H:i T" }}, использований {{ i.used_count }}{% if i.max_uses %} из {{ i.max_uses }}{% endif %}
       {% if i.disabled_at %}
         , отключён
       {% else %}
