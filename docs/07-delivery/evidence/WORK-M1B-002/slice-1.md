@@ -36,11 +36,11 @@
 
 ## Результат (добавлено после проверок)
 
-Код: `runner/edu_runner/sqlite/` (`boundary.py`, `process.py`, `worker.py`, `script.py`). Тесты: `tests/runner_sqlite/` (181 тест после двух ревью; в первом прогоне было 102). В HTTP-сервер, `config.load` и compose адаптер не подключён: это срез 2.
+Код: `runner/edu_runner/sqlite/` (`boundary.py`, `process.py`, `worker.py`, `script.py`). Тесты: `tests/runner_sqlite/` (165 тестов после двух ревью; в первом прогоне было 102). В HTTP-сервер, `config.load` и compose адаптер не подключён: это срез 2.
 
 ### RED и GREEN
 - RED: тесты написаны до кода и падали на отсутствии модуля `edu_runner.sqlite`. Содержательный RED получен аблацией: копия адаптера без authorizer, без `ATTACHED=0` и без `setconfig` в контейнере образа runner пропускает 13 из 16 атак (A1-A3, A5-A12, A14, A16); A4, A13 и A15 отклоняет сам движок или образ (расширения выключены по умолчанию, `readfile` в образе нет).
-- GREEN: в контейнере образа runner (Python 3.13.18, SQLite 3.46.1) с `--read-only --security-opt no-new-privileges --network none --memory 256m --memory-swap 256m --cpus 1 --pids-limit 64 --user 1000:1000` проходят все 181 тест, включая тесты Linux-лимитов (CPU, память процесса). На ноутбуке (macOS, Python 3.13.0, SQLite 3.45.3) проходят 179, 2 теста только для Linux пропущены.
+- GREEN: в контейнере образа runner (Python 3.13.18, SQLite 3.46.1) с `--read-only --security-opt no-new-privileges --network none --memory 256m --memory-swap 256m --cpus 1 --pids-limit 64 --user 1000:1000` проходят все 165 тестов, включая тесты Linux-лимитов (CPU, память процесса). На ноутбуке (macOS, Python 3.13.0, SQLite 3.45.3) проходят 163, 2 теста только для Linux пропущены.
 - `pytest` в образе нет и сеть выключена, поэтому запуск в контейнере берёт чистый Python-пакет `pytest` из виртуального окружения проекта через `PYTHONPATH`, плагины Django выключены: `python -m pytest -p no:django --noconftest -c /dev/null`.
 
 ### Критерии

@@ -5,9 +5,10 @@ import sqlite3
 import sys
 
 import pytest
+from sqlite_adapter_support import ENDLESS, LIMITS, arena  # noqa: F401
+
 from edu_runner.sqlite import boundary
 from edu_runner.sqlite.process import Job, run_query
-from sqlite_adapter_support import ENDLESS, LIMITS, arena  # noqa: F401
 
 
 def run(a, script, limits=None):

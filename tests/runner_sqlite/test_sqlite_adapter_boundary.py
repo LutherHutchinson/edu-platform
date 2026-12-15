@@ -3,10 +3,11 @@
 import sqlite3
 
 import pytest
+from sqlite_adapter_support import LIMITS, arena  # noqa: F401
+
 from edu_runner.sqlite import boundary
 from edu_runner.sqlite.process import run_query
 from edu_runner.sqlite.script import split_script
-from sqlite_adapter_support import LIMITS, arena  # noqa: F401
 
 TRIGGER = "CREATE TRIGGER g AFTER INSERT ON t BEGIN INSERT INTO l VALUES (1); INSERT INTO l VALUES (2); END;"
 
