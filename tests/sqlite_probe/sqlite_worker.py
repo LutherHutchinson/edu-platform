@@ -75,7 +75,9 @@ def execute(req):
         conn.set_progress_handler(lambda: bool(CANCELLED) or time.monotonic() > deadline, 1000)
     try:
         for sql in req["statements"][:-1]:
-            conn.execute(sql).fetchall()
+            cur = conn.execute(sql)
+            # результат промежуточных операторов отбрасывается, но читается тоже в пределах лимитов
+            collect(cur, limits["max_rows"], limits["max_bytes"]) if req["engine"] else cur.fetchall()
         cur = conn.execute(req["statements"][-1])
         if req["engine"]:
             rows, size, reason = collect(cur, limits["max_rows"], limits["max_bytes"])
@@ -85,10 +87,24 @@ def execute(req):
         return {"status": "ok", "rows": len(rows), "bytes": size, "truncated": reason}
     except sqlite3.Error as err:
         return {"status": classify(err), "error": str(err)}
+    except (ValueError, OverflowError) as err:
+        # текст, который нельзя передать движку (одиночный суррогат), ошибка запроса студента
+        return {"status": "sql_error", "error": str(err)}
     except MemoryError:
         return {"status": "limit", "error": "memory"}
     finally:
         conn.close()
+
+
+def peak_kb():
+    # на Linux ru_maxrss после exec наследует пик родителя, VmHWM считает только этот процесс
+    if sys.platform == "linux":
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1])
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return rss // 1024 if sys.platform == "darwin" else rss
 
 
 def main():
@@ -100,7 +116,7 @@ def main():
     # родитель шлёт отмену только после этого сигнала: до установки обработчика SIGUSR1 убил бы процесс
     print("ready", file=sys.stderr, flush=True)
     result = execute(req)
-    result["peak_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    result["peak_kb"] = peak_kb()
     json.dump(result, sys.stdout)
 
 

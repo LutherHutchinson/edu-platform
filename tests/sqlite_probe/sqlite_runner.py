@@ -48,21 +48,32 @@ class Run:
             "os": ops,
             "limits": self.limits,
         }
-        self.started = time.monotonic()
+        self.created = self.started = time.monotonic()
         self.proc = subprocess.Popen(
             [sys.executable, WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
         )
         STARTED.append(self.proc)
-        self.proc.stdin.write(json.dumps(req).encode())
-        self.proc.stdin.close()
+        # запрос длиннее буфера пайпа блокирует запись, пока воркер не читает, поэтому пишем из потока
+        self.sender = threading.Thread(target=self._send, args=(json.dumps(req).encode(),), daemon=True)
+        self.sender.start()
         # ждём готовности воркера с лимитом: зависший старт не должен вешать родителя
         waiting = select.select([self.proc.stderr], [], [], READY_S)[0]
         self.ready = bool(waiting) and self.proc.stderr.readline() == b"ready\n"
+        # срок запроса считается от готовности: медленный старт процесса не съедает время студента
+        self.started = time.monotonic()
         # срок родителя: срок запроса и запас на запуск, у запуска без лимитов его задаёт вызывающий
         self.deadline = watchdog or self.limits["timeout_ms"] / 1000 + GRACE_S
         self.out = b""
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
+
+    def _send(self, payload):
+        try:
+            self.proc.stdin.write(payload)
+            self.proc.stdin.close()
+        except OSError:
+            # воркер умер или убит, не дочитав запрос; причину даст result()
+            pass
 
     def _read(self):
         self.out = self.proc.stdout.read()
@@ -94,8 +105,10 @@ class Run:
     def _finish(self, status, reason):
         self.proc.kill()
         self.proc.wait()
-        self.reader.join()
-        return {"status": status, "reason": reason, "elapsed": time.monotonic() - self.started}
+        self.sender.join()
+        if self.reader.is_alive():
+            self.reader.join()
+        return {"status": status, "reason": reason, "elapsed": time.monotonic() - self.created}
 
 
 def run(db, statements, mode="hardened", limits=None, watchdog=None):

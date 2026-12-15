@@ -5,7 +5,8 @@ import sqlite3
 import pytest
 import sqlite_runner
 from sqlite_cancel import ENDLESS, LONG
-from sqlite_runner import Run, run
+from sqlite_limits import COUNT
+from sqlite_runner import LIMITS, Run, run
 from sqlite_sandbox import open_sandboxed
 from sqlite_snapshot import take
 
@@ -27,7 +28,7 @@ def test_a_student_cannot_forge_a_status_with_an_error_message(db, word):
 def test_the_student_cannot_switch_foreign_keys_off(tmp_path):
     conn = open_sandboxed(str(tmp_path / "s.db"))
 
-    assert conn.execute("PRAGMA foreign_keys").fetchone() is not None
+    assert conn.execute("PRAGMA foreign_keys").fetchone() == (1,)
     with pytest.raises(sqlite3.DatabaseError):
         conn.execute("PRAGMA foreign_keys=OFF")
 
@@ -101,3 +102,55 @@ def test_a_worker_that_never_gets_ready_is_an_infrastructure_failure(db, tmp_pat
     got = job.result()
 
     assert got["status"] == "infra_error" and got["reason"] == "worker_not_ready" and got["elapsed"] < 5
+
+
+@pytest.mark.parametrize("sql", ["select '\\ud800'", "select 1 where 1 = 1 -- \\ud800", "select 1 \\udc80"])
+def test_a_lone_surrogate_in_the_text_is_the_students_error(db, sql):
+    assert run(db, [sql.encode().decode("unicode_escape")])["status"] == "sql_error"
+
+
+def test_a_slow_worker_start_does_not_turn_the_students_timeout_into_a_failure(db, tmp_path, monkeypatch):
+    slow = tmp_path / "slow.py"
+    real = sqlite_runner.WORKER
+    slow.write_text(
+        "import time\ntime.sleep(3)\n"
+        f"exec(compile(open({real!r}).read(), {real!r}, 'exec'), {{'__name__': '__main__', '__file__': {real!r}}})\n"
+    )
+    monkeypatch.setattr(sqlite_runner, "WORKER", str(slow))
+
+    got = run(db, [ENDLESS])
+
+    assert got["status"] == "timeout"
+
+
+@pytest.mark.parametrize("body", ["import time; time.sleep(8)", "raise SystemExit(1)"])
+def test_a_big_query_does_not_hang_the_parent_when_the_worker_does_not_read(db, tmp_path, monkeypatch, body):
+    fake = tmp_path / "worker.py"
+    fake.write_text(body)
+    monkeypatch.setattr(sqlite_runner, "WORKER", str(fake))
+    monkeypatch.setattr(sqlite_runner, "READY_S", 1)
+
+    job = Run(db, ["SELECT '" + "x" * 200_000 + "'"])
+    got = job.result()
+
+    assert got["status"] == "infra_error" and got["reason"] == "worker_not_ready" and got["elapsed"] < 5
+    assert job.proc.poll() is not None
+
+
+def test_an_intermediate_statement_result_is_bounded_too(db):
+    big = COUNT.format(stop=" WHERE x < 300000") + "SELECT hex(randomblob(100)) FROM c"
+
+    got = run(db, [big, "SELECT 1"], limits={**LIMITS, "timeout_ms": 20_000})
+
+    # без обрезки 300 тысяч строк занимают около 100 МБ
+    peak_mb = got["peak_kb"] / 1024
+    assert got["status"] == "ok" and peak_mb < 70
+
+
+def test_nested_views_that_blow_up_at_prepare_are_stopped_by_the_heap_limit(db):
+    views = ["CREATE TABLE t (a)", "CREATE VIEW v0 AS SELECT a FROM t"]
+    views += [f"CREATE VIEW v{i} AS SELECT a FROM v{i - 1} UNION ALL SELECT a FROM v{i - 1}" for i in range(1, 26)]
+
+    got = run(db, [*views, "SELECT count(*) FROM v25"])
+
+    assert got["status"] == "limit"
