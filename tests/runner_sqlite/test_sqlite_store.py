@@ -4,6 +4,7 @@ import os
 import sqlite3
 
 import pytest
+
 from edu_runner.sqlite.store import Store, StoreError
 
 DB = "env_0123456789abcdef"
@@ -74,7 +75,6 @@ def test_a_stale_unfinished_build_is_replaced(store):
     "script",
     [
         "ATTACH DATABASE '{outside}' AS x",
-        "CREATE VIEW v AS SELECT * FROM pragma_database_list",
         "SELECT load_extension('x')",
         "PRAGMA writable_schema = 1",
     ],

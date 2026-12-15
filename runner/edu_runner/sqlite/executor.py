@@ -2,9 +2,10 @@ import logging
 import math
 import os
 import threading
+import time
 from collections import OrderedDict
 
-from edu_runner.sessions import Full
+from edu_runner.sessions import Full, SessionError
 from edu_runner.sqlite.process import Job
 
 log = logging.getLogger(__name__)
@@ -58,6 +59,9 @@ class SqliteExecutor:
         self._max_wait_ms = max_wait_ms
         self._grace = grace
         self._runs = {}
+        self._frozen = set()
+        self.freeze_wait = 5.0
+        self.ceilings = ceilings
         self._results = OrderedDict()
         self._lock = threading.Lock()
 
@@ -68,6 +72,8 @@ class SqliteExecutor:
         limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
         run = _Run({**req, "limits": limits})
         with self._lock:
+            if (req["db_name"], req["generation"]) in self._frozen:
+                raise SessionError("environment_blocked")
             if len(self._runs) >= self._max_running:
                 raise Full
             self._runs[req["execution_id"]] = run
@@ -78,6 +84,28 @@ class SqliteExecutor:
             with self._lock:
                 self._runs.pop(req["execution_id"], None)
             raise Full from err
+
+    def freeze(self, db_name, generation):
+        """Новые запросы к базе отклоняются; True, если текущие успели завершиться за freeze_wait."""
+        owner = (db_name, generation)
+        with self._lock:
+            self._frozen.add(owner)
+        end = time.monotonic() + self.freeze_wait
+        while time.monotonic() < end:
+            with self._lock:
+                if not any((r.req["db_name"], r.req["generation"]) == owner for r in self._runs.values()):
+                    return True
+            time.sleep(0.02)
+        self.unfreeze(db_name, generation)
+        return False
+
+    def unfreeze(self, db_name, generation):
+        with self._lock:
+            self._frozen.discard((db_name, generation))
+
+    def is_frozen(self, db_name, generation):
+        with self._lock:
+            return (db_name, generation) in self._frozen
 
     def wait(self, execution_id, wait_ms):
         with self._lock:

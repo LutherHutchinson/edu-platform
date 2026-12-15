@@ -10,13 +10,13 @@ import urllib.request
 from uuid import uuid4
 
 import pytest
-from edu_runner.sqlite.admin import Admin
-from edu_runner.sqlite.store import Store
 
 from edu_runner.capability import ADMIN_AUDIENCE, AUDIENCE, sign
 from edu_runner.registry import Registry
 from edu_runner.server import make_server
+from edu_runner.sqlite.admin import Admin
 from edu_runner.sqlite.executor import SqliteExecutor
+from edu_runner.sqlite.store import Store
 
 KEY = b"k" * 32
 DB = "env_0123456789abcdef"
