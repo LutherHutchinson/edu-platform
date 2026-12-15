@@ -5,8 +5,8 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 
-from modules.environments.contracts import CHECK
 from modules.execution.capability import TTL, issue
+from modules.execution.routing import resolve
 
 CONNECT_TIMEOUT = 3.0
 
@@ -89,10 +89,7 @@ class RunnerClient:
             conn.close()
 
 
-def client(kind):
-    """Runner того кластера, где живёт среда этого вида."""
-    if kind == CHECK:
-        url, key = settings.CHECK_RUNNER_URL, settings.CHECK_RUNNER_CAPABILITY_KEY
-    else:
-        url, key = settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY
+def client(kind, engine, version):
+    """Runner того движка и кластера, где живёт среда; пара берётся из записи среды, не из запроса."""
+    url, key = resolve(kind, engine, version)
     return RunnerClient(url, key.encode(), ttl=settings.EXECUTION["capability_ttl"])

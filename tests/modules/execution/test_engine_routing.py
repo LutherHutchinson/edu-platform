@@ -2,10 +2,10 @@
 
 import pytest
 from django.conf import settings
-from modules.execution.routing import EngineRefused, resolve
 
 from modules.environments.contracts import CHECK, ENGINE_VERSIONS, POSTGRESQL, PRACTICE, SANDBOX, SQLITE, EnvTarget
 from modules.execution import commands, jobs
+from modules.execution.routing import EngineRefused, resolve
 
 SQLITE_VERSION = ENGINE_VERSIONS[SQLITE]
 
@@ -71,6 +71,7 @@ class Spy:
         self.finished = []
 
     def client(self, kind, engine, version):
+        resolve(kind, engine, version)
         self.calls.append((kind, engine, version))
         return self
 
@@ -117,6 +118,21 @@ def test_the_request_carries_the_engine_of_the_environment_record(monkeypatch):
     commands._send(Job(), target(), "SELECT 1", None)
 
     assert (sent[0]["engine"], sent[0]["engine_version"]) == (SQLITE, SQLITE_VERSION)
+
+
+def test_sessions_are_not_opened_for_sqlite(monkeypatch):
+    monkeypatch.setattr(commands.environments, "target", lambda *a: target())
+
+    with pytest.raises(commands.ValidationError, match="sessions"):
+        commands.open_session(object(), "00000000-0000-0000-0000-000000000009", 1)
+
+
+def test_a_sqlite_template_is_not_creatable_before_the_environments_slice():
+    from modules.environments import commands as env_commands
+    from modules.environments.exceptions import ValidationError
+
+    with pytest.raises(ValidationError):
+        env_commands._check_template_input("title", SQLITE, "CREATE TABLE t (a)")
 
 
 def test_a_student_cannot_pass_an_engine_to_run():

@@ -54,7 +54,8 @@ def ran_since(actor, generation, moment):
 def _reconcile(actor, job):
     target = environments.generation_target(actor, job.generation_id)
     try:
-        reply = client(target.kind).state(str(job.uuid), target.db_name, target.generation)
+        runner = client(target.kind, target.engine, target.engine_version)
+        reply = runner.state(str(job.uuid), target.db_name, target.generation)
     except RunnerUnavailable:
         return jobs.finish(job, "unknown")
     if reply.status == 200:

@@ -172,6 +172,6 @@ def test_capability_lifetime_comes_from_the_settings(monkeypatch, settings):
     settings.RUNNER_URL = "http://127.0.0.1:1"
 
     with pytest.raises(RunnerUnavailable):
-        runner.client("practice").state(str(uuid4()), "env_0123456789abcdef", 1)
+        runner.client("practice", "postgresql", "18").state(str(uuid4()), "env_0123456789abcdef", 1)
 
     assert seen == [7]

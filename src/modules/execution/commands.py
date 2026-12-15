@@ -4,7 +4,7 @@ from django.db import transaction
 from modules.audit import commands as audit
 from modules.audit.contracts import EXECUTION, SQL_SESSION, ObjectRef
 from modules.environments import queries as environments
-from modules.environments.contracts import CHECK
+from modules.environments.contracts import CHECK, POSTGRESQL
 from modules.execution import jobs, sessions
 from modules.execution.contracts import ASSESSMENT, EXPIRED, FINAL, LOST, OPEN, input_error
 from modules.execution.exceptions import (
@@ -18,6 +18,7 @@ from modules.execution.exceptions import (
     VersionConflict,
 )
 from modules.execution.models import ExecutionJob, SQLSession
+from modules.execution.routing import EngineRefused
 from modules.execution.runner import RunnerUnavailable, client
 
 # коды, после которых runner точно не начинал исполнение
@@ -72,7 +73,7 @@ def cancel(actor, execution):
     if job.status not in FINAL:
         target = environments.generation_target(actor, job.generation_id)
         try:
-            reply = client(target.kind).cancel(str(job.uuid), target.db_name, target.generation)
+            reply = _runner(target).cancel(str(job.uuid), target.db_name, target.generation)
         except RunnerUnavailable as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 200:
@@ -80,6 +81,10 @@ def cancel(actor, execution):
         else:
             jobs.finish(job, "unknown")
     return jobs.to_ref(job)
+
+
+def _runner(target):
+    return client(target.kind, target.engine, target.engine_version)
 
 
 def _send(job, target, sql, sess):
@@ -97,7 +102,10 @@ def _send(job, target, sql, sess):
     if sess:
         req["session_id"] = str(sess.uuid)
     try:
-        reply = client(target.kind).execute(req)
+        reply = _runner(target).execute(req)
+    except EngineRefused:
+        # пара не из таблицы: runner не вызывался, запуск остаётся записанным
+        return jobs.finish(job, "infra_error", code="engine_not_allowed", message="engine is not allowed")
     except RunnerUnavailable as err:
         # после отправки исход неизвестен, до отправки запрос не исполнялся
         if err.sent:
@@ -142,6 +150,8 @@ def _check(sql, session, key):
 
 def open_session(actor, environment, expected_generation):
     target = environments.target(actor, environment, expected_generation)
+    if target.engine != POSTGRESQL:
+        raise ValidationError("sessions are not available for this engine")
     with transaction.atomic():
         sess = SQLSession.objects.create(
             actor_id=actor.user_uuid, generation_id=target.generation_uuid, expires_at=sessions.expiry()
@@ -154,7 +164,7 @@ def open_session(actor, environment, expected_generation):
             {"environment": str(environment), "generation": target.generation},
         )
     try:
-        reply = client(target.kind).open_session(str(sess.uuid), target.db_name, target.generation)
+        reply = _runner(target).open_session(str(sess.uuid), target.db_name, target.generation)
     except RunnerUnavailable as err:
         sessions.set_status(sess, LOST)
         raise Unavailable("runner is unavailable") from err
@@ -170,7 +180,7 @@ def close_session(actor, session):
     if sess.status == OPEN:
         target = environments.generation_target(actor, sess.generation_id)
         try:
-            reply = client(target.kind).close_session(str(sess.uuid), target.db_name, target.generation)
+            reply = _runner(target).close_session(str(sess.uuid), target.db_name, target.generation)
         except RunnerUnavailable as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 409:
