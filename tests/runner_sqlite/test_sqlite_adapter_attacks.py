@@ -59,7 +59,9 @@ def test_the_attack_is_refused_and_nothing_outside_is_touched(arena, name):  # n
 
     assert got["status"] == "sql_error", got
     # отказ даёт authorizer, а на отдельных слоях ещё TRUSTED_SCHEMA и сама сборка (нет функции или таблицы)
-    assert re.search(r"not authorized|authorization denied|prohibited|unsafe use|no such (function|table)", got["error"]), got
+    assert re.search(
+        r"not authorized|authorization denied|prohibited|unsafe use|no such (function|table)", got["error"]
+    ), got
     assert arena.outside_untouched()
     assert arena.integrity() == "ok"
     assert SECRET.decode() not in str(got.get("rows"))
