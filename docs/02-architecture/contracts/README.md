@@ -8,6 +8,7 @@
 - [runtime-and-files.md](runtime-and-files.md) — environments, execution, storage, operations, audit
 - [workflows.md](workflows.md) — межмодульные процессы и веб-запросы SQL
 - [runner.md](runner.md) — протокол runner
+- [sqlite-adapter.md](sqlite-adapter.md) — адаптер SQLite (проект по пробе WORK-M1B-001)
 - [events.md](events.md) — события
 
 ## Публичная поверхность модуля
