@@ -141,3 +141,35 @@ def test_a_student_cannot_pass_an_engine_to_run():
     names = set(inspect.signature(commands.run).parameters)
 
     assert not names & {"engine", "engine_version", "runner", "url"}
+
+
+def test_a_refused_pair_does_not_break_the_state_read(monkeypatch):
+    from modules.execution import queries
+
+    class Job:
+        uuid = "00000000-0000-0000-0000-000000000004"
+        generation_id = "00000000-0000-0000-0000-000000000001"
+
+    seen = []
+    monkeypatch.setattr(queries.environments, "generation_target", lambda *a: target("mysql", "8"))
+    monkeypatch.setattr(queries.jobs, "finish", lambda job, status, **kw: seen.append(status) or job)
+
+    queries._reconcile(object(), Job())
+
+    assert seen == ["unknown"]
+
+
+def test_a_refused_pair_does_not_break_cancel(monkeypatch):
+    class Job:
+        uuid = "00000000-0000-0000-0000-000000000005"
+        generation_id = "00000000-0000-0000-0000-000000000001"
+        status = "running"
+
+    seen = []
+    monkeypatch.setattr(commands.jobs, "own", lambda *a: Job())
+    monkeypatch.setattr(commands.environments, "generation_target", lambda *a: target("mysql", "8"))
+    monkeypatch.setattr(commands.jobs, "finish", lambda job, status, **kw: seen.append(status) or job)
+    monkeypatch.setattr(commands.jobs, "to_ref", lambda job: "ref")
+
+    assert commands.cancel(object(), "x") == "ref"
+    assert seen == ["unknown"]

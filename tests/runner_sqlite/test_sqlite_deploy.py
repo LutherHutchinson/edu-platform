@@ -68,7 +68,7 @@ def test_the_sqlite_runner_is_isolated():
     assert svc["read_only"] is True
     assert "no-new-privileges:true" in svc["security_opt"]
     assert svc["cap_drop"] == ["ALL"]
-    assert svc["networks"] == ["sqlite"]
+    assert list(svc["networks"]) == ["sqlite"]
     assert svc["environment"]["RUNNER_ENGINE"] == "sqlite"
     assert svc["mem_limit"] and svc["pids_limit"]
     assert not any("docker.sock" in str(v) for v in svc.get("volumes", []))
@@ -95,3 +95,11 @@ def test_the_pinned_sqlite_version_is_the_one_of_the_image():
     from modules.environments.contracts import ENGINE_VERSIONS
 
     assert ENGINE_VERSIONS["sqlite"] == sqlite3.sqlite_version
+
+
+def test_the_sqlite_instance_has_a_quota_ceiling_and_postgres_does_not():
+    base = {"RUNNER_CAPABILITY_KEY": "c" * 32, "RUNNER_ENGINE": "sqlite", "RUNNER_SQLITE_ROOT": "/d"}
+
+    assert config.load(base).ceilings["max_db_bytes"] == 100 * 1024 * 1024
+    assert config.load({**base, "RUNNER_MAX_DB_BYTES": "5"}).ceilings["max_db_bytes"] == 5
+    assert "max_db_bytes" not in config.load(PG_ENV).ceilings

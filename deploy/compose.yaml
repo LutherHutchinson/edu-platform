@@ -215,7 +215,10 @@ services:
     tmpfs:
       - /tmp
     networks:
-      - sqlite
+      sqlite:
+        # под этим именем его ищет runner-gate.conf; алиас на шлюзе замкнул бы прокси на самого себя
+        aliases:
+          - runner
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 2)"]
       interval: 5s
@@ -233,10 +236,8 @@ services:
     restart: unless-stopped
     mem_limit: 128m
     networks:
-      sqlite:
-        aliases:
-          - runner
-      ingress:
+      - sqlite
+      - ingress
     ports:
       - "127.0.0.1:${SQLITE_RUNNER_PORT:-55432}:8080"
     volumes:

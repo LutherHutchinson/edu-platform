@@ -26,6 +26,14 @@ def load(env):
         raise ValueError(f"unsupported engine {engine}")
     root = env["RUNNER_SQLITE_ROOT"] if engine == "sqlite" else None
     cluster = None if engine == "sqlite" else _cluster(env)
+    ceilings = {
+        "timeout_ms": int(env.get("RUNNER_MAX_TIMEOUT_MS", 30_000)),
+        "max_rows": int(env.get("RUNNER_MAX_ROWS", 10_000)),
+        "max_bytes": int(env.get("RUNNER_MAX_BYTES", 5_000_000)),
+    }
+    if engine == "sqlite":
+        # квота файла приходит из запроса, но не больше потолка экземпляра
+        ceilings["max_db_bytes"] = int(env.get("RUNNER_MAX_DB_BYTES", 100 * 1024 * 1024))
     return Config(
         host=env.get("RUNNER_HOST", "127.0.0.1"),
         port=int(env.get("RUNNER_PORT", 8080)),
@@ -35,11 +43,7 @@ def load(env):
         max_running=int(env.get("RUNNER_MAX_RUNNING", 8)),
         max_sessions=int(env.get("RUNNER_MAX_SESSIONS", 32)),
         session_ttl=float(env.get("RUNNER_SESSION_TTL", 50)),
-        ceilings={
-            "timeout_ms": int(env.get("RUNNER_MAX_TIMEOUT_MS", 30_000)),
-            "max_rows": int(env.get("RUNNER_MAX_ROWS", 10_000)),
-            "max_bytes": int(env.get("RUNNER_MAX_BYTES", 5_000_000)),
-        },
+        ceilings=ceilings,
         max_wait_ms=int(env.get("RUNNER_MAX_WAIT_MS", 30_000)),
         engine=engine,
         sqlite_root=root,

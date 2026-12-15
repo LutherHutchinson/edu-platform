@@ -74,6 +74,9 @@ def cancel(actor, execution):
         target = environments.generation_target(actor, job.generation_id)
         try:
             reply = _runner(target).cancel(str(job.uuid), target.db_name, target.generation)
+        except EngineRefused:
+            # пара вышла из таблицы после запуска (смена версии): исход нельзя подтвердить
+            return jobs.to_ref(jobs.finish(job, "unknown"))
         except RunnerUnavailable as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 200:

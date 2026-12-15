@@ -14,7 +14,14 @@ MB = 1024 * 1024
 # значения адаптера, которые запрос не задаёт; нагрузочные измерения в M1b не проводились
 DEFAULTS = {"max_db_bytes": 50 * MB, "max_sql": 100_000, "max_length": MB, "heap_bytes": 64 * MB, "mem_bytes": 256 * MB}
 # сбои до запуска SQL: запрос не исполнялся, поэтому это ошибка инфраструктуры, а не неизвестный исход
-NOT_STARTED = {"bad_database_path", "multiple_links", "worker_not_ready", "database_open_failed", "unsupported_runtime"}
+NOT_STARTED = {
+    "spawn_failed",
+    "bad_database_path",
+    "multiple_links",
+    "worker_not_ready",
+    "database_open_failed",
+    "unsupported_runtime",
+}
 
 
 def database_file(root, db_name, generation):
@@ -64,7 +71,13 @@ class SqliteExecutor:
             if len(self._runs) >= self._max_running:
                 raise Full
             self._runs[req["execution_id"]] = run
-        threading.Thread(target=self._run, args=(run,), daemon=True).start()
+        try:
+            threading.Thread(target=self._run, args=(run,), daemon=True).start()
+        except RuntimeError as err:
+            # потоков нет: запрос не начат, слот возвращается, сервер ответит отказом
+            with self._lock:
+                self._runs.pop(req["execution_id"], None)
+            raise Full from err
 
     def wait(self, execution_id, wait_ms):
         with self._lock:
@@ -112,7 +125,12 @@ class SqliteExecutor:
 def run_job(run, root):
     req = run.req
     path = database_file(root, req["db_name"], req["generation"])
-    job = Job(root, path, req["sql"], adapter_limits(req["limits"]))
+    try:
+        job = Job(root, path, req["sql"], adapter_limits(req["limits"]))
+    except OSError as err:
+        # процесс не создан (нет pid, памяти): SQL не исполнялся
+        log.error("worker spawn failed: %s", type(err).__name__)
+        return {"status": "infra_error", "reason": "spawn_failed", "error": "worker process was not started"}
     with run.lock:
         run.job = job
         stop = run.cancelled

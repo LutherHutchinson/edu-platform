@@ -6,6 +6,7 @@ from modules.execution import jobs, sessions
 from modules.execution.contracts import OPEN, OPEN_STATUSES
 from modules.execution.exceptions import Forbidden
 from modules.execution.models import ExecutionJob, SQLSession
+from modules.execution.routing import EngineRefused
 from modules.execution.runner import RunnerUnavailable, client
 
 
@@ -56,7 +57,7 @@ def _reconcile(actor, job):
     try:
         runner = client(target.kind, target.engine, target.engine_version)
         reply = runner.state(str(job.uuid), target.db_name, target.generation)
-    except RunnerUnavailable:
+    except (RunnerUnavailable, EngineRefused):
         return jobs.finish(job, "unknown")
     if reply.status == 200:
         return jobs.apply(job, reply.body)
