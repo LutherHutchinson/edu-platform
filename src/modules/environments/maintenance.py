@@ -9,7 +9,7 @@ from django.utils import timezone
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
 from modules.environments import snapshots
-from modules.environments.contracts import ABANDONED, PREPARING, SNAPSHOT_FAILED
+from modules.environments.contracts import ABANDONED, POSTGRESQL, PRACTICE, PREPARING, SNAPSHOT_FAILED, SQLITE
 from modules.environments.models import Environment, Snapshot
 from shared.actor import ActorContext
 
@@ -26,10 +26,15 @@ def cleanup():
         _safely(snap.environment.uuid, snapshots.abandon, snap)
     # строки неудачных снимков остаются навсегда, в кластер идём только за тем, что там ещё лежит
     dead = Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED))
+    for engine in (POSTGRESQL, SQLITE):
+        _drop_leftovers(dead.filter(environment__engine=engine), snapshots.for_kind(PRACTICE, engine, 1))
+
+
+def _drop_leftovers(dead, cluster):
     if not (envs := dict(dead.values_list("db_name", "environment__uuid"))):
         return
-    for name in envs.keys() & (_safely(None, snapshots.provisioner.snapshot_leftovers) or set()):
-        _safely(envs[name], snapshots.provisioner.drop, name)
+    for name in envs.keys() & (_safely(None, cluster.snapshot_leftovers) or set()):
+        _safely(envs[name], cluster.drop, name)
 
 
 def recover():

@@ -16,7 +16,8 @@ from modules.environments.contracts import ABANDONED, PREPARING, SNAPSHOT_FAILED
 from modules.environments.copying import CopyRefused
 from modules.environments.exceptions import Busy, Conflict, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
-from modules.environments.provisioner import provisioner
+from modules.environments.provisioner import for_kind, provisioner  # noqa: F401 тесты подменяют методы через модуль
+from modules.environments.sqlite_provisioner import SqliteError, SqliteTooLarge
 from shared.actor import ActorContext
 
 log = logging.getLogger(__name__)
@@ -70,11 +71,11 @@ def _copy_lock(env):
 
 def _take(actor, env, gen, snap):
     try:
-        size = provisioner.take(gen.db_name, snap.db_name)
+        size = _cluster(env, gen.number).take(gen.db_name, snap.db_name)
         _publish(actor, env, gen, snap, size)
     except Exception as err:
         _fail(actor, env, snap, err)
-        if isinstance(err, CopyRefused):
+        if isinstance(err, (CopyRefused, SqliteTooLarge)):
             raise ValidationError("database does not fit a snapshot") from err
         raise Unavailable("snapshot is not created") from err
     snap.refresh_from_db()
@@ -102,7 +103,7 @@ def _fail(actor, env, snap, err):
     log.warning("snapshot failed: snapshot=%s reason=%s", snap.uuid, type(err).__name__)
     # остаток базы убирает и cleanup, поэтому сбой уборки здесь не заслоняет причину отказа
     try:
-        provisioner.drop(snap.db_name)
+        _cluster(env, snap.generation).drop(snap.db_name)
     except Exception:
         log.exception("failed to drop copy: snapshot=%s", snap.uuid)
     with transaction.atomic():
@@ -127,11 +128,12 @@ def release(env, token, unless=None):
         if row.frozen_by != token or (unless and unless()):
             return False
         name = EnvironmentGeneration.objects.get(environment=env, number=row.current_generation).db_name
+        cluster = _cluster(row, row.current_generation)
         with _copy_lock(row):
             try:
-                _drop_unfinished_copies(row, token, name)
-                provisioner.unfreeze(name)
-            except (psycopg.Error, Busy, Unavailable) as err:
+                _drop_unfinished_copies(row, token, name, cluster)
+                cluster.unfreeze(name)
+            except (psycopg.Error, SqliteError, Busy, Unavailable) as err:
                 # сбой фиксируется после коммита: уже убранные копии и их аудит не откатываются
                 failure = err
             else:
@@ -143,9 +145,13 @@ def release(env, token, unless=None):
     return True
 
 
-def _drop_unfinished_copies(env, token, name):
+def _cluster(env, number):
+    return for_kind(env.workspace.kind, env.engine, number)
+
+
+def _drop_unfinished_copies(env, token, name, cluster):
     unfinished = list(Snapshot.objects.filter(environment=env, token=token, status=PREPARING))
-    if unfinished and not provisioner.has_source_access(name):
+    if unfinished and not cluster.has_source_access(name):
         for snap in unfinished:
             _abandon_stale(snap)
 
@@ -156,7 +162,7 @@ def _abandon_stale(snap):
         raise Busy("snapshot copy is still running")
     try:
         _abandon_locked(snap)
-    except psycopg.Error as err:
+    except (psycopg.Error, SqliteError) as err:
         raise Unavailable("snapshot copy is not removed") from err
 
 
@@ -180,7 +186,7 @@ def abandon(snap):
 def _abandon_locked(snap):
     if not Snapshot.objects.filter(pk=snap.pk, status=PREPARING).exists():
         return
-    provisioner.drop(snap.db_name)
+    _cluster(snap.environment, snap.generation).drop(snap.db_name)
     with transaction.atomic():
         moved = Snapshot.objects.filter(pk=snap.pk, status=PREPARING).update(status=ABANDONED, updated_at=Now())
         if moved:

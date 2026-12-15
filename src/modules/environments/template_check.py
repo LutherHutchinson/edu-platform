@@ -8,10 +8,11 @@ import psycopg
 from django.conf import settings
 from django.db.models.functions import Now
 
-from modules.environments.contracts import CHECK_FAILED, CHECK_PASSED, CHECK_QUEUED, ERROR_LIMIT
+from modules.environments.contracts import CHECK_FAILED, CHECK_PASSED, CHECK_QUEUED, ERROR_LIMIT, PRACTICE
 from modules.environments.models import TemplateCheck
-from modules.environments.provisioner import provisioner
+from modules.environments.provisioner import for_kind
 from modules.environments.provisioning import MAX_ATTEMPTS
+from modules.environments.sqlite_provisioner import SqliteScriptError
 from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
 
@@ -33,7 +34,8 @@ def run(ref, attempt=1, beat=None):
         raise HandlerFailed("check_failed")
     expired = Event()
     try:
-        size = _trial(_db_name(row.template), row.template.init_script, expired)
+        cluster = for_kind(PRACTICE, row.template.engine, 1)
+        size = _trial(cluster, _db_name(row.template), row.template.init_script, expired)
     except Exception as err:
         fault = _script_fault(err, row.template.init_script, expired)
         if fault:
@@ -57,20 +59,20 @@ def reconcile(ref):
     return Outcome(NOT_DONE)
 
 
-def _trial(name, script, expired):
+def _trial(cluster, name, script, expired):
     def stop():
         expired.set()
-        provisioner.terminate(name)
+        cluster.terminate(name)
 
     watchdog = Timer(TRIAL_LIMIT, stop)
     watchdog.daemon = True
     watchdog.start()
     try:
-        provisioner.create(name, script)
-        return provisioner.size(name)
+        cluster.create(name, script)
+        return cluster.size(name)
     finally:
         watchdog.cancel()
-        provisioner.drop(name)
+        cluster.drop(name)
 
 
 def _mb(size):
@@ -79,6 +81,8 @@ def _mb(size):
 
 def _script_fault(err, script, expired):
     """(сообщение, строка), если виноват скрипт; None при сбое кластера."""
+    if isinstance(err, SqliteScriptError):
+        return (err.message or "ошибка SQL"), None
     if not (isinstance(err, psycopg.Error) and getattr(err, "from_script", False)):
         return None
     if expired.is_set():
