@@ -15,6 +15,7 @@ LIMITS = {
     "max_rows": 1000,
     "max_bytes": 100_000,
     "max_pages": 256,
+    "max_sql": 100_000,
     "heap_bytes": 64 * MB,
     "max_length": MB,
     "mem_bytes": 256 * MB,
@@ -47,11 +48,12 @@ class Run:
         }
         self.started = time.monotonic()
         self.proc = subprocess.Popen(
-            [sys.executable, WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            [sys.executable, WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
         )
         STARTED.append(self.proc)
         self.proc.stdin.write(json.dumps(req).encode())
         self.proc.stdin.close()
+        self.ready = self.proc.stderr.readline() == b"ready\n"
         # срок родителя: срок запроса и запас на запуск, у запуска без лимитов его задаёт вызывающий
         self.deadline = watchdog or self.limits["timeout_ms"] / 1000 + GRACE_S
         self.out = b""
@@ -76,7 +78,8 @@ class Run:
         code = self.proc.returncode
         if code != 0 or not self.out:
             reason = f"signal_{signal.Signals(-code).name}" if code and code < 0 else f"exit_{code}"
-            return self._finish("infra_error", reason)
+            # лимит CPU это вина запроса студента, остальные смерти процесса технический сбой
+            return self._finish("limit" if code == -signal.SIGXCPU else "infra_error", reason)
         found = json.loads(self.out)
         found["elapsed"] = time.monotonic() - self.started
         return found

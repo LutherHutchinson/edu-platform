@@ -35,12 +35,18 @@ PRAGMAS = {
     "integrity_check",
     "quick_check",
 }
-FUNCTIONS_DENIED = {"load_extension", "fts3_tokenizer"}
+# в образе этих функций нет, но другая сборка или расширение их добавит
+FUNCTIONS_DENIED = {"load_extension", "fts3_tokenizer", "readfile", "writefile", "edit"}
+# студенту разрешено читать, но не менять: хост сам включает проверку ключей
+READ_ONLY_PRAGMAS = {"foreign_keys"}
 
 
 def authorize(action, arg1, arg2, dbname, source):
     if action == sqlite3.SQLITE_PRAGMA:
-        return sqlite3.SQLITE_OK if (arg1 or "").lower() in PRAGMAS else sqlite3.SQLITE_DENY
+        name = (arg1 or "").lower()
+        if name in READ_ONLY_PRAGMAS and arg2 is not None:
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK if name in PRAGMAS else sqlite3.SQLITE_DENY
     if action == sqlite3.SQLITE_FUNCTION:
         return sqlite3.SQLITE_DENY if (arg2 or "").lower() in FUNCTIONS_DENIED else sqlite3.SQLITE_OK
     return sqlite3.SQLITE_OK if action in ACTIONS else sqlite3.SQLITE_DENY
@@ -61,6 +67,8 @@ def _secure(conn):
         (sqlite3.SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER, False),
     ):
         conn.setconfig(option, value)
+    # ключи включает хост до authorizer, студент только читает значение
+    conn.execute("PRAGMA foreign_keys=ON")
     conn.arm()
 
 
@@ -81,5 +89,9 @@ def connect(path, boundary, limits, engine):
         conn.execute("PRAGMA temp_store=MEMORY")
         conn.execute(f"PRAGMA hard_heap_limit={limits['heap_bytes']}")
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, limits["max_length"])
+        # prepare не прерывается progress_handler, поэтому текст и дерево запроса ограничены заранее
+        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, limits["max_sql"])
+        conn.setlimit(sqlite3.SQLITE_LIMIT_COMPOUND_SELECT, 50)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_EXPR_DEPTH, 100)
     _secure(conn)
     return conn

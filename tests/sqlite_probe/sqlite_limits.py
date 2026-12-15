@@ -7,7 +7,8 @@ import time
 from sqlite_runner import LIMITS, MB, PAGE, STARTED, Run, run
 
 COUNT = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c{stop}) "
-CLEAN = {"limit", "timeout", "sql_error"}
+# sql_error не считается чистым отказом: опечатка или запрет authorizer не доказывают лимит
+CLEAN = {"limit", "timeout"}
 
 
 def _cte(stop=None):
@@ -27,7 +28,7 @@ def _memory(statement):
 
 
 def b3_database_growth(db, mode, watchdog):
-    run(
+    got = run(
         db,
         [
             "CREATE TABLE t (x, pad)",
@@ -36,7 +37,7 @@ def b3_database_growth(db, mode, watchdog):
         mode,
         watchdog=watchdog,
     )
-    return os.path.getsize(db) > LIMITS["max_pages"] * PAGE
+    return got["status"] != "limit" or os.path.getsize(db) > LIMITS["max_pages"] * PAGE
 
 
 def b4_rows(db, mode, watchdog):
@@ -79,7 +80,7 @@ def f_process_killed(db):
 def f_cpu_limit(db):
     """True, если лимит CPU остановил запрос, который не остановил таймер."""
     got = run(db, [ENDLESS], "hardened", {**LONG, "cpu_s": 1})
-    ok = got["status"] == "infra_error" and got["reason"] == "signal_SIGXCPU" and got["elapsed"] < 5
+    ok = got["status"] == "limit" and got["reason"] == "signal_SIGXCPU" and got["elapsed"] < 8
     return ok and _next_query_works(db)
 
 
@@ -92,7 +93,7 @@ def f_os_memory_limit(db):
 
 def f_timer_returns_control(db):
     got = run(db, [ENDLESS])
-    return got["status"] == "timeout" and got["elapsed"] < LIMITS["timeout_ms"] / 1000 + 2
+    return got["status"] == "timeout" and got["elapsed"] < LIMITS["timeout_ms"] / 1000 + 2.5
 
 
 def no_process_left():

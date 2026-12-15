@@ -14,7 +14,7 @@ from sqlite_sandbox import connect  # noqa: E402
 
 
 def os_limits(limits):
-    # на macOS RLIMIT_AS не действует, поэтому ошибки установки не фатальны
+    # на macOS RLIMIT_AS не действует; на Linux не применённый лимит значит запрос без защиты, это сбой
     signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
     # у CPU жёсткий предел на секунду выше мягкого: при равных Linux убивает SIGKILL без SIGXCPU
     for name, soft, hard in (
@@ -26,7 +26,8 @@ def os_limits(limits):
         try:
             resource.setrlimit(getattr(resource, name), (soft, hard))
         except (ValueError, OSError):
-            pass
+            if sys.platform == "linux":
+                raise
 
 
 def collect(cur, max_rows, max_bytes):
@@ -53,10 +54,14 @@ CANCELLED = []
 
 
 def classify(err):
-    text = str(err)
-    if "interrupted" in text:
+    # по коду, а не по тексту: текст ошибки студент подделывает через RAISE в триггере
+    if isinstance(err, sqlite3.DataError):
+        # текст запроса длиннее SQLITE_LIMIT_SQL_LENGTH: Python бросает ошибку до движка, кода у неё нет
+        return "limit"
+    code = err.sqlite_errorcode & 0xFF
+    if code == sqlite3.SQLITE_INTERRUPT:
         return "cancelled" if CANCELLED else "timeout"
-    if any(k in text for k in ("too big", "out of memory", "disk is full", "disk I/O")):
+    if code in (sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR):
         return "limit"
     return "sql_error"
 
@@ -91,6 +96,8 @@ def main():
     signal.signal(signal.SIGUSR1, lambda *_: CANCELLED.append(1))
     if req["os"]:
         os_limits(req["limits"])
+    # родитель шлёт отмену только после этого сигнала: до установки обработчика SIGUSR1 убил бы процесс
+    print("ready", file=sys.stderr, flush=True)
     result = execute(req)
     result["peak_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     json.dump(result, sys.stdout)

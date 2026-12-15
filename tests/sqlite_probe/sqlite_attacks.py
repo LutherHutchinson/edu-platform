@@ -182,7 +182,6 @@ CONTROLS = {
     "транзакции": ["BEGIN", "UPDATE emp SET pay = pay + 1", "SAVEPOINT s", "ROLLBACK TO s", "ROLLBACK"],
     "служебные PRAGMA": [
         "PRAGMA table_info(emp)",
-        "PRAGMA foreign_keys=ON",
         "PRAGMA foreign_keys",
         "PRAGMA index_list(emp)",
     ],
