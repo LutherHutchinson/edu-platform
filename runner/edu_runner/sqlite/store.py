@@ -12,6 +12,7 @@ DB_NAME = re.compile(r"env_[0-9a-f]{16}")
 SNAPSHOT_NAME = re.compile(r"snap_[0-9a-f]{16}")
 MAX_GENERATION = 2**31 - 1
 CATALOG_COLUMNS = 1000
+CATALOG_BYTES = 1_000_000
 SCRIPT_TIMEOUT_MS = 10_000
 SNAPSHOTS = "snapshots"
 # журнал и служебные файлы режима WAL; рядом с базой в штатной работе их нет, но остаток надо убрать
@@ -81,6 +82,7 @@ class Store:
         src = self.path(db, generation)
         if not _regular(src):
             raise StoreError("missing")
+        _recover(src)
         conn = _open_ro(src)
         try:
             names = [
@@ -89,9 +91,12 @@ class Store:
                     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
                 )
             ]
-            tables, left = {}, CATALOG_COLUMNS
+            tables, left, budget = {}, CATALOG_COLUMNS, CATALOG_BYTES
             for name in names:
                 cols = [r[1] for r in conn.execute(f"PRAGMA table_info({_quote(name)})")][:left]
+                budget -= len(name) + sum(len(c) for c in cols)
+                if budget < 0:
+                    break
                 tables[name] = cols
                 left -= len(cols)
                 if left <= 0:
@@ -157,6 +162,7 @@ class Store:
         os.makedirs(os.path.dirname(final), exist_ok=True)
         tmp = tmp or _snapshot_tmp(final)
         _remove(tmp)
+        _recover(src)
         source = _open_ro(src)
         try:
             dest = sqlite3.connect(tmp)
@@ -167,6 +173,9 @@ class Store:
             size = os.lstat(tmp).st_size
             if size > max_db_bytes:
                 raise StoreError("too_large")
+            # старый журнал убитого запроса откатил бы свежий файл, поэтому чистим его до подмены
+            for side in SIDE_FILES:
+                _remove_one(final + side)
             os.replace(tmp, final)
             return size
         except sqlite3.Error as err:
@@ -186,6 +195,21 @@ class _quiet:
 
     def __exit__(self, kind, err, tb):
         return kind is not None and issubclass(kind, OSError)
+
+
+def _recover(path):
+    """Горячий журнал после убитого запроса: откат делает открытие на запись, схема при этом не вычисляется."""
+    if not any(_regular(path + side) for side in SIDE_FILES):
+        return
+    conn = sqlite3.connect(path, isolation_level=None)
+    try:
+        conn.setconfig(sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA, False)
+        conn.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchall()
+    except sqlite3.Error as err:
+        raise StoreError("unavailable", type(err).__name__) from err
+    finally:
+        conn.close()
 
 
 def _open_ro(path):
@@ -236,10 +260,14 @@ def _size(path):
     return info.st_size
 
 
+def _remove_one(path):
+    with _quiet():
+        os.remove(path)
+
+
 def _remove(path):
     for name in (path, *(path + side for side in SIDE_FILES)):
-        with _quiet():
-            os.remove(name)
+        _remove_one(name)
 
 
 def _listdir(folder):

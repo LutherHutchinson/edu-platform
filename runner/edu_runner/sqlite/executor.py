@@ -59,8 +59,9 @@ class SqliteExecutor:
         self._max_wait_ms = max_wait_ms
         self._grace = grace
         self._runs = {}
-        self._frozen = set()
+        self._frozen = {}
         self.freeze_wait = 5.0
+        self.freeze_ttl = 600.0
         self.ceilings = ceilings
         self._results = OrderedDict()
         self._lock = threading.Lock()
@@ -72,7 +73,7 @@ class SqliteExecutor:
         limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
         run = _Run({**req, "limits": limits})
         with self._lock:
-            if (req["db_name"], req["generation"]) in self._frozen:
+            if self._is_frozen((req["db_name"], req["generation"])):
                 raise SessionError("environment_blocked")
             if len(self._runs) >= self._max_running:
                 raise Full
@@ -89,7 +90,7 @@ class SqliteExecutor:
         """Новые запросы к базе отклоняются; True, если текущие успели завершиться за freeze_wait."""
         owner = (db_name, generation)
         with self._lock:
-            self._frozen.add(owner)
+            self._frozen[owner] = time.monotonic() + self.freeze_ttl
         end = time.monotonic() + self.freeze_wait
         while time.monotonic() < end:
             with self._lock:
@@ -101,11 +102,18 @@ class SqliteExecutor:
 
     def unfreeze(self, db_name, generation):
         with self._lock:
-            self._frozen.discard((db_name, generation))
+            self._frozen.pop((db_name, generation), None)
 
     def is_frozen(self, db_name, generation):
         with self._lock:
-            return (db_name, generation) in self._frozen
+            return self._is_frozen((db_name, generation))
+
+    def _is_frozen(self, owner):
+        deadline = self._frozen.get(owner)
+        if deadline is not None and deadline <= time.monotonic():
+            del self._frozen[owner]
+            return False
+        return deadline is not None
 
     def wait(self, execution_id, wait_ms):
         with self._lock:

@@ -33,9 +33,14 @@ def parse(raw):
     """Поля запроса или None: операция из белого списка, ровно её поля нужных типов."""
     try:
         data = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
-    if not isinstance(data, dict) or data.get("op") not in OPS or set(data) != {"op", *OPS[data["op"]]}:
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("op"), str)
+        or data["op"] not in OPS
+        or set(data) != {"op", *OPS[data["op"]]}
+    ):
         return None
     ok = all(_valid(key, data[key]) for key in OPS[data["op"]])
     return data if ok else None
@@ -51,7 +56,11 @@ def _valid(key, value):
 
 def matches(claims, fields):
     """Capability выдана на эту операцию и на эти же база, поколение и снимок."""
-    return claims.get("op") == fields["op"] and all(claims.get(k) == fields.get(k) for k in BOUND)
+    return claims.get("op") == fields["op"] and all(_same(claims.get(k), fields.get(k)) for k in BOUND)
+
+
+def _same(a, b):
+    return type(a) is type(b) and a == b
 
 
 class Admin:
@@ -87,7 +96,8 @@ class Admin:
         if op == "catalog":
             return {"tables": store.catalog(db, gen)}
         if op == "freeze":
-            store.path(db, gen)
+            if not store.ready(db, gen):
+                raise StoreError("missing")
             if not executor.freeze(db, gen):
                 raise _Refused(409, "busy")
             return {"status": "frozen"}
