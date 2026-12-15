@@ -88,6 +88,9 @@ ALLOWED_FUNCTIONS = {
     "hex",
     "ifnull",
     "iif",
+    "if",
+    "unistr",
+    "unistr_quote",
     "instr",
     "json",
     "json_array",
@@ -183,6 +186,9 @@ ALLOWED_FUNCTIONS = {
 }
 # в образе их нет или они читают файлы и сборку, но другая сборка может их добавить; geopoly это расширение R-Tree
 DENIED_FUNCTIONS = {
+    "fts5_get_locale",
+    "fts5_insttoken",
+    "fts5_locale",
     "geopoly_area",
     "geopoly_bbox",
     "geopoly_blob",

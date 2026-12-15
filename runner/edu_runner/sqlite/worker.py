@@ -85,6 +85,18 @@ def classify(err):
     return "sql_error"
 
 
+def peak_kb():
+    # ru_maxrss после fork+exec несёт пик памяти родителя; VmHWM относится к текущему образу процесса
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1])
+    except OSError:
+        pass
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+
+
 def evidence(req):
     return {
         "engine": "sqlite",
@@ -145,7 +157,7 @@ def main():
     print("ready", file=sys.stderr, flush=True)
     result = execute(req)
     result |= evidence(req)
-    result["peak_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    result["peak_kb"] = peak_kb()
     json.dump(result, sys.stdout)
 
 

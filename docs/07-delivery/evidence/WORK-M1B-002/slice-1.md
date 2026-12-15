@@ -36,11 +36,11 @@
 
 ## Результат (добавлено после проверок)
 
-Код: `runner/edu_runner/sqlite/` (`boundary.py`, `process.py`, `worker.py`, `script.py`). Тесты: `tests/runner_sqlite/` (165 тестов после двух ревью; в первом прогоне было 102). В HTTP-сервер, `config.load` и compose адаптер не подключён: это срез 2.
+Код: `runner/edu_runner/sqlite/` (`boundary.py`, `process.py`, `worker.py`, `script.py`). Тесты: `tests/runner_sqlite/` (168 тестов после двух ревью; в первом прогоне было 102). В HTTP-сервер, `config.load` и compose адаптер не подключён: это срез 2.
 
 ### RED и GREEN
 - RED: тесты написаны до кода и падали на отсутствии модуля `edu_runner.sqlite`. Содержательный RED получен аблацией: копия адаптера без authorizer, без `ATTACHED=0` и без `setconfig` в контейнере образа runner пропускает 13 из 16 атак (A1-A3, A5-A12, A14, A16); A4, A13 и A15 отклоняет сам движок или образ (расширения выключены по умолчанию, `readfile` в образе нет).
-- GREEN: в контейнере образа runner (Python 3.13.18, SQLite 3.46.1) с `--read-only --security-opt no-new-privileges --network none --memory 256m --memory-swap 256m --cpus 1 --pids-limit 64 --user 1000:1000` проходят все 165 тестов, включая тесты Linux-лимитов (CPU, память процесса). На ноутбуке (macOS, Python 3.13.0, SQLite 3.45.3) проходят 163, 2 теста только для Linux пропущены.
+- GREEN: в контейнере образа runner (Python 3.13.18, SQLite 3.46.1) с `--read-only --security-opt no-new-privileges --network none --memory 256m --memory-swap 256m --cpus 1 --pids-limit 64 --user 1000:1000` проходят все 168 тестов, включая тесты Linux-лимитов (CPU, память процесса). На ноутбуке (macOS, Python 3.13.0, SQLite 3.45.3) проходят 166, 2 теста только для Linux пропущены.
 - `pytest` в образе нет и сеть выключена, поэтому запуск в контейнере берёт чистый Python-пакет `pytest` из виртуального окружения проекта через `PYTHONPATH`, плагины Django выключены: `python -m pytest -p no:django --noconftest -c /dev/null`.
 
 ### Критерии
@@ -110,3 +110,8 @@
 В контракт записано: таблица студента с именем `dbstat`, `rtree`, `fts5` и т. п. недоступна, потому что authorizer не отличает её от eponymous-модуля.
 
 Остаются флаки по времени у теста отмены посреди запроса и теста верхнего срока; проверка процессов через `os.kill(pid, 0)` теоретически может зацепить повторно использованный pid.
+
+## Находки CI PR 84
+- Тест полноты функций упал на CI: там SQLite новее образа и в сборке есть `if`, `unistr`, `unistr_quote`, `fts5_get_locale`, `fts5_insttoken`, `fts5_locale`. Решено: `if`, `unistr`, `unistr_quote` разрешены (чистые функции строк и условия), `fts5_*` запрещены. Тест остаётся строгим: новая функция сборки требует решения.
+- Тест пика памяти упал на CI (353 МБ против 70): `ru_maxrss` после `fork` и `exec` содержит пик памяти родителя, а в CI родитель это pytest. Воркер теперь берёт `VmHWM` из `/proc/self/status` (пик текущего образа процесса), на других платформах `ru_maxrss`. Проверено в контейнере: родитель 184 МБ, пик воркера 16 МБ.
+- Локально `ruff` показывал чистый результат из-за кэша; проверять с `--no-cache`.
