@@ -18,6 +18,7 @@ from modules.environments import commands, maintenance, queries
 from modules.environments.contracts import ENGINE_VERSIONS, SQLITE
 from modules.environments.exceptions import ValidationError
 from modules.environments.models import EnvironmentCatalog, EnvironmentGeneration, EnvironmentTemplate, Snapshot
+from modules.environments.sqlite_provisioner import SqliteError
 from modules.operations import worker
 from modules.operations.models import Operation
 
@@ -62,13 +63,6 @@ def template(script=SCRIPT):
 
 def author():
     return actor("content", user=uuid4(), mfa=True)
-
-
-def checked(script):
-    ref = commands.create_template(author(), "Поле", SQLITE, script)
-    op = Operation.objects.filter(kind="environments.check_template").latest("created_at")
-    worker.execute(op.uuid)
-    return queries.template_check(ref.uuid) if hasattr(queries, "template_check") else ref
 
 
 def provision(ref, number=None):
@@ -134,15 +128,53 @@ def test_snapshot_and_reset_from_it_keep_the_data_of_the_student(runner):
     assert queries.get(who, ref.uuid).frozen is False
 
 
-def test_a_frozen_environment_refuses_queries_and_unfreeze_returns_them(runner):
+def test_a_frozen_environment_blocks_the_runner_and_unfreeze_returns_it(runner, settings):
+    from modules.environments.provisioner import for_kind
+
     who, ref = ready_env()
+    gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid)
     token = uuid4()
 
     commands.freeze(who, ref.uuid, 1, token)
     assert queries.get(who, ref.uuid).frozen is True
+    cluster = for_kind("practice", SQLITE, 1)
+    assert cluster.take(gen.db_name, "snap_0123456789abcdef") > 0
+    cluster.drop("snap_0123456789abcdef")
     commands.unfreeze(who, ref.uuid, token)
 
     assert queries.get(who, ref.uuid).frozen is False
+    with pytest.raises(SqliteError):
+        cluster.take(gen.db_name, "snap_0123456789abcdef")
+
+
+def test_an_idle_sqlite_database_is_archived_and_dropped(runner):
+    from datetime import timedelta
+
+    from modules.environments.models import Environment
+    from shared.actor import ActorContext, Role
+
+    who, ref = ready_env()
+    gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid)
+    Environment.objects.filter(uuid=ref.uuid).update(last_activity_at=gen.created_at - timedelta(days=15))
+    service = ActorContext(user_uuid=None, correlation_id=uuid4(), roles=(Role("service"),))
+
+    commands.archive_idle(service, ref.uuid, Environment.objects.get(uuid=ref.uuid).version)
+    worker.execute(Operation.objects.get(kind="environments.drop", idempotency_key=f"drop:{gen.uuid}").uuid)
+
+    assert not runner.ready(gen.db_name, 1)
+
+
+def test_a_snapshot_over_the_quota_fails_cleanly_and_leaves_no_file(runner, settings):
+    who, ref = ready_env()
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+    settings.LEARNING_DB_QUOTA = 1024
+
+    commands.begin_snapshot(who, ref.uuid, token)
+    worker.execute(Operation.objects.filter(kind="environments.snapshot").latest("created_at").uuid)
+
+    assert runner.leftovers() == set()
+    assert Snapshot.objects.get().status == "failed"
 
 
 def test_cleanup_drops_leftovers_of_failed_sqlite_snapshots(runner):
@@ -198,7 +230,8 @@ def test_a_sqlite_template_over_the_quota_fails_the_check(runner, settings):
 
     from modules.environments.models import TemplateCheck
 
-    assert TemplateCheck.objects.get(template__uuid=ref.uuid).status == "failed"
+    row = TemplateCheck.objects.get(template__uuid=ref.uuid)
+    assert row.status == "failed" and row.error
 
 
 def test_a_check_copy_of_a_sqlite_template_is_refused(runner):

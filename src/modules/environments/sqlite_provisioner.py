@@ -11,7 +11,19 @@ SNAPSHOT_NAME = re.compile(r"snap_[0-9a-f]{16}")
 AUDIENCE = "runner-admin"
 TOKEN_TTL = 30
 CONNECT_TIMEOUT = 3.0
-READ_TIMEOUT = 30.0
+# создание и копирование идут дольше, чем управляющие вызовы под блокировкой строки среды
+CONTROL_TIMEOUT = 8.0
+WORK_TIMEOUT = 30.0
+WORK_OPS = ("create", "take", "restore")
+
+
+RESULT_KEYS = {
+    "ready": ("ready",),
+    "size": ("size",),
+    "catalog": ("tables",),
+    "take": ("size",),
+    "leftovers": ("names",),
+}
 
 
 class SqliteError(Exception):
@@ -105,18 +117,20 @@ class SqliteCluster:
 
     def _call(self, op, **fields):
         token = _issue(self._key, op, {k: fields[k] for k in ("db_name", "generation", "snapshot") if k in fields})
-        status, reply = self._post({"op": op, **fields}, token)
-        if status == 200:
-            return reply
-        raise _refusal(status, reply)
+        status, reply = self._post({"op": op, **fields}, token, WORK_TIMEOUT if op in WORK_OPS else CONTROL_TIMEOUT)
+        if status != 200:
+            raise _refusal(status, reply)
+        if any(k not in reply for k in RESULT_KEYS.get(op, ())):
+            raise SqliteUnavailable("bad_reply")
+        return reply
 
-    def _post(self, body, token):
+    def _post(self, body, token, timeout=WORK_TIMEOUT):
         conn = http.client.HTTPConnection(self._host, self._port, timeout=CONNECT_TIMEOUT)
         try:
             conn.connect()
-            conn.sock.settimeout(READ_TIMEOUT)
+            conn.sock.settimeout(timeout)
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-            conn.request("POST", "/v1/admin", json.dumps(body), headers)
+            conn.request("POST", "/v1/admin", json.dumps(body, ensure_ascii=False).encode(), headers)
             resp = conn.getresponse()
             data = json.loads(resp.read() or b"{}")
             if not isinstance(data, dict):
@@ -139,4 +153,4 @@ def _refusal(status, reply):
         return SqliteFreezeFailed(code)
     if status in (404, 409) and re.fullmatch(r"[a-z_]+", code):
         return SqliteError(code)
-    return SqliteUnavailable(code)
+    return SqliteUnavailable(code if re.fullmatch(r"[a-z_]+", code) else "error")

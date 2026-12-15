@@ -27,12 +27,14 @@ def cleanup():
     # строки неудачных снимков остаются навсегда, в кластер идём только за тем, что там ещё лежит
     dead = Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED))
     for engine in (POSTGRESQL, SQLITE):
-        _drop_leftovers(dead.filter(environment__engine=engine), snapshots.for_kind(PRACTICE, engine, 1))
+        _drop_leftovers(dead.filter(environment__engine=engine), engine)
 
 
-def _drop_leftovers(dead, cluster):
+def _drop_leftovers(dead, engine):
     if not (envs := dict(dead.values_list("db_name", "environment__uuid"))):
         return
+    # кластер создаётся только когда есть что убирать: адрес чужого движка не должен ронять уборку
+    cluster = snapshots.for_kind(PRACTICE, engine, 1)
     for name in envs.keys() & (_safely(None, cluster.snapshot_leftovers) or set()):
         _safely(envs[name], cluster.drop, name)
 

@@ -14,6 +14,7 @@ MAX_GENERATION = 2**31 - 1
 CATALOG_COLUMNS = 1000
 CATALOG_BYTES = 1_000_000
 SCRIPT_TIMEOUT_MS = 10_000
+SCRIPT_BYTES = 400_000
 SNAPSHOTS = "snapshots"
 # журнал и служебные файлы режима WAL; рядом с базой в штатной работе их нет, но остаток надо убрать
 SIDE_FILES = ("-journal", "-wal", "-shm")
@@ -142,7 +143,14 @@ class Store:
 
     def _run_script(self, folder, tmp, script, max_db_bytes, timeout_ms):
         limits = adapter_limits(
-            {"timeout_ms": timeout_ms, "max_rows": 1, "max_bytes": 10_000, "max_db_bytes": max_db_bytes}
+            {
+                "timeout_ms": timeout_ms,
+                "max_rows": 1,
+                "max_bytes": 10_000,
+                "max_db_bytes": max_db_bytes,
+                # 100 000 символов скрипта в UTF-8 занимают до 4 байт на символ
+                "max_sql": SCRIPT_BYTES,
+            }
         )
         res = run_query(folder, tmp, script, limits, profile="template")
         status = res["status"]

@@ -166,7 +166,10 @@ def test_a_busy_database_is_a_freeze_failure(service):  # noqa: F811
     call(service.url, "POST", "/v1/executions", cap(eid), body(eid, sql=endless, wait_ms=0, limits=limits))
     import time  # noqa: PLC0415
 
-    time.sleep(0.3)
+    # ждём, пока запрос реально займёт базу, а не фиксированную паузу
+    end = time.monotonic() + 5
+    while not service.executor._runs and time.monotonic() < end:
+        time.sleep(0.02)
 
     with pytest.raises(SqliteFreezeFailed):
         c.freeze(DB)
@@ -192,3 +195,51 @@ def test_driver_hooks_that_postgres_needs_are_neutral(service):  # noqa: F811
     assert c.open_transaction(DB) is False
     assert c.has_source_access(DB) is True
     assert c.terminate(DB) is None
+
+
+def test_a_long_script_with_astral_characters_fits_the_request(service):  # noqa: F811
+    c = cluster(service)
+    script = "CREATE TABLE t (a); -- " + "\U0001f600" * 90_000
+
+    c.create(DB, script)
+
+    assert c.ready(DB)
+
+
+@pytest.mark.parametrize("op", ["ready", "size", "catalog", "leftovers"])
+def test_a_reply_without_the_expected_field_is_unavailable(op, monkeypatch, service):  # noqa: F811
+    c = cluster(service)
+    monkeypatch.setattr(c, "_post", lambda body, token, timeout=None: (200, {}))
+    call = {
+        "ready": lambda: c.ready(DB),
+        "size": lambda: c.size(DB),
+        "catalog": lambda: c.catalog(DB),
+        "leftovers": c.snapshot_leftovers,
+    }[op]
+
+    with pytest.raises(SqliteUnavailable):
+        call()
+
+
+def test_a_garbage_error_code_is_unavailable(monkeypatch, service):  # noqa: F811
+    c = cluster(service)
+    monkeypatch.setattr(c, "_post", lambda body, token, timeout=None: (503, {"error": "/etc/passwd boom"}))
+
+    with pytest.raises(SqliteUnavailable) as err:
+        c.ready(DB)
+
+    assert "passwd" not in err.value.code
+
+
+def test_control_calls_have_a_short_read_timeout(monkeypatch, service):  # noqa: F811
+    from modules.environments import sqlite_provisioner as sp  # noqa: PLC0415
+
+    seen = []
+    c = cluster(service)
+    monkeypatch.setattr(
+        c, "_post", lambda body, token, timeout=None: seen.append((body["op"], timeout)) or (200, {"ready": True})
+    )
+
+    c.ready(DB)
+
+    assert seen == [("ready", sp.CONTROL_TIMEOUT)] and sp.CONTROL_TIMEOUT < sp.WORK_TIMEOUT
