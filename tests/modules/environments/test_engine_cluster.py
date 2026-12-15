@@ -1,10 +1,10 @@
 """WORK-M1B-002, срез 3b: выбор провижинера по виду и движку, критерий P6"""
 
 import pytest
-from modules.environments.sqlite_provisioner import SqliteCluster
 
 from modules.environments.contracts import CHECK, POSTGRESQL, PRACTICE, SANDBOX, SQLITE
 from modules.environments.provisioner import check_provisioner, for_kind, provisioner
+from modules.environments.sqlite_provisioner import SqliteCluster
 
 
 def test_postgres_keeps_the_same_singletons():

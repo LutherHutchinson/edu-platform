@@ -3,6 +3,8 @@
 import socket
 
 import pytest
+from sqlite_server_support import DB, KEY, execute, service  # noqa: F401
+
 from modules.environments.sqlite_provisioner import (
     SqliteCluster,
     SqliteError,
@@ -11,7 +13,6 @@ from modules.environments.sqlite_provisioner import (
     SqliteTooLarge,
     SqliteUnavailable,
 )
-from sqlite_server_support import DB, KEY, execute, service  # noqa: F401
 
 SNAP = "snap_0123456789abcdef"
 SCRIPT = "CREATE TABLE t (a, b); INSERT INTO t VALUES (1, 'x'), (2, NULL)"
