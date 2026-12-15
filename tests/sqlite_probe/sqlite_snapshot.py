@@ -17,7 +17,13 @@ class Writer:
         self.db = db
         self.proc = subprocess.Popen([sys.executable, WRITER, db, mode], stdout=subprocess.PIPE, text=True)
         assert self.proc.stdout.readline().strip() == "ready"
-        time.sleep(0.3)
+        self._wait_for_commits(5)
+
+    def _wait_for_commits(self, count, limit_s=15):
+        deadline = time.monotonic() + limit_s
+        while self.ticks() < count:
+            assert time.monotonic() < deadline, "writer made no progress"
+            time.sleep(0.02)
 
     def ticks(self):
         conn = sqlite3.connect(self.db, timeout=30)

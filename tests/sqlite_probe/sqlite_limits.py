@@ -2,7 +2,6 @@
 
 import os
 import signal
-import time
 
 from sqlite_runner import LIMITS, MB, PAGE, STARTED, Run, run
 
@@ -69,9 +68,8 @@ def _next_query_works(db):
 
 
 def f_process_killed(db):
-    """True, если убитый извне процесс стал техническим сбоем, а следующий запрос принят."""
+    """True, если убитый извне после старта процесс стал техническим сбоем, а следующий запрос принят."""
     job = Run(db, [ENDLESS], "hardened", LONG)
-    time.sleep(0.5)
     os.kill(job.pid, signal.SIGKILL)
     got = job.result()
     return got["status"] == "infra_error" and got["reason"] == "signal_SIGKILL" and _next_query_works(db)

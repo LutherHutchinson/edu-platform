@@ -58,7 +58,8 @@ def classify(err):
     if isinstance(err, sqlite3.DataError):
         # текст запроса длиннее SQLITE_LIMIT_SQL_LENGTH: Python бросает ошибку до движка, кода у неё нет
         return "limit"
-    code = err.sqlite_errorcode & 0xFF
+    # ошибки, которые бросает сам Python (несколько операторов, привязки), кода движка не несут
+    code = (getattr(err, "sqlite_errorcode", None) or 0) & 0xFF
     if code == sqlite3.SQLITE_INTERRUPT:
         return "cancelled" if CANCELLED else "timeout"
     if code in (sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR):

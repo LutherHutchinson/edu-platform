@@ -3,8 +3,9 @@
 import sqlite3
 
 import pytest
+import sqlite_runner
 from sqlite_cancel import ENDLESS, LONG
-from sqlite_runner import LIMITS, Run, run
+from sqlite_runner import Run, run
 from sqlite_sandbox import open_sandboxed
 from sqlite_snapshot import take
 
@@ -77,8 +78,26 @@ def test_a_cpu_limit_is_the_students_limit_not_an_infrastructure_failure(db):
     got = run(db, [ENDLESS], "hardened", {**LONG, "cpu_s": 1})
 
     assert got["status"] == "limit" and got["reason"] == "signal_SIGXCPU"
-    assert LIMITS["max_sql"] > 0
 
 
 def test_copying_the_main_file_in_wal_loses_commits(tmp_path):
     assert take(str(tmp_path / "s.db"), "wal", "copy main file", str(tmp_path / "x.db")) != []
+
+
+@pytest.mark.parametrize("sql", ["SELECT 1; SELECT 2", "SELECT ?", "SELECT 1; ATTACH DATABASE ':memory:' AS x"])
+def test_errors_raised_by_python_are_the_students_sql_errors(db, sql):
+    assert run(db, [sql])["status"] == "sql_error"
+
+
+@pytest.mark.parametrize("body", ["import time; time.sleep(60)", "raise SystemExit(1)"])
+def test_a_worker_that_never_gets_ready_is_an_infrastructure_failure(db, tmp_path, monkeypatch, body):
+    fake = tmp_path / "worker.py"
+    fake.write_text(body)
+    monkeypatch.setattr(sqlite_runner, "WORKER", str(fake))
+    monkeypatch.setattr(sqlite_runner, "READY_S", 1)
+
+    job = Run(db, ["SELECT 1"])
+    job.cancel()
+    got = job.result()
+
+    assert got["status"] == "infra_error" and got["reason"] == "worker_not_ready" and got["elapsed"] < 5

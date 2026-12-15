@@ -2,6 +2,7 @@
 
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -23,6 +24,7 @@ LIMITS = {
     "fsize": 4 * MB,
 }
 GRACE_S = 2
+READY_S = 10
 PAGE = 4096
 # (граница среза 1, лимиты движка, лимиты ОС)
 MODES = {
@@ -53,7 +55,9 @@ class Run:
         STARTED.append(self.proc)
         self.proc.stdin.write(json.dumps(req).encode())
         self.proc.stdin.close()
-        self.ready = self.proc.stderr.readline() == b"ready\n"
+        # ждём готовности воркера с лимитом: зависший старт не должен вешать родителя
+        waiting = select.select([self.proc.stderr], [], [], READY_S)[0]
+        self.ready = bool(waiting) and self.proc.stderr.readline() == b"ready\n"
         # срок родителя: срок запроса и запас на запуск, у запуска без лимитов его задаёт вызывающий
         self.deadline = watchdog or self.limits["timeout_ms"] / 1000 + GRACE_S
         self.out = b""
@@ -68,9 +72,12 @@ class Run:
         return self.proc.pid
 
     def cancel(self):
-        self.proc.send_signal(signal.SIGUSR1)
+        if self.ready:
+            self.proc.send_signal(signal.SIGUSR1)
 
     def result(self):
+        if not self.ready:
+            return self._finish("infra_error", "worker_not_ready")
         self.reader.join(max(0.1, self.deadline - (time.monotonic() - self.started)))
         if self.reader.is_alive():
             return self._finish("infra_error", "killed_after_deadline")
