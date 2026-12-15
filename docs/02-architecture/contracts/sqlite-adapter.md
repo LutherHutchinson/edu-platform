@@ -1,6 +1,6 @@
 # Контракт адаптера SQLite
 
-Статус: проект по результатам пробы WORK-M1B-001, не утверждён владельцем. Действует только после принятия [отчёта](../../07-delivery/evidence/WORK-M1B-001/report.md). Код пробы в `tests/sqlite_probe/` контрактом не является и в production не переносится.
+Статус: проект по результатам пробы WORK-M1B-001; [отчёт](../../07-delivery/evidence/WORK-M1B-001/report.md) принят владельцем 2026-12-15, сам контракт утверждается при реализации WORK-M1B-002. Код пробы в `tests/sqlite_probe/` контрактом не является и в production не переносится.
 
 Адаптер реализует Database Engine Adapter из [database-engines.md](../database-engines.md) для SQLite и исполняется только в изолированном runner, не в Django. Протокол между Django и runner остаётся [runner.md](runner.md); этот документ добавляет то, что специфично для SQLite.
 
