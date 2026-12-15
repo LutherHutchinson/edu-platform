@@ -1,6 +1,7 @@
 """WORK-M1B-002, срез 1: находки независимого ревью"""
 
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -21,7 +22,8 @@ def run(a, script, limits=None, **kw):
 def test_a_script_of_semicolons_inside_a_string_is_the_students_timeout_not_a_failure(arena):  # noqa: F811
     got = run(arena, "SELECT '" + ";" * 400_000)
 
-    assert got["status"] in ("timeout", "sql_error"), got
+    # оба статуса вина студента; какой из них, зависит от того, что раньше: срок разбора или длина оператора
+    assert got["status"] in ("limit", "timeout"), got
     assert got["elapsed"] < LIMITS["timeout_ms"] / 1000 + 2
 
 
@@ -84,7 +86,7 @@ def test_a_hardlink_to_a_file_outside_is_refused(arena):  # noqa: F811
 
     got = run_query(arena.root, link, "CREATE TABLE leak (x)", LIMITS)
 
-    assert got["reason"] == "bad_database_path"
+    assert got["reason"] == "multiple_links"
     assert arena.outside_untouched()
 
 
@@ -163,8 +165,8 @@ def test_a_denied_function_in_a_default_expression_is_refused_by_trusted_schema_
     conn = boundary.open_connection(arena.db, LIMITS)
     conn.create_function("writefile", 2, lambda p, d: 1)
 
-    with pytest.raises(sqlite3.DatabaseError):
-        conn.execute("CREATE TABLE d (a DEFAULT (writefile('/tmp/x', 'y')))")
+    conn.execute("CREATE TABLE d (a DEFAULT (writefile('/tmp/x', 'y')))")
+    with pytest.raises(sqlite3.DatabaseError, match="unsafe use"):
         conn.execute("INSERT INTO d DEFAULT VALUES")
     conn.close()
 
@@ -197,3 +199,89 @@ def test_a_generated_column_cannot_call_a_function_without_the_authorizer(arena,
 
     with pytest.raises(sqlite3.Error, match="unsafe"):
         conn.execute("CREATE TABLE t (x, y AS (writefile('/tmp/x', x)))")
+
+
+def build_modules():
+    plain = sqlite3.connect(":memory:")
+    return sorted({r[0].lower() for r in plain.execute("SELECT name FROM pragma_module_list")})
+
+
+# список записан в тесте, а не берётся из boundary: иначе урезанный DENIED_MODULES урезал бы и проверку
+MUST_BE_DENIED = ["sqlite_dbpage", "dbstat", "sqlite_stmt", "fts3tokenize", "fts5vocab", "fts4aux", "rtree", "geopoly"]
+
+
+@pytest.mark.parametrize("module", MUST_BE_DENIED)
+@pytest.mark.parametrize("form", ["{m}", "main.{m}", "{M}", '"{m}"'])
+def test_every_denied_module_is_refused_by_name(arena, module, form):  # noqa: F811
+    got = run(arena, f"SELECT * FROM {form.format(m=module, M=module.upper())}")
+
+    assert got["status"] == "sql_error", got
+    assert re.search(r"prohibited|not authorized|no such table|no such module|invalid arguments", got["error"]), got
+
+
+@pytest.mark.parametrize("module", [m for m in build_modules() if m.startswith("pragma_")] or ["pragma_page_count"])
+def test_pragma_modules_of_the_build_are_refused(arena, module):  # noqa: F811
+    got = run(arena, f"SELECT * FROM {module}")
+
+    assert got["status"] == "sql_error", got
+
+
+def test_a_view_over_a_pragma_module_is_refused_when_it_is_read(arena):  # noqa: F811
+    got = run(arena, "CREATE VIEW v AS SELECT file FROM pragma_database_list; SELECT * FROM v")
+
+    # CREATE VIEW проходит, чтение отклоняет TRUSTED_SCHEMA=off, а не authorizer
+    assert got["status"] == "sql_error" and "unsafe use of virtual table" in got["error"], got
+
+
+def test_a_trigger_over_a_denied_function_is_refused_when_it_fires(arena):  # noqa: F811
+    script = (
+        "CREATE TABLE t (x); "
+        "CREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT sqlite_source_id(); END; "
+        "INSERT INTO t VALUES (1)"
+    )
+
+    got = run(arena, script)
+
+    assert got["status"] == "sql_error", got
+
+
+def test_an_oversized_unterminated_script_is_a_limit_before_the_splitting(arena):  # noqa: F811
+    got = run(arena, "SELECT '" + "x" * (LIMITS["max_sql"] + 10))
+
+    assert got["status"] == "limit", got
+
+
+def test_the_extended_nomem_code_of_io_is_a_limit_not_infrastructure():
+    err = sqlite3.OperationalError("disk I/O error")
+    err.sqlite_errorcode = sqlite3.SQLITE_IOERR | (12 << 8)
+
+    assert worker.classify(err) == "limit"
+
+
+def test_the_dead_worker_before_ready_leaves_its_stderr(arena, tmp_path, monkeypatch):  # noqa: F811
+    fake = tmp_path / "worker.py"
+    fake.write_text("import sys\nsys.stderr.write('import failed')\nraise SystemExit(3)\n")
+    monkeypatch.setattr(process, "WORKER", str(fake))
+
+    got = run(arena, "SELECT 1")
+
+    assert got["reason"] == "worker_not_ready" and "import failed" in got["stderr"]
+
+
+def test_a_garbage_reply_is_an_infrastructure_failure_not_an_exception(arena, tmp_path, monkeypatch):  # noqa: F811
+    fake = tmp_path / "worker.py"
+    fake.write_text("import sys\nprint('ready', file=sys.stderr, flush=True)\nsys.stdin.read()\nprint('not json')\n")
+    monkeypatch.setattr(process, "WORKER", str(fake))
+
+    got = run(arena, "SELECT 1")
+
+    assert got["status"] == "infra_error" and got["reason"] == "bad_reply"
+
+
+def test_a_hardlinked_database_says_why_it_is_refused(arena):  # noqa: F811
+    link = os.path.join(arena.root, "second.db")
+    os.link(arena.db, link)
+
+    got = run_query(arena.root, arena.db, "SELECT 1", LIMITS)
+
+    assert got["reason"] == "multiple_links"

@@ -12,7 +12,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from edu_runner.sqlite.boundary import UnsupportedRuntime, open_connection  # noqa: E402
-from edu_runner.sqlite.script import ScriptTooSlow, split_script  # noqa: E402
+from edu_runner.sqlite.script import ScriptTooLong, ScriptTooSlow, split_script  # noqa: E402
 
 CANCELLED = []
 BATCH = 100
@@ -70,7 +70,11 @@ def classify(err):
         # текст запроса длиннее SQLITE_LIMIT_SQL_LENGTH: Python бросает ошибку до движка, кода у неё нет
         return "limit"
     # ошибки, которые бросает сам Python (привязки, несколько операторов), кода движка не несут
-    code = (getattr(err, "sqlite_errorcode", None) or 0) & 0xFF
+    full = getattr(err, "sqlite_errorcode", None) or 0
+    code = full & 0xFF
+    if full == sqlite3.SQLITE_IOERR | (12 << 8):
+        # SQLITE_IOERR_NOMEM: нехватка памяти на уровне ОС, например при упоре в RLIMIT_AS
+        return "limit"
     if code == sqlite3.SQLITE_INTERRUPT:
         return "cancelled" if CANCELLED else "timeout"
     if code in (sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL):
@@ -116,12 +120,14 @@ def execute(req):
     deadline = time.monotonic() + limits["timeout_ms"] / 1000
     conn.set_progress_handler(lambda: bool(CANCELLED) or time.monotonic() > deadline, 1000)
     try:
-        return run_statements(conn, split_script(req["script"], deadline), limits)
+        return run_statements(conn, split_script(req["script"], deadline, limits["max_sql"]), limits)
     except sqlite3.Error as err:
         return {"status": classify(err), "error": str(err), "error_code": getattr(err, "sqlite_errorcode", None)}
     except (ValueError, OverflowError) as err:
         # текст, который нельзя передать движку (одиночный суррогат), ошибка запроса студента
         return {"status": "sql_error", "error": str(err), "error_code": None}
+    except ScriptTooLong:
+        return {"status": "limit", "error": "statement is longer than max_sql"}
     except ScriptTooSlow:
         return {"status": "timeout", "error": "script splitting exceeded the deadline"}
     except MemoryError:

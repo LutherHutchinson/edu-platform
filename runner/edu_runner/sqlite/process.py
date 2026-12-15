@@ -20,12 +20,15 @@ STARTED = deque(maxlen=256)
 
 
 def database_path(root, path):
-    """Настоящий путь базы, если это обычный файл внутри корня; иначе None."""
+    """Настоящий путь базы и причина отказа: (путь, None) или (None, причина)."""
     base = os.path.realpath(root)
     real = os.path.realpath(path)
-    inside = real.startswith(base + os.sep)
+    if not (real.startswith(base + os.sep) and os.path.isfile(real)):
+        return None, "bad_database_path"
     # жёсткая ссылка на файл вне корня проходит realpath, но у неё больше одного имени
-    return real if inside and os.path.isfile(real) and os.stat(real).st_nlink == 1 else None
+    if os.stat(real).st_nlink != 1:
+        return None, "multiple_links"
+    return real, None
 
 
 class Job:
@@ -35,11 +38,12 @@ class Job:
                 raise ValueError(f"limit {key} must be a positive integer")
         self.created = self.started = time.monotonic()
         self.early = None
+        self.first_line = b""
         self.ready = False
         self.out = b""
-        real = database_path(root, db)
+        real, refusal = database_path(root, db)
         if real is None:
-            self.early = {"status": "infra_error", "reason": "bad_database_path"}
+            self.early = {"status": "infra_error", "reason": refusal}
             self.proc = None
             return
         req = {"db": real, "script": script, "limits": limits, "profile": profile}
@@ -56,7 +60,10 @@ class Job:
         self.sender = threading.Thread(target=self._send, args=(json.dumps(req).encode(),), daemon=True)
         self.sender.start()
         waiting = select.select([self.proc.stderr], [], [], READY_S)[0]
-        self.ready = bool(waiting) and self.proc.stderr.readline() == b"ready\n"
+        line = self.proc.stderr.readline() if waiting else b""
+        self.ready = line == b"ready\n"
+        # то, что воркер успел написать вместо ready, нужно для диагностики
+        self.first_line = b"" if self.ready else line
         # срок запроса считается от готовности: медленный старт процесса не съедает время студента
         self.started = time.monotonic()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -95,18 +102,23 @@ class Job:
             reason = f"signal_{signal.Signals(-code).name}" if code and code < 0 else f"exit_{code}"
             # лимит CPU это вина запроса студента, остальные смерти процесса технический сбой
             status = "limit" if code == -signal.SIGXCPU else "infra_error"
-            return self._finish(status, reason, tail=self.proc.stderr.read())
-        found = json.loads(self.out)
+            return self._finish(status, reason)
+        try:
+            found = json.loads(self.out)
+        except ValueError:
+            return self._finish("infra_error", "bad_reply")
         found["elapsed"] = time.monotonic() - self.started
         self._close()
         return found
 
-    def _finish(self, status, reason, tail=b""):
+    def _finish(self, status, reason):
         self.proc.kill()
         self.proc.wait()
         self.sender.join()
         if self.ready:
             self.reader.join()
+        # после wait() процесса нет, pipe закрыт с его стороны, чтение не заблокируется
+        tail = self.first_line + self.proc.stderr.read()
         self._close()
         found = {"status": status, "reason": reason, "elapsed": time.monotonic() - self.created}
         if tail:
