@@ -1,0 +1,147 @@
+import logging
+import math
+import os
+import threading
+from collections import OrderedDict
+
+from edu_runner.sessions import Full
+from edu_runner.sqlite.process import Job
+
+log = logging.getLogger(__name__)
+
+KEPT_RESULTS = 256
+MB = 1024 * 1024
+# значения адаптера, которые запрос не задаёт; нагрузочные измерения в M1b не проводились
+DEFAULTS = {"max_db_bytes": 50 * MB, "max_sql": 100_000, "max_length": MB, "heap_bytes": 64 * MB, "mem_bytes": 256 * MB}
+# сбои до запуска SQL: запрос не исполнялся, поэтому это ошибка инфраструктуры, а не неизвестный исход
+NOT_STARTED = {"bad_database_path", "multiple_links", "worker_not_ready", "database_open_failed", "unsupported_runtime"}
+
+
+def database_file(root, db_name, generation):
+    """Файл базы по имени среды и поколению; имя и номер уже проверены сервером."""
+    return os.path.join(root, db_name, f"g{generation}.db")
+
+
+def adapter_limits(limits):
+    seconds = math.ceil(limits["timeout_ms"] / 1000)
+    # у процесса запас по процессору на секунду больше срока запроса
+    return {**DEFAULTS, **limits, "cpu_s": seconds + 1}
+
+
+class _Run:
+    def __init__(self, req):
+        self.req = req
+        self.done = threading.Event()
+        self.job = None
+        self.cancelled = False
+        self.lock = threading.Lock()
+
+
+class SqliteExecutor:
+    """Исполняет SQL процессом адаптера на файле базы среды; сессий у SQLite нет."""
+
+    sessions = None
+
+    def __init__(self, registry, root, version, ceilings, max_running=8, max_wait_ms=30_000, grace=3.0):
+        self._registry = registry
+        self._root = root
+        self.version = version
+        self._ceilings = ceilings
+        self._max_running = max_running
+        self._max_wait_ms = max_wait_ms
+        self._grace = grace
+        self._runs = {}
+        self._results = OrderedDict()
+        self._lock = threading.Lock()
+
+    def close(self):
+        pass
+
+    def start(self, req):
+        limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
+        run = _Run({**req, "limits": limits})
+        with self._lock:
+            if len(self._runs) >= self._max_running:
+                raise Full
+            self._runs[req["execution_id"]] = run
+        threading.Thread(target=self._run, args=(run,), daemon=True).start()
+
+    def wait(self, execution_id, wait_ms):
+        with self._lock:
+            run = self._runs.get(execution_id)
+        if run:
+            run.done.wait(min(wait_ms, self._max_wait_ms) / 1000)
+
+    def cancel(self, execution_id):
+        with self._lock:
+            run = self._runs.get(execution_id)
+        if run is None or run.done.is_set():
+            return
+        with run.lock:
+            run.cancelled = True
+            job = run.job
+        if job:
+            job.cancel()
+        run.done.wait(self._grace + run.req["limits"]["timeout_ms"] / 1000)
+
+    def result(self, execution_id):
+        with self._lock:
+            return self._results.get(execution_id)
+
+    def _run(self, run):
+        eid = run.req["execution_id"]
+        try:
+            status, error, result = outcome(run_job(run, self._root))
+        except Exception as err:
+            # после старта процесса SQL мог исполниться: исход неизвестен, а не ошибка
+            log.error("execution %s failed: %s", eid, type(err).__name__)
+            status, error, result = "unknown", {"code": "internal", "message": "unknown"}, None
+        with self._lock:
+            if result is not None:
+                self._results[eid] = result
+                while len(self._results) > KEPT_RESULTS:
+                    self._results.popitem(last=False)
+        if not self._registry.finish(eid, status, error):
+            with self._lock:
+                self._results.pop(eid, None)
+        run.done.set()
+        with self._lock:
+            self._runs.pop(eid, None)
+
+
+def run_job(run, root):
+    req = run.req
+    path = database_file(root, req["db_name"], req["generation"])
+    job = Job(root, path, req["sql"], adapter_limits(req["limits"]))
+    with run.lock:
+        run.job = job
+        stop = run.cancelled
+    if stop:
+        job.cancel()
+    return job.result()
+
+
+def outcome(res):
+    """Статус и результат runner по ответу адаптера."""
+    status = res["status"]
+    if status == "ok":
+        columns = [{"name": name, "type": ""} for name in res["columns"]]
+        table = {
+            "columns": columns,
+            "rows": res["rows"],
+            "row_count": len(res["rows"]),
+            "truncated": bool(res.get("truncated")),
+        }
+        return "succeeded", None, table
+    if status == "sql_error":
+        return "sql_error", {"code": "sql_error", "message": res.get("error", "")}, None
+    if status == "limit":
+        return "sql_error", {"code": "limit", "message": res.get("error") or res.get("reason", "limit")}, None
+    if status == "timeout":
+        return "cancelled", {"code": "timeout", "message": "stopped by runner: timeout"}, None
+    if status == "cancelled":
+        return "cancelled", {"code": "cancelled", "message": "stopped by runner: cancelled"}, None
+    reason = res.get("reason", "")
+    if status == "infra_error" and reason in NOT_STARTED:
+        return "infra_error", {"code": reason, "message": res.get("error", reason)}, None
+    return "unknown", {"code": reason or "unknown", "message": "execution state is unknown"}, None

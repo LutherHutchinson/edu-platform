@@ -15,13 +15,17 @@ class Config:
     session_ttl: float
     ceilings: dict
     max_wait_ms: int
+    engine: str = "postgresql"
+    sqlite_root: str | None = None
 
 
 def load(env):
     """Секреты только из окружения; нет ключа или адреса кластера, значит не стартуем."""
-    host, port = env["LEARNING_DB_HOST"], int(env.get("LEARNING_DB_PORT", 5432))
-    control = Control(host, port, "runner_control", env["LEARNING_RUNNER_PASSWORD"])
-    cluster = Cluster(host, port, env["LEARNING_ROLE_KEY"].encode(), control)
+    engine = env.get("RUNNER_ENGINE", "postgresql")
+    if engine not in ("postgresql", "sqlite"):
+        raise ValueError(f"unsupported engine {engine}")
+    root = env["RUNNER_SQLITE_ROOT"] if engine == "sqlite" else None
+    cluster = None if engine == "sqlite" else _cluster(env)
     return Config(
         host=env.get("RUNNER_HOST", "127.0.0.1"),
         port=int(env.get("RUNNER_PORT", 8080)),
@@ -37,4 +41,12 @@ def load(env):
             "max_bytes": int(env.get("RUNNER_MAX_BYTES", 5_000_000)),
         },
         max_wait_ms=int(env.get("RUNNER_MAX_WAIT_MS", 30_000)),
+        engine=engine,
+        sqlite_root=root,
     )
+
+
+def _cluster(env):
+    host, port = env["LEARNING_DB_HOST"], int(env.get("LEARNING_DB_PORT", 5432))
+    control = Control(host, port, "runner_control", env["LEARNING_RUNNER_PASSWORD"])
+    return Cluster(host, port, env["LEARNING_ROLE_KEY"].encode(), control)

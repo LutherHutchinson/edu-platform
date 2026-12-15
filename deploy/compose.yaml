@@ -200,6 +200,55 @@ services:
       interval: 5s
       timeout: 3s
       retries: 6
+  runner-sqlite:
+    # SQL студента к файлам SQLite: без кластера, без выхода из своей сети, корень только для чтения
+    build: ../runner
+    restart: unless-stopped
+    mem_limit: 512m
+    # процесс адаптера на каждый запрос и потоки родителя
+    pids_limit: 512
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    networks:
+      - sqlite
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    environment:
+      RUNNER_ENGINE: sqlite
+      RUNNER_SQLITE_ROOT: /data/dbs
+      RUNNER_CAPABILITY_KEY: ${SQLITE_RUNNER_CAPABILITY_KEY:?set SQLITE_RUNNER_CAPABILITY_KEY}
+    volumes:
+      - sqliterunnerdata:/data
+  runner-sqlite-gate:
+    # отдельный прокси, как у check-runner: общий с runner-gate был бы мостом между сетями
+    image: nginx:alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+    restart: unless-stopped
+    mem_limit: 128m
+    networks:
+      sqlite:
+        aliases:
+          - runner
+      ingress:
+    ports:
+      - "127.0.0.1:${SQLITE_RUNNER_PORT:-55432}:8080"
+    volumes:
+      - ./runner-gate.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      runner-sqlite:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
   redis:
     image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     # только очередь доставки Celery, истины здесь нет: без сохранения на диск
@@ -220,9 +269,12 @@ networks:
   checking:
     # порт check-db наружу публикуется через replication
     internal: true
+  sqlite:
+    internal: true
 volumes:
   pgdata:
   learningdata:
   checkdata:
   runnerdata:
   checkrunnerdata:
+  sqliterunnerdata:
