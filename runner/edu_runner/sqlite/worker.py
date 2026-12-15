@@ -12,7 +12,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from edu_runner.sqlite.boundary import UnsupportedRuntime, open_connection  # noqa: E402
-from edu_runner.sqlite.script import split_script  # noqa: E402
+from edu_runner.sqlite.script import ScriptTooSlow, split_script  # noqa: E402
 
 CANCELLED = []
 BATCH = 100
@@ -73,8 +73,11 @@ def classify(err):
     code = (getattr(err, "sqlite_errorcode", None) or 0) & 0xFF
     if code == sqlite3.SQLITE_INTERRUPT:
         return "cancelled" if CANCELLED else "timeout"
-    if code in (sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR):
+    if code in (sqlite3.SQLITE_TOOBIG, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_FULL):
         return "limit"
+    # база только для чтения, не открывается, сбой ввода-вывода: студент этого не вызывает
+    if code in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_IOERR):
+        return "infra_error"
     return "sql_error"
 
 
@@ -95,6 +98,8 @@ def run_statements(conn, statements, limits):
         cur = conn.execute(sql)
         # результат промежуточных операторов отбрасывается, но читается тоже в пределах лимитов
         rows, truncated = collect(cur, limits["max_rows"], limits["max_bytes"])
+        # недочитанный курсор держит таблицу и блокирует следующий DDL
+        cur.close()
         columns = [d[0] for d in cur.description or ()]
     return {"status": "ok", "columns": columns, "rows": rows, "truncated": truncated}
 
@@ -105,15 +110,20 @@ def execute(req):
         conn = open_connection(req["db"], limits)
     except UnsupportedRuntime as err:
         return {"status": "infra_error", "reason": "unsupported_runtime", "error": str(err)}
+    except sqlite3.Error as err:
+        code = getattr(err, "sqlite_errorcode", None)
+        return {"status": "infra_error", "reason": "database_open_failed", "error": str(err), "error_code": code}
     deadline = time.monotonic() + limits["timeout_ms"] / 1000
     conn.set_progress_handler(lambda: bool(CANCELLED) or time.monotonic() > deadline, 1000)
     try:
-        return run_statements(conn, split_script(req["script"]), limits)
+        return run_statements(conn, split_script(req["script"], deadline), limits)
     except sqlite3.Error as err:
         return {"status": classify(err), "error": str(err), "error_code": getattr(err, "sqlite_errorcode", None)}
     except (ValueError, OverflowError) as err:
         # текст, который нельзя передать движку (одиночный суррогат), ошибка запроса студента
         return {"status": "sql_error", "error": str(err), "error_code": None}
+    except ScriptTooSlow:
+        return {"status": "timeout", "error": "script splitting exceeded the deadline"}
     except MemoryError:
         return {"status": "limit", "error": "memory"}
     finally:

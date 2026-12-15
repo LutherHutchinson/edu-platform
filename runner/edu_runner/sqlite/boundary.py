@@ -5,7 +5,22 @@ import sys
 from urllib.parse import quote
 
 MIN_PYTHON = (3, 12)
-VIRTUAL_TABLES_DENIED = {"sqlite_dbpage", "dbstat", "sqlite_stmt"}
+# eponymous-таблицы сборки: json_each и json_tree нужны, остальные показывают внутренности или требуют FTS и R-Tree
+ALLOWED_MODULES = {"json_each", "json_tree"}
+DENIED_MODULES = {
+    "sqlite_dbpage",
+    "dbstat",
+    "sqlite_stmt",
+    "fts3",
+    "fts4",
+    "fts5",
+    "fts3tokenize",
+    "fts4aux",
+    "fts5vocab",
+    "rtree",
+    "rtree_i32",
+    "geopoly",
+}
 TABLE_ACTIONS = {sqlite3.SQLITE_READ, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_INSERT, sqlite3.SQLITE_DELETE}
 
 # всё, чего нет в списке, запрещено
@@ -222,7 +237,7 @@ def authorize(action, arg1, arg2, dbname, source):
         return sqlite3.SQLITE_OK if name in PRAGMAS else sqlite3.SQLITE_DENY
     if action == sqlite3.SQLITE_FUNCTION:
         return sqlite3.SQLITE_OK if (arg2 or "").lower() in ALLOWED_FUNCTIONS else sqlite3.SQLITE_DENY
-    if action in TABLE_ACTIONS and (arg1 or "").lower() in VIRTUAL_TABLES_DENIED:
+    if action in TABLE_ACTIONS and (arg1 or "").lower() in DENIED_MODULES:
         return sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_OK if action in ACTIONS else sqlite3.SQLITE_DENY
 

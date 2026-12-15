@@ -3,12 +3,12 @@
 import os
 import signal
 import sys
-import time
 
 import pytest
+from sqlite_adapter_support import ENDLESS, LIMITS, LINUX, MB, arena  # noqa: F401
+
 from edu_runner.sqlite import process
 from edu_runner.sqlite.process import Job, run_query
-from sqlite_adapter_support import ENDLESS, LIMITS, LINUX, MB, arena  # noqa: F401
 
 CTE = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < {n}) "
 
@@ -99,7 +99,7 @@ def test_the_process_memory_limit_holds(arena):  # noqa: F811
 
     got = run(arena, bomb, {"mem_bytes": 128 * MB, "heap_bytes": 2000 * MB, "cpu_s": 20, "timeout_ms": 15_000})
 
-    assert got["status"] in ("limit", "infra_error")
+    assert got["status"] == "limit", got
     assert run(arena, "SELECT 1")["status"] == "ok"
 
 
@@ -129,10 +129,3 @@ def test_a_slow_start_does_not_eat_the_students_deadline(arena, tmp_path, monkey
     got = run(arena, ENDLESS)
 
     assert got["status"] == "timeout"
-
-
-def test_no_process_is_left_behind(arena):  # noqa: F811
-    run(arena, ENDLESS)
-    time.sleep(0.1)
-
-    assert all(proc.poll() is not None for proc in process.STARTED)

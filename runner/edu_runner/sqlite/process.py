@@ -24,7 +24,8 @@ def database_path(root, path):
     base = os.path.realpath(root)
     real = os.path.realpath(path)
     inside = real.startswith(base + os.sep)
-    return real if inside and os.path.isfile(real) else None
+    # жёсткая ссылка на файл вне корня проходит realpath, но у неё больше одного имени
+    return real if inside and os.path.isfile(real) and os.stat(real).st_nlink == 1 else None
 
 
 class Job:
@@ -42,7 +43,7 @@ class Job:
             self.proc = None
             return
         req = {"db": real, "script": script, "limits": limits, "profile": profile}
-        self.deadline = watchdog or limits["timeout_ms"] / 1000 + GRACE_S
+        self.deadline = limits["timeout_ms"] / 1000 + GRACE_S if watchdog is None else watchdog
         self.proc = subprocess.Popen(
             [sys.executable, "-I", WORKER],
             cwd=os.path.dirname(real),
@@ -93,20 +94,24 @@ class Job:
         if code != 0 or not self.out:
             reason = f"signal_{signal.Signals(-code).name}" if code and code < 0 else f"exit_{code}"
             # лимит CPU это вина запроса студента, остальные смерти процесса технический сбой
-            return self._finish("limit" if code == -signal.SIGXCPU else "infra_error", reason)
+            status = "limit" if code == -signal.SIGXCPU else "infra_error"
+            return self._finish(status, reason, tail=self.proc.stderr.read())
         found = json.loads(self.out)
         found["elapsed"] = time.monotonic() - self.started
         self._close()
         return found
 
-    def _finish(self, status, reason):
+    def _finish(self, status, reason, tail=b""):
         self.proc.kill()
         self.proc.wait()
         self.sender.join()
         if self.ready:
             self.reader.join()
         self._close()
-        return {"status": status, "reason": reason, "elapsed": time.monotonic() - self.created}
+        found = {"status": status, "reason": reason, "elapsed": time.monotonic() - self.created}
+        if tail:
+            found["stderr"] = tail.decode(errors="replace")[-500:]
+        return found
 
     def _close(self):
         for pipe in (self.proc.stdout, self.proc.stderr):

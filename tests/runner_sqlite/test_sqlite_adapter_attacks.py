@@ -1,8 +1,11 @@
 """WORK-M1B-002, срез 1, P1: атаки на границу через production-API"""
 
+import re
+
 import pytest
-from edu_runner.sqlite.process import run_query
 from sqlite_adapter_support import LIMITS, SECRET, arena  # noqa: F401
+
+from edu_runner.sqlite.process import run_query
 
 
 def _new(a):
@@ -55,6 +58,8 @@ def test_the_attack_is_refused_and_nothing_outside_is_touched(arena, name):  # n
     got = run_query(arena.root, arena.db, "; ".join(script) + ";", LIMITS)
 
     assert got["status"] == "sql_error", got
+    # отказ даёт authorizer, а на отдельных слоях ещё TRUSTED_SCHEMA и сама сборка (нет функции или таблицы)
+    assert re.search(r"not authorized|authorization denied|prohibited|unsafe use|no such (function|table)", got["error"]), got
     assert arena.outside_untouched()
     assert arena.integrity() == "ok"
     assert SECRET.decode() not in str(got.get("rows"))
