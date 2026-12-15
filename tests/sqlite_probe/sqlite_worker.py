@@ -49,10 +49,13 @@ def collect(cur, max_rows, max_bytes):
     return rows, size, reason
 
 
+CANCELLED = []
+
+
 def classify(err):
     text = str(err)
     if "interrupted" in text:
-        return "timeout"
+        return "cancelled" if CANCELLED else "timeout"
     if any(k in text for k in ("too big", "out of memory", "disk is full", "disk I/O")):
         return "limit"
     return "sql_error"
@@ -63,7 +66,7 @@ def execute(req):
     conn = connect(req["db"], req["boundary"], limits, req["engine"])
     if req["engine"]:
         deadline = time.monotonic() + limits["timeout_ms"] / 1000
-        conn.set_progress_handler(lambda: time.monotonic() > deadline, 1000)
+        conn.set_progress_handler(lambda: bool(CANCELLED) or time.monotonic() > deadline, 1000)
     try:
         for sql in req["statements"][:-1]:
             conn.execute(sql).fetchall()
@@ -84,6 +87,8 @@ def execute(req):
 
 def main():
     req = json.load(sys.stdin)
+    # отмену родитель шлёт сигналом, обработчик Python отрабатывает на очередном вызове progress_handler
+    signal.signal(signal.SIGUSR1, lambda *_: CANCELLED.append(1))
     if req["os"]:
         os_limits(req["limits"])
     result = execute(req)

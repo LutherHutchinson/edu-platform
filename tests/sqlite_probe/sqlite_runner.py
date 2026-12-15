@@ -65,6 +65,9 @@ class Run:
     def pid(self):
         return self.proc.pid
 
+    def cancel(self):
+        self.proc.send_signal(signal.SIGUSR1)
+
     def result(self):
         self.reader.join(max(0.1, self.deadline - (time.monotonic() - self.started)))
         if self.reader.is_alive():
