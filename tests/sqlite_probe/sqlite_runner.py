@@ -1,0 +1,89 @@
+"""Родитель пробы: процесс на запрос, срок и разбор причин смерти процесса."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+WORKER = os.path.join(os.path.dirname(__file__), "sqlite_worker.py")
+MB = 1024 * 1024
+LIMITS = {
+    "timeout_ms": 1000,
+    "max_rows": 1000,
+    "max_bytes": 100_000,
+    "max_pages": 256,
+    "heap_bytes": 64 * MB,
+    "max_length": MB,
+    "mem_bytes": 256 * MB,
+    "cpu_s": 5,
+    "fsize": 4 * MB,
+}
+GRACE_S = 2
+PAGE = 4096
+# (граница среза 1, лимиты движка, лимиты ОС)
+MODES = {
+    "baseline": (False, False, False),
+    "hardened": (True, True, True),
+    "engine only": (True, True, False),
+    "os only": (True, False, True),
+}
+STARTED = []
+
+
+class Run:
+    def __init__(self, db, statements, mode="hardened", limits=None, watchdog=None):
+        boundary, engine, ops = MODES[mode]
+        self.limits = limits or LIMITS
+        req = {
+            "db": db,
+            "statements": statements,
+            "boundary": boundary,
+            "engine": engine,
+            "os": ops,
+            "limits": self.limits,
+        }
+        self.started = time.monotonic()
+        self.proc = subprocess.Popen(
+            [sys.executable, WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
+        STARTED.append(self.proc)
+        self.proc.stdin.write(json.dumps(req).encode())
+        self.proc.stdin.close()
+        # срок родителя: срок запроса и запас на запуск, у запуска без лимитов его задаёт вызывающий
+        self.deadline = watchdog or self.limits["timeout_ms"] / 1000 + GRACE_S
+        self.out = b""
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self):
+        self.out = self.proc.stdout.read()
+
+    @property
+    def pid(self):
+        return self.proc.pid
+
+    def result(self):
+        self.reader.join(max(0.1, self.deadline - (time.monotonic() - self.started)))
+        if self.reader.is_alive():
+            return self._finish("infra_error", "killed_after_deadline")
+        self.proc.wait()
+        code = self.proc.returncode
+        if code != 0 or not self.out:
+            reason = f"signal_{signal.Signals(-code).name}" if code and code < 0 else f"exit_{code}"
+            return self._finish("infra_error", reason)
+        found = json.loads(self.out)
+        found["elapsed"] = time.monotonic() - self.started
+        return found
+
+    def _finish(self, status, reason):
+        self.proc.kill()
+        self.proc.wait()
+        self.reader.join()
+        return {"status": status, "reason": reason, "elapsed": time.monotonic() - self.started}
+
+
+def run(db, statements, mode="hardened", limits=None, watchdog=None):
+    return Run(db, statements, mode, limits, watchdog).result()

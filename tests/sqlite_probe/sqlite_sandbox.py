@@ -51,9 +51,7 @@ class Sandboxed(sqlite3.Connection):
         self.set_authorizer(authorize)
 
 
-def open_sandboxed(path):
-    conn = sqlite3.connect(path, isolation_level=None, factory=Sandboxed)
-    conn.execute(f"PRAGMA max_page_count={HOST_PAGE_LIMIT}")
+def _secure(conn):
     # то же средствами самого движка, чтобы граница не держалась на одном authorizer
     conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
     for option, value in (
@@ -64,4 +62,24 @@ def open_sandboxed(path):
     ):
         conn.setconfig(option, value)
     conn.arm()
+
+
+def open_sandboxed(path):
+    conn = sqlite3.connect(path, isolation_level=None, factory=Sandboxed)
+    conn.execute(f"PRAGMA max_page_count={HOST_PAGE_LIMIT}")
+    _secure(conn)
+    return conn
+
+
+def connect(path, boundary, limits, engine):
+    """Соединение процесса-исполнителя: границу и лимиты движка хост ставит до первого запроса студента."""
+    if not boundary:
+        return sqlite3.connect(path, isolation_level=None)
+    conn = sqlite3.connect(path, isolation_level=None, factory=Sandboxed)
+    if engine:
+        conn.execute(f"PRAGMA max_page_count={limits['max_pages']}")
+        conn.execute("PRAGMA temp_store=MEMORY")
+        conn.execute(f"PRAGMA hard_heap_limit={limits['heap_bytes']}")
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, limits["max_length"])
+    _secure(conn)
     return conn
