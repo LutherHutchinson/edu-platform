@@ -363,5 +363,5 @@ items:
   title: Часовой пояс на страницах
   depends_on:
   - WORK-M1A-027
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1A-031 - время вводится и показывается в поясе вуза вместо UTC
