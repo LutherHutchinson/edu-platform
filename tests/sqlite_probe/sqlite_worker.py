@@ -96,6 +96,17 @@ def execute(req):
         conn.close()
 
 
+def peak_kb():
+    # на Linux ru_maxrss после exec наследует пик родителя, VmHWM считает только этот процесс
+    if sys.platform == "linux":
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1])
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return rss // 1024 if sys.platform == "darwin" else rss
+
+
 def main():
     req = json.load(sys.stdin)
     # отмену родитель шлёт сигналом, обработчик Python отрабатывает на очередном вызове progress_handler
@@ -105,7 +116,7 @@ def main():
     # родитель шлёт отмену только после этого сигнала: до установки обработчика SIGUSR1 убил бы процесс
     print("ready", file=sys.stderr, flush=True)
     result = execute(req)
-    result["peak_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    result["peak_kb"] = peak_kb()
     json.dump(result, sys.stdout)
 
 

@@ -1,7 +1,6 @@
 """Находки независимого ревью среза 4: подделка статусов, обход текста, функции файлов, длина SQL, гонка отмены"""
 
 import sqlite3
-import sys
 
 import pytest
 import sqlite_runner
@@ -143,8 +142,8 @@ def test_an_intermediate_statement_result_is_bounded_too(db):
 
     got = run(db, [big, "SELECT 1"], limits={**LIMITS, "timeout_ms": 20_000})
 
-    # ru_maxrss: байты на macOS, килобайты на Linux; без обрезки 300 тысяч строк занимают около 100 МБ
-    peak_mb = got["peak_kb"] / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    # без обрезки 300 тысяч строк занимают около 100 МБ
+    peak_mb = got["peak_kb"] / 1024
     assert got["status"] == "ok" and peak_mb < 70
 
 
