@@ -266,7 +266,7 @@ items:
   title: Валидация SQLite
   depends_on:
   - WORK-M1A-001
-  status: blocked
+  status: ready
   acceptance: WORK-FR-025
 - id: WORK-M1B-002
   title: SQLite в заданиях и оценивании
