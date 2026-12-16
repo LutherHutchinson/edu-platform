@@ -13,7 +13,7 @@ from modules.assignments import queries as assignments
 from modules.assignments.contracts import SERVICE
 from modules.environments import commands as environments
 from modules.environments import queries as env_queries
-from modules.environments.contracts import FAILED, READY
+from modules.environments.contracts import ENGINE_VERSIONS, FAILED, READY, SQLITE
 from modules.execution import commands as execution
 from modules.execution import queries as jobs
 from modules.execution.contracts import FINAL
@@ -108,10 +108,15 @@ def run(ref, attempt=1, beat=None):
     owner = ActorContext(user_uuid=terms.user, correlation_id=uuid4(), roles=(Role(SERVICE),))
     if attempt > MAX_DELIVERIES:
         return _fail(svc, owner, started.uuid, "internal_error", beat)
+    if ENGINE_VERSIONS.get(terms.engine) != terms.engine_version:
+        # версия образа сменилась после отправки: оценки нет, перепроверку решает преподаватель
+        return _fail(svc, owner, started.uuid, "engine_version_mismatch", beat)
     if terms.snapshot is None:
         return _fail(svc, owner, started.uuid, "no_snapshot", beat)
     try:
-        return _check(svc, owner, started.uuid, attempt, terms.snapshot, beat)
+        if terms.engine == SQLITE:
+            return _check_in_copy(svc, owner, started.uuid, attempt, terms, beat)
+        return _check(svc, owner, started.uuid, attempt, terms, beat)
     except CopyFailed:
         return _fail(svc, owner, started.uuid, "copy_unavailable", beat)
     except Superseded:
@@ -138,21 +143,23 @@ def reconcile(ref):
     return Outcome(NOT_DONE)
 
 
-def _check(svc, owner, run_uuid, attempt, snapshot, beat):
+def _check(svc, owner, run_uuid, attempt, terms, beat):
     end = time.monotonic() + COPY_WAIT
     while True:
-        with environments.check_copy(owner, snapshot) as ready:
+        with environments.check_copy(owner, terms.snapshot) as ready:
             if ready:
-                return _check_in_copy(svc, owner, run_uuid, attempt, snapshot, beat)
+                return _check_in_copy(svc, owner, run_uuid, attempt, terms, beat)
         if time.monotonic() > end:
             raise NotReady
         _tick(beat, 1)
 
 
-def _check_in_copy(svc, owner, run_uuid, attempt, snapshot, beat):
+def _check_in_copy(svc, owner, run_uuid, attempt, terms, beat):
     # своя среда на каждую доставку: после подмены копии от прежней остаётся запись без базы
-    box = environments.create_check_copy(owner, snapshot, uuid5(run_uuid, str(attempt)))
+    box = environments.create_check_copy(owner, terms.snapshot, uuid5(run_uuid, str(attempt)))
     try:
+        if (box.engine, box.engine_version) != (terms.engine, terms.engine_version):
+            return _fail(svc, owner, run_uuid, "engine_version_mismatch", beat)
         _wait_ready(owner, box.uuid, beat)
         outputs = {}
         for item in checks.get_checks(svc, run_uuid):
