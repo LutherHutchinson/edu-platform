@@ -25,9 +25,15 @@ def test_sqlite_needs_a_generation():
         for_kind(PRACTICE, SQLITE)
 
 
-def test_check_copies_of_sqlite_are_refused():
+def test_a_sqlite_check_copy_gets_a_cluster_bound_to_the_generation():
+    cluster = for_kind(CHECK, SQLITE, 1)
+
+    assert isinstance(cluster, SqliteCluster) and cluster.generation == 1
+
+
+def test_a_sqlite_check_copy_needs_a_generation():
     with pytest.raises(ValueError):
-        for_kind(CHECK, SQLITE, 1)
+        for_kind(CHECK, SQLITE)
 
 
 def test_an_unknown_engine_is_refused():
