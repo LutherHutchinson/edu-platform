@@ -129,3 +129,30 @@ def test_a_version_mismatch_has_a_note_for_people():
     note = process.failure_note("engine_version_mismatch")
 
     assert "версия СУБД" in note and "engine_version_mismatch" not in note
+
+
+def test_a_version_mismatch_note_does_not_claim_no_grade_or_promise_auto_recheck():
+    note = process.failure_note("engine_version_mismatch")
+
+    assert "оценка не выставлена" not in note and "Перепроверку назначает" not in note
+
+
+def test_runner_engine_mismatch_error_is_recorded_as_engine_version_mismatch(monkeypatch):
+    box = SimpleNamespace(uuid=uuid4(), generation=1, engine=SQLITE, engine_version=ENGINE_VERSIONS[SQLITE])
+    job = SimpleNamespace(
+        uuid=uuid4(),
+        status="infra_error",
+        result=SimpleNamespace(error_code="engine_mismatch", columns=[], rows=[], truncated=False),
+    )
+    log = SimpleNamespace(failures=[], dropped=[])
+    monkeypatch.setattr(process.environments, "create_check_copy", lambda owner, snapshot, run: box)
+    monkeypatch.setattr(process.environments, "drop_check_copy", lambda owner, env: log.dropped.append(env))
+    monkeypatch.setattr(process, "_wait_ready", lambda *args: None)
+    monkeypatch.setattr(process.checks, "get_checks", lambda svc, run: [SimpleNamespace(key="c1", query="SELECT 1")])
+    monkeypatch.setattr(process.execution, "run", lambda *args: job)
+    monkeypatch.setattr(process.assessment, "record_failure", lambda svc, run, kind: log.failures.append(kind))
+
+    result = process._check_in_copy(None, None, RUN, 1, terms(SQLITE), None)
+
+    assert result == TECHNICAL_FAILURE
+    assert log.failures == ["engine_version_mismatch"] and log.dropped == [box.uuid]

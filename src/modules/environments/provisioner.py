@@ -280,7 +280,7 @@ def for_kind(kind, engine=POSTGRESQL, number=None):
     if engine == POSTGRESQL:
         return check_provisioner if kind == CHECK else provisioner
     if engine == SQLITE:
-        if not isinstance(number, int) or number < 1:
+        if type(number) is not int or number < 1:
             raise ValueError("sqlite cluster needs a generation number")
         return SqliteCluster(
             settings.SQLITE_RUNNER_URL,

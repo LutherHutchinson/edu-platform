@@ -34,8 +34,12 @@ HIDDEN = {
         "expected": {"columns": ["ver", "total"], "rows": [[PINNED_VERSION, 1]]},
     },
     "value": {
-        "query": "SELECT title FROM mark WHERE n = 1",
-        "expected": {"columns": ["title"], "rows": [["sqlite-ok"]]},
+        "query": "SELECT round(avg(n) + 2.5, 1) AS avg_n, title FROM mark WHERE n = 1",
+        "expected": {
+            "columns": ["avg_n", "title"],
+            "column_types": ["numeric", "text"],
+            "rows": [["3.5", "sqlite-ok"]],
+        },
     },
 }
 
@@ -164,3 +168,20 @@ def test_publishing_assignment_version_with_spoofed_engine_is_rejected(tpl_fn, c
         assignments.publish_version(author, task.uuid, "Условие", claimed_engine, tpl.uuid, Decimal("10"), 3)
 
     assert not AssignmentVersion.objects.filter(assignment__uuid=task.uuid).exists()
+
+
+def test_sqlite_practice_page_hides_session_controls():
+    env, _, _ = submitted_sqlite()
+    task2 = new_assignment(env.author, env.course)
+    assignments.publish_version(env.author, task2.uuid, "Условие", SQLITE, sqlite_template().uuid, Decimal("10"), 3)
+    from assignment_support import open_assignment
+
+    open_assignment(env.teacher, env.offering, task2)
+    assignments.start_attempt(env.student, env.offering.uuid, task2.uuid)
+    run_queued("environments.provision")
+
+    url = f"/my/courses/{env.offering.uuid}/practices/{task2.uuid}"
+    html = get(signed_in(env.student), url).content.decode()
+
+    assert "Выполнить" in html
+    assert "Начать сессию" not in html and "/session" not in html

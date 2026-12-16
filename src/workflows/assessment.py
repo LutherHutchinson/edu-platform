@@ -53,8 +53,8 @@ class Superseded(Exception):
 
 FAILURE_NOTES = {
     "engine_version_mismatch": (
-        "Проверка отложена: версия СУБД в системе изменилась после отправки, оценка не выставлена. "
-        "Перепроверку назначает преподаватель."
+        "Автоматическая проверка отложена: версия СУБД в системе изменилась после отправки. "
+        "Решение принимает преподаватель."
     ),
 }
 
@@ -177,6 +177,8 @@ def _check_in_copy(svc, owner, run_uuid, attempt, terms, beat):
         outputs = {}
         for item in checks.get_checks(svc, run_uuid):
             out = _query(owner, box, f"assessment:{box.uuid}:{item.key}", item.query, beat)
+            if out == "engine_mismatch":
+                return _fail(svc, owner, run_uuid, "engine_version_mismatch", beat)
             if out is None:
                 return _fail(svc, owner, run_uuid, "runner_unavailable", beat)
             outputs[item.key] = out
@@ -209,6 +211,8 @@ def _query(owner, box, key, sql, beat):
         _tick(beat, 0.2)
         job = jobs.get(owner, job.uuid)
     if job.status == "infra_error" or job.result is None:
+        if job.result is not None and job.result.error_code == "engine_mismatch":
+            return "engine_mismatch"
         return None
     res = job.result
     return {

@@ -156,3 +156,29 @@ def test_the_internal_character_type_uses_the_runner_name():
     actual = table([{"name": "code", "type": '"char"'}], [["7"]])
 
     assert matches(expected, actual, ordered=False)
+
+
+def sqlite_runner(columns, rows):
+    return {"columns": [{"name": c, "type": ""} for c in columns], "rows": rows}
+
+
+def test_sqlite_untyped_columns_compare_floats_integers_and_zero_padded_codes():
+    expected = table(["avg_score", "whole", "code"], [["3.50", "7", "007"]])
+
+    assert matches(expected, sqlite_runner(["avg_score", "whole", "code"], [[3.5, 7, "007"]]), ordered=False)
+    assert matches(expected, sqlite_runner(["avg_score", "whole", "code"], [[3.5, 7.0, "007"]]), ordered=False)
+    assert not matches(expected, sqlite_runner(["avg_score", "whole", "code"], [[3.5, 7, 7]]), ordered=False)
+    assert not matches(expected, sqlite_runner(["avg_score", "whole", "code"], [[3.5, 7, "7"]]), ordered=False)
+
+
+def test_sqlite_declared_numeric_and_text_types_check_cell_storage_classes():
+    numeric = table(["n"], [["7.50"], [None]]) | {"column_types": ["numeric"]}
+    assert matches(numeric, sqlite_runner(["n"], [[7.5], [None]]), ordered=True)
+    assert not matches(numeric, sqlite_runner(["n"], [[7], [None]]), ordered=False)
+    assert matches(table(["n"], [["7.00"]]) | {"column_types": ["numeric"]}, sqlite_runner(["n"], [[7]]), ordered=True)
+    assert not matches(numeric, sqlite_runner(["n"], [["7.50"], [None]]), ordered=True)
+
+    text = table(["code"], [["7"], [None]]) | {"column_types": ["text"]}
+    assert matches(text, sqlite_runner(["code"], [["7"], [None]]), ordered=True)
+    assert not matches(text, sqlite_runner(["code"], [[7], [None]]), ordered=True)
+    assert not matches(text, sqlite_runner(["code"], [[7.0], [None]]), ordered=True)

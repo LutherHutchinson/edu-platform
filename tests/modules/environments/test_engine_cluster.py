@@ -39,3 +39,8 @@ def test_a_sqlite_check_copy_needs_a_generation():
 def test_an_unknown_engine_is_refused():
     with pytest.raises(ValueError):
         for_kind(PRACTICE, "oracle", 1)
+
+
+def test_a_boolean_is_not_accepted_as_a_generation():
+    with pytest.raises(ValueError):
+        for_kind(CHECK, SQLITE, True)

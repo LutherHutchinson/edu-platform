@@ -287,3 +287,41 @@ def test_a_check_copy_keeps_the_engine_of_the_snapshot(runner):
     box = commands.create_check_copy(who, ready_snapshot(who, ref), uuid4())
 
     assert (box.engine, box.engine_version) == (SQLITE, ENGINE_VERSIONS[SQLITE])
+
+
+def test_check_copy_context_manager_is_ready_at_once_for_sqlite_without_postgres_check_cluster(runner, monkeypatch):
+    from modules.environments import check_cluster
+
+    monkeypatch.setattr(
+        check_cluster, "held", lambda: (_ for _ in ()).throw(AssertionError("check_cluster must not be touched"))
+    )
+    who, ref = ready_env()
+    snap = ready_snapshot(who, ref)
+
+    with commands.check_copy(who, snap) as is_ready:
+        assert is_ready is True
+
+
+def test_cleanup_archives_and_drops_abandoned_sqlite_check_copies_but_keeps_fresh_ones(runner):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.environments.models import Environment
+
+    who, ref = ready_env()
+    snap = ready_snapshot(who, ref)
+    stale = commands.create_check_copy(who, snap, uuid4())
+    fresh = commands.create_check_copy(who, snap, uuid4())
+    stale_gen = provision(stale)
+    fresh_gen = provision(fresh)
+    Environment.objects.filter(uuid=stale.uuid).update(updated_at=timezone.now() - timedelta(hours=1))
+
+    maintenance.cleanup()
+    for op in Operation.objects.filter(kind="environments.drop", status="queued"):
+        worker.execute(op.uuid)
+
+    assert Environment.objects.get(uuid=stale.uuid).status == "archived"
+    assert not runner.ready(stale_gen.db_name, stale_gen.number)
+    assert Environment.objects.get(uuid=fresh.uuid).status == "ready"
+    assert runner.ready(fresh_gen.db_name, fresh_gen.number)

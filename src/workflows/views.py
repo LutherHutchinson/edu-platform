@@ -480,7 +480,11 @@ def materials_templates(request):
 
 @require_http_methods(["GET", "POST"])
 def new_template(request):
-    form = {"title": request.POST.get("title", ""), "script": request.POST.get("script", "")}
+    form = {
+        "title": request.POST.get("title", ""),
+        "engine": request.POST.get("engine", "postgresql"),
+        "script": request.POST.get("script", ""),
+    }
     # браузер шлёт переводы строк как CRLF
     form["script"] = form["script"].replace("\r\n", "\n")
     error, status = "", 200
@@ -491,7 +495,7 @@ def new_template(request):
             raise PermissionDenied
         if request.method == "POST":
             try:
-                done = "saved" if templating.create(actor, form["title"], form["script"]) else "exists"
+                done = "saved" if templating.create(actor, form["title"], form["script"], form["engine"]) else "exists"
                 return redirect(f"{reverse('workflows:materials_templates')}?{done}=1")
             except AppError as err:
                 if err.code != "validation":
