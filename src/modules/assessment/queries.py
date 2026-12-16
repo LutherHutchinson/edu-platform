@@ -43,7 +43,7 @@ def get_result(actor, submission):
     if last is None:
         return ResultRef(submission, None, None, (), grade) if grade else None
     done = AssessmentRun.objects.filter(submission=submission, status=COMPLETED).order_by("-number").first()
-    return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), grade)
+    return ResultRef(submission, last.number, last.status, _criteria(done) if done else (), grade, last.failure_kind)
 
 
 def review_summaries(actor, submissions):

@@ -118,3 +118,14 @@ def test_a_copy_of_another_engine_than_the_submission_is_never_queried(monkeypat
 
     assert result == TECHNICAL_FAILURE
     assert log.failures == ["engine_version_mismatch"] and log.dropped == [box.uuid] and log.queried == []
+
+
+@pytest.mark.parametrize("kind", ["runner_unavailable", "copy_unavailable", "internal_error", "no_snapshot", "", "x"])
+def test_other_failure_kinds_have_no_note(kind):
+    assert process.failure_note(kind) == ""
+
+
+def test_a_version_mismatch_has_a_note_for_people():
+    note = process.failure_note("engine_version_mismatch")
+
+    assert "версия СУБД" in note and "engine_version_mismatch" not in note

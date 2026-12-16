@@ -14,6 +14,7 @@ from modules.assignments.exceptions import NotFound, ValidationError
 from modules.courses import queries as courses
 from modules.identity import queries as identity
 from shared.highlight import highlight
+from workflows.assessment import failure_note
 
 
 def list_page(actor, offering, page, assignment=""):
@@ -65,6 +66,7 @@ def submission_page(actor, offering, submission):
         "checking": checking,
         "gradable": not graded and not checking and terms.enrollment is not None,
         "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
+        "failure_note": failure_note(result.failure_kind) if result is not None else "",
         "history": [(r, names.get(r.author, "")) for r in revisions],
     }
 

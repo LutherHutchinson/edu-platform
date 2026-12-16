@@ -33,6 +33,7 @@ from modules.execution.exceptions import ValidationError as InputRefused
 from shared.errors import AppError
 from shared.headings import heading
 from shared.markdown import render
+from workflows.assessment import failure_note
 from workflows.student import FIRST_HEADING
 
 SLOT = "sql"
@@ -275,6 +276,7 @@ def _submission(actor, offering, assignment, attempt):
         "waiting": waiting,
         "checking": not manual and result is not None and result.status in ACTIVE,
         "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
+        "failure_note": failure_note(result.failure_kind) if result is not None else "",
         "result": result,
         "counted_grade": grade,
     }
