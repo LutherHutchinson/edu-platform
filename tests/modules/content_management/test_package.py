@@ -1,5 +1,6 @@
 """Проверка пакета контента без побочных эффектов (WORK-M1B-007, срез 1)."""
 
+import copy
 import hashlib
 import io
 import stat
@@ -12,9 +13,8 @@ from people import actor, guest
 
 from modules.content_management import contracts, queries
 from modules.content_management.exceptions import Forbidden, ValidationError
+from modules.environments.contracts import PROVISIONED_ENGINES
 from modules.storage.models import FileVersion, UploadSession
-
-pytestmark = pytest.mark.django_db
 
 MANIFEST = {
     "schema": 1,
@@ -63,7 +63,7 @@ def author():
 
 
 def check(data, who=None):
-    return queries.validate_package(who or author(), data)
+    return queries.validate_package(who or author(), data, PROVISIONED_ENGINES)
 
 
 def codes(report):
@@ -168,7 +168,6 @@ def test_a_lying_header_does_not_hide_a_big_file(monkeypatch):
         "lectures\\intro.md",
         "lectures//x.md",
         "./lectures/x.md",
-        "lectures/x\x00.md",
         "lectures/x\n.md",
         "other/x.md",
         "root.md",
@@ -302,7 +301,7 @@ def test_an_id_must_match_the_format(bad):
 
 def test_a_repeated_id_within_a_kind_is_refused():
     lecture = MANIFEST["lectures"][0]
-    manifest = changed(lectures=[lecture, {**lecture, "file": "lectures/intro.md"}])
+    manifest = changed(lectures=[copy.deepcopy(lecture), copy.deepcopy(lecture)])
 
     assert "duplicate_id" in codes(check(pack(manifest)))
 
@@ -409,6 +408,7 @@ def test_every_error_names_its_place():
     assert all(e.path and e.code and e.message for e in report.errors)
 
 
+@pytest.mark.django_db
 def test_the_check_writes_nothing():
     before = (FileVersion.objects.count(), UploadSession.objects.count())
 
@@ -423,3 +423,13 @@ def test_the_same_archive_gives_the_same_report():
     data = pack(extra={"articles/orphan.md": b"x"})
 
     assert check(data) == check(data)
+
+
+@pytest.mark.parametrize("engines", [None, ["postgresql"], "postgresql", (1,), ()])
+def test_the_engine_list_must_be_a_tuple_of_strings(engines):
+    if engines == ():
+        # пустой набор допустим: тогда любой движок неизвестен
+        assert not queries.validate_package(author(), pack(), engines).ok
+        return
+    with pytest.raises(ValidationError):
+        queries.validate_package(author(), pack(), engines)

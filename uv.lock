@@ -256,6 +256,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pygments" },
     { name = "pyotp" },
+    { name = "pyyaml" },
     { name = "redis" },
 ]
 
@@ -263,7 +264,6 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "pytest-django" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -277,6 +277,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3" },
     { name = "pygments", specifier = ">=2.21" },
     { name = "pyotp", specifier = ">=2.9" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "redis", specifier = ">=8.2.0,<9" },
 ]
 
@@ -284,7 +285,6 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-django", specifier = ">=4.14.0" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
 
