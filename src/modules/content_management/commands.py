@@ -16,6 +16,8 @@ from modules.courses import queries as courses
 from modules.environments import commands as environments
 from modules.knowledge import commands as knowledge
 from modules.storage import commands as storage
+from modules.storage import queries as storage_queries
+from modules.storage.exceptions import ChecksumMismatch
 
 
 def publish_package(actor, course, data, engines):
@@ -78,8 +80,11 @@ def _upload(actor, course, manifest, blobs, report):
     for index, item in enumerate(manifest.get("attachments", [])):
         try:
             session = storage.start_upload(actor, item["name"], len(blobs[item["file"]]))
-            files[item["id"]] = storage.complete_upload(actor, session.uuid, blobs[item["file"]]).uuid
-        except ValidationError as err:
+            version = storage.complete_upload(actor, session.uuid, blobs[item["file"]]).uuid
+            # прикрепление в транзакции откатило бы аудит о повреждённом файле, поэтому сверяем сейчас
+            storage_queries.attachable(actor, [version])
+            files[item["id"]] = version
+        except (ValidationError, ChecksumMismatch) as err:
             error = PackageError(f"manifest.yaml:attachments[{index}].file", "attachment_refused", str(err)[:300])
             _reject(actor, course, replace(report, ok=False, errors=(error,)))
     return files

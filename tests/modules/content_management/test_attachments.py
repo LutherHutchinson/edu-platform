@@ -14,6 +14,7 @@ from modules.content_management import commands
 from modules.content_management.exceptions import PackageRejected
 from modules.content_management.models import ContentRelease
 from modules.knowledge.models import Lecture, LectureVersion
+from modules.storage.exceptions import ChecksumMismatch
 from modules.storage.models import FileVersion, UploadSession
 
 pytestmark = pytest.mark.django_db
@@ -158,3 +159,28 @@ def test_a_new_release_with_the_same_lecture_keeps_the_old_versions_files():
     assert lecture.current_version == 2
     assert LectureVersion.objects.get(number=1).attachments
     assert LectureVersion.objects.get(number=2).attachments
+
+
+def test_a_file_damaged_right_after_the_upload_is_named_in_the_report(monkeypatch):
+    def damaged(actor, versions):
+        raise ChecksumMismatch(versions[0])
+
+    monkeypatch.setattr("modules.content_management.commands.storage_queries.attachable", damaged)
+
+    with pytest.raises(PackageRejected) as err:
+        publish(author(), make_course(), with_attachments({"slides": ("slides.pdf", PDF)}))
+
+    assert [e.code for e in err.value.report.errors] == ["attachment_refused"]
+    assert err.value.report.errors[0].path.endswith("attachments[0].file")
+    assert LectureVersion.objects.count() == 0 and ContentRelease.objects.count() == 0
+
+
+def test_a_refusal_on_a_later_file_leaves_the_earlier_one_unattached():
+    spec = {"slides": ("slides.pdf", PDF), "bad": ("bad.pdf", b"not a pdf")}
+
+    with pytest.raises(PackageRejected):
+        publish(author(), make_course(), with_attachments(spec))
+
+    # принятый риск среза: файлы до отказавшего уже записаны, но ни к чему не прикреплены
+    assert FileVersion.objects.count() == 1
+    assert LectureVersion.objects.count() == 0 and ContentRelease.objects.count() == 0
