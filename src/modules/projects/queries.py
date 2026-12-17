@@ -1,7 +1,7 @@
 from modules.courses import queries as courses
 from modules.projects import access, checks
 from modules.projects.exceptions import Forbidden
-from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
+from modules.projects.models import Project, ProjectCheckpoint, ProjectContextChange, ProjectStage, ProjectTopic
 
 
 def my_project(actor, offering):
@@ -39,3 +39,13 @@ def context_history(actor, project):
         row = access.area_project(actor, project)
     changes = ProjectContextChange.objects.filter(project=row).order_by("id")
     return tuple(c.to_ref() for c in changes)
+
+
+def list_checkpoints(actor, project):
+    """Точки проекта, новые сверху: владелец и преподаватель из области."""
+    checks.uuid(project)
+    row = Project.objects.filter(uuid=project, user_uuid=actor.user_uuid).first() if actor.user_uuid else None
+    if row is None:
+        row = access.area_project(actor, project)
+    rows = ProjectCheckpoint.objects.filter(project=row).select_related("project").order_by("-id")
+    return tuple(r.to_ref() for r in rows)

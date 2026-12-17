@@ -1,12 +1,15 @@
+from uuid import uuid4
+
 from django.db import IntegrityError, transaction
 
 from modules.audit import commands as audit
 from modules.audit.contracts import PROJECT, PROJECT_STAGE, PROJECT_TOPIC, ObjectRef
 from modules.environments import commands as environments
-from modules.projects import access, checks
-from modules.projects.contracts import CONTEXTS, REASON_LIMIT, TITLE_LIMIT
+from modules.environments import queries as environments_queries
+from modules.projects import access, checks, contracts
+from modules.projects.contracts import CONTEXTS, LABEL_LIMIT, REASON_LIMIT, TITLE_LIMIT
 from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
-from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
+from modules.projects.models import Project, ProjectCheckpoint, ProjectContextChange, ProjectStage, ProjectTopic
 
 
 def open_project(actor, offering):
@@ -129,3 +132,60 @@ def open_environment(actor, project, engine):
         raise NotFound("project is not available")
     access.student_enrollment(actor, row.offering_uuid)
     return environments.open_project_environment(actor, row.offering_uuid, row.uuid, engine)
+
+
+def create_checkpoint(actor, project, label):
+    """Снимок среды проекта: заморозка, копия, разморозка; на время копирования среда недоступна."""
+    checks.uuid(project)
+    label = checks.text("подпись", label, LABEL_LIMIT)
+    row, env = _own_project_environment(actor, project)
+    _check_room(row)
+    token = uuid4()
+    try:
+        environments.freeze(actor, env.uuid, env.generation, token)
+        # предел проверяем под заморозкой: вторая вкладка сюда не попадёт, пока не освободится первая
+        _check_room(row)
+        snap = environments.snapshot(actor, env.uuid, token)
+        with transaction.atomic():
+            point = ProjectCheckpoint.objects.create(
+                project=row, snapshot_uuid=snap.uuid, generation=snap.generation, size=snap.size,
+                label=label, actor_uuid=actor.user_uuid,
+            )  # fmt: skip
+            data = {"checkpoint_uuid": str(point.uuid), "generation": snap.generation}
+            audit.record(actor, "project.checkpoint_created", ObjectRef(PROJECT, row.uuid), "контрольная точка", data)
+    finally:
+        environments.unfreeze(actor, env.uuid, token)
+    return point.to_ref()
+
+
+def restore_checkpoint(actor, project, checkpoint):
+    """Новое поколение среды из точки; точка остаётся и годится для повторного восстановления."""
+    checks.uuid(project)
+    checks.uuid(checkpoint)
+    row, env = _own_project_environment(actor, project)
+    point = ProjectCheckpoint.objects.filter(uuid=checkpoint, project=row).first()
+    if point is None:
+        raise NotFound("checkpoint is not available")
+    moved = environments.restore_project(actor, env.uuid, point.snapshot_uuid)
+    with transaction.atomic():
+        data = {"checkpoint_uuid": str(point.uuid), "generation": moved.generation}
+        audit.record(actor, "project.checkpoint_restored", ObjectRef(PROJECT, row.uuid), "восстановление", data)
+    return moved
+
+
+def _own_project_environment(actor, project):
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    row = Project.objects.filter(uuid=project, user_uuid=actor.user_uuid).first()
+    if row is None:
+        raise NotFound("project is not available")
+    access.student_enrollment(actor, row.offering_uuid)
+    env = environments_queries.find_project(actor, row.uuid)
+    if env is None:
+        raise NotFound("environment is not opened")
+    return row, env
+
+
+def _check_room(row):
+    if ProjectCheckpoint.objects.filter(project=row).count() >= contracts.CHECKPOINT_LIMIT:
+        raise Conflict("too many checkpoints")

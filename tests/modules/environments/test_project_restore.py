@@ -12,6 +12,8 @@ from modules.environments import commands, provisioning, queries
 from modules.environments.exceptions import Conflict, NotFound, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.environments.provisioner import PostgresProvisioner
+from modules.operations import worker
+from modules.operations.models import Operation
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cluster")]
 
@@ -30,6 +32,12 @@ def ready_project():
     ref = commands.open_project_environment(who, offering(), uuid4(), "postgresql")
     run_provision(ref, ref.generation)
     return user, who, queries.get(who, ref.uuid)
+
+
+def drop_retired():
+    """Воркер выполняет поставленные удаления прежних поколений."""
+    for op in Operation.objects.filter(kind="environments.drop", status="queued"):
+        worker.execute(op.uuid)
 
 
 def checkpoint(who, ref):
@@ -84,19 +92,20 @@ def test_the_previous_generation_lives_until_the_new_one_is_ready():
     assert old in db_names()
     assert Environment.objects.get().status == "resetting"
     run_provision(moved, moved.generation)
+    drop_retired()
 
     assert old not in db_names()
 
 
 @pytest.mark.parametrize("damage", ["missing", "size"])
-def test_a_damaged_snapshot_is_refused_before_the_switch(damage):
+def test_a_damaged_snapshot_is_refused_before_the_switch(damage, monkeypatch):
     who, ref, snap = with_checkpoint()
     row = Snapshot.objects.get(uuid=snap.uuid)
     if damage == "missing":
         with prov.control() as conn:
             prov._drop_database(conn, row.db_name)
     else:
-        Snapshot.objects.filter(pk=row.pk).update(size=row.size + 1)
+        monkeypatch.setattr(PostgresProvisioner, "size", lambda self, name: row.size + 1)
 
     with pytest.raises(Conflict):
         commands.restore_project(who, ref.uuid, snap.uuid)

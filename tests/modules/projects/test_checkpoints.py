@@ -167,5 +167,5 @@ def test_the_history_of_checkpoints_only_grows():
             "UPDATE projects_projectcheckpoint SET label = 'x'",
             "DELETE FROM projects_projectcheckpoint",
         ):
-            with transaction.atomic(), pytest.raises(ProgrammingError):
+            with pytest.raises(ProgrammingError), transaction.atomic():
                 cur.execute(statement)

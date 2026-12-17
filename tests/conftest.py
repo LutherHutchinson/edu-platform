@@ -120,7 +120,7 @@ def clear_content():
 def clear_projects():
     with connection.cursor() as cur:
         if "projects_project" in connection.introspection.table_names(cur):
-            for table in ("projectcontextchange", "project", "projecttopic", "projectstage"):
+            for table in ("projectcheckpoint", "projectcontextchange", "project", "projecttopic", "projectstage"):
                 cur.execute(f"DELETE FROM projects_{table}")
 
 

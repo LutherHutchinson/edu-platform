@@ -1,14 +1,17 @@
+import hashlib
 import logging
+from uuid import uuid4
 
 from django.db.models import F
 from django.db.models.functions import Now
 
-from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
+from modules.environments.contracts import FAILED, PROJECT, PROVISIONING, READY, RESETTING
 from modules.environments.models import Environment, EnvironmentCatalog, EnvironmentGeneration
 from modules.environments.provisioner import for_kind
 from modules.operations import commands as operations
 from modules.operations.contracts import DONE, MAX_DELIVERIES, NOT_DONE, Outcome
 from modules.operations.exceptions import HandlerFailed
+from shared.actor import ActorContext, Role
 
 PROVISION = "environments.provision"
 DROP = "environments.drop"
@@ -77,12 +80,25 @@ def _build(gen):
 def _open(gen):
     """Среда открывается, только если это её текущее поколение; устаревшая база сносится."""
     _save_catalog(gen)
-    if _mark(gen, READY, (PROVISIONING, RESETTING)):
-        return "ready"
-    if Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status=READY).exists():
+    if (
+        _mark(gen, READY, (PROVISIONING, RESETTING))
+        or Environment.objects.filter(pk=gen.environment_id, current_generation=gen.number, status=READY).exists()
+    ):
+        _retire_older(gen)
         return "ready"
     _cluster(gen).drop(gen.db_name)
     return "stale"
+
+
+def _retire_older(gen):
+    """У проекта прежние поколения живут до готовности нового: так сбой восстановления не стирает базу."""
+    if gen.environment.workspace.kind != PROJECT:
+        return
+    service = ActorContext(user_uuid=None, correlation_id=uuid4(), roles=(Role("service"),))
+    older = EnvironmentGeneration.objects.filter(environment=gen.environment, number__lt=gen.number)
+    for old in older:
+        key = f"drop:{old.uuid}"
+        operations.begin(service, DROP, key, hashlib.sha256(key.encode()).hexdigest())
 
 
 def _save_catalog(gen):

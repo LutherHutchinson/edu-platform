@@ -323,6 +323,41 @@ def reset(actor, environment, expected_generation, source):
     return env.to_ref()
 
 
+def restore_project(actor, environment, snapshot):
+    """Новое поколение среды проекта из контрольной точки; прежнее удаляется, когда новое стало ready."""
+    env = owned(actor, environment)
+    if env.workspace.kind != PROJECT:
+        raise ValidationError("восстановление доступно только среде проекта")
+    snap = _own_snapshot(actor, snapshot, env)
+    _check_intact(env, snap)
+    with transaction.atomic():
+        moved = Environment.objects.filter(pk=env.pk, status__in=(READY, FAILED), frozen_by=None).update(
+            current_generation=F("current_generation") + 1,
+            status=RESETTING,
+            version=F("version") + 1,
+            updated_at=Now(),
+        )
+        if not moved:
+            raise Conflict("environment is busy or frozen")
+        env.refresh_from_db()
+        data = {"generation": env.current_generation, "snapshot": str(snap.uuid)}
+        audit.record(actor, "environment.restored_from_snapshot", ObjectRef(ENVIRONMENT, env.uuid), "restore", data)
+        # старое поколение не удаляем: при сбое сборки постоянная база проекта остаётся
+        _new_generation(actor, env, env.current_generation, snap)
+    return env.to_ref()
+
+
+def _check_intact(env, snap):
+    """База снимка есть в кластере и её размер не изменился; иначе поколение не переключаем."""
+    try:
+        cluster = for_kind(env.workspace.kind, env.engine, snap.generation)
+        intact = cluster.exists(snap.db_name) and cluster.size(snap.db_name) == snap.size
+    except psycopg.Error as err:
+        raise Unavailable("cluster is not available") from err
+    if not intact:
+        raise Conflict("snapshot is damaged")
+
+
 def _own_snapshot(actor, snapshot, env):
     """Готовый снимок этой же среды: чужая среда того же владельца не подменяет начальное состояние."""
     row = Snapshot.objects.filter(

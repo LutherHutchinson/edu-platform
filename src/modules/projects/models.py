@@ -2,7 +2,15 @@ from uuid import uuid4
 
 from django.db import models
 
-from modules.projects.contracts import CONTEXTS, MAX_POSITION, ChangeRef, ProjectRef, StageRef, TopicRef
+from modules.projects.contracts import (
+    CONTEXTS,
+    MAX_POSITION,
+    ChangeRef,
+    CheckpointRef,
+    ProjectRef,
+    StageRef,
+    TopicRef,
+)
 
 
 class ProjectTopic(models.Model):
@@ -91,3 +99,19 @@ class ProjectContextChange(models.Model):
 
     def to_ref(self):
         return ChangeRef(self.context_from, self.context_to, self.reason, self.actor_uuid, self.created_at)
+
+
+class ProjectCheckpoint(models.Model):
+    """Контрольная точка: ссылка на снимок среды, только дописывается."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="checkpoints")
+    snapshot_uuid = models.UUIDField(unique=True)
+    generation = models.PositiveIntegerField()
+    size = models.BigIntegerField()
+    label = models.CharField(max_length=100)
+    actor_uuid = models.UUIDField()
+
+    def to_ref(self):
+        return CheckpointRef(self.uuid, self.project.uuid, self.label, self.generation, self.size, self.created_at)
