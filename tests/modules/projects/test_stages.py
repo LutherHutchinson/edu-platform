@@ -12,6 +12,7 @@ from people import guest
 from project_support import group_teacher, setup, stranger
 
 from modules.audit.models import AuditEvent
+from modules.courses.models import Enrollment
 from modules.environments import queries as environments
 from modules.environments.models import Environment, Snapshot
 from modules.projects import commands, queries
@@ -67,7 +68,23 @@ def test_a_foreign_unknown_or_other_offering_stage_is_not_found():
     assert StageSubmission.objects.count() == 0 and Environment.objects.get().frozen_by is None
 
 
-@pytest.mark.parametrize("note", ["a\x00b", "x" * 2001, "\ud800", "a\x07b", 5, ["x"]])
+@pytest.mark.parametrize(
+    "note",
+    [
+        "a\x00b",
+        "x" * 2001,
+        "\ud800",
+        "a\x07b",
+        5,
+        ["x"],
+        "a\u200bb",
+        "a\u202eb",
+        "a\u2028b",
+        "a\x85b",
+        "a\rb",
+        "x" * 2000 + "y",
+    ],
+)
 def test_a_bad_note_is_refused(note):
     _, _, student, project, stage = ready()
 
@@ -201,3 +218,77 @@ def test_the_records_only_grow_and_are_audited():
             for statement in (f"UPDATE {table} SET created_at = now()", f"DELETE FROM {table}"):
                 with pytest.raises(ProgrammingError), transaction.atomic():
                     cur.execute(statement)
+
+
+def test_exactly_the_limit_and_a_tab_are_accepted():
+    _, _, student, project, stage = ready()
+
+    sub = commands.submit_stage(student, project.uuid, stage.uuid, "\tтаб\n" + "x" * 1990)
+
+    assert len(sub.note) <= 2000 and sub.note.startswith("таб")
+
+
+def test_a_repeat_returns_the_same_submission_even_when_the_environment_is_not_ready():
+    _, _, student, project, stage = ready()
+    first = commands.submit_stage(student, project.uuid, stage.uuid, "сдано")
+    Environment.objects.update(status="failed")
+
+    assert commands.submit_stage(student, project.uuid, stage.uuid, "ещё").uuid == first.uuid
+
+
+def test_a_repeat_on_a_closed_stage_does_not_freeze_the_database(monkeypatch):
+    _, teacher, student, project, stage = ready()
+    commands.close_stage(teacher, project.uuid, stage.uuid)
+    frozen = []
+    monkeypatch.setattr("modules.environments.commands.freeze", lambda *a: frozen.append(a))
+
+    with pytest.raises(Conflict):
+        commands.submit_stage(student, project.uuid, stage.uuid, "поздно")
+
+    assert frozen == []
+
+
+def test_a_busy_or_failed_environment_leaves_nothing_frozen_and_no_submission():
+    _, _, student, project, stage = ready()
+    Environment.objects.update(status="failed")
+
+    with pytest.raises(Conflict):
+        commands.submit_stage(student, project.uuid, stage.uuid, "x")
+
+    assert StageSubmission.objects.count() == 0 and Environment.objects.get().frozen_by is None
+
+
+def test_closing_during_the_snapshot_refuses_the_submission(monkeypatch):
+    from modules.environments import commands as env_commands
+
+    _, teacher, student, project, stage = ready()
+    real = env_commands.snapshot
+
+    def snapshot_then_close(*args):
+        snap = real(*args)
+        commands.close_stage(teacher, project.uuid, stage.uuid)
+        return snap
+
+    monkeypatch.setattr("modules.environments.commands.snapshot", snapshot_then_close)
+    with pytest.raises(Conflict):
+        commands.submit_stage(student, project.uuid, stage.uuid, "поздно")
+
+    assert StageSubmission.objects.count() == 0 and Environment.objects.get().frozen_by is None
+
+
+def test_a_student_with_a_finished_enrollment_does_not_submit():
+    _, _, student, project, stage = ready()
+    Enrollment.objects.filter(user_id=student.user_uuid).update(status="withdrawn")
+
+    with pytest.raises(NotFound):
+        commands.submit_stage(student, project.uuid, stage.uuid, "x")
+
+
+def test_a_teacher_without_mfa_does_not_close():
+    from dataclasses import replace
+
+    _, teacher, _, project, stage = ready()
+
+    with pytest.raises((Forbidden, NotFound)):
+        commands.close_stage(replace(teacher, mfa_passed=False), project.uuid, stage.uuid)
+    assert StageClosure.objects.count() == 0
