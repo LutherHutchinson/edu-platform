@@ -23,7 +23,8 @@ from modules.environments.models import (
     EnvironmentTemplate,
     Snapshot,
 )
-from modules.environments.provisioner import provisioner
+from modules.environments.provisioner import for_kind
+from modules.environments.sqlite_provisioner import SqliteError
 
 
 def get(actor, environment):
@@ -76,8 +77,8 @@ def has_open_transaction(actor, environment, expected_generation):
         raise VersionConflict("generation is not current")
     name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
     try:
-        return provisioner.open_transaction(name)
-    except psycopg.Error as err:
+        return for_kind(env.workspace.kind, env.engine, expected_generation).open_transaction(name)
+    except (psycopg.Error, SqliteError) as err:
         raise Unavailable("cluster is not available") from err
 
 

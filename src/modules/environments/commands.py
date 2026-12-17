@@ -30,6 +30,7 @@ from modules.environments.contracts import (
     SCRIPT_LIMIT,
     SNAPSHOT,
     SNAPSHOT_READY,
+    SQLITE,
     TEMPLATE,
     TITLE_LIMIT,
     FreezeRef,
@@ -53,7 +54,8 @@ from modules.environments.models import (
     TemplateCheck,
     Workspace,
 )
-from modules.environments.provisioner import FreezeFailed, TransactionOpen, provisioner
+from modules.environments.provisioner import FreezeFailed, TransactionOpen, for_kind, provisioner  # noqa: F401 тесты подменяют методы через модуль
+from modules.environments.sqlite_provisioner import SqliteError
 from modules.operations import commands as operations
 
 PROVISION = "environments.provision"
@@ -143,6 +145,8 @@ def ensure(actor, owner, offering, kind, scope, template):
     tpl = EnvironmentTemplate.objects.filter(uuid=template).first()
     if tpl is None:
         raise NotFound("template is not available")
+    if tpl.engine == SQLITE and kind == CHECK:
+        raise ValidationError("проверочные копии этого движка пока не поддерживаются")
     with transaction.atomic():
         ws, created = Workspace.objects.get_or_create(
             owner_id=owner, offering_uuid=offering, kind=kind, scope_uuid=scope
@@ -317,10 +321,10 @@ def freeze(actor, environment, expected_generation, token):
             )
     name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
     try:
-        provisioner.freeze(name)
+        for_kind(env.workspace.kind, env.engine, expected_generation).freeze(name)
     except TransactionOpen as err:
         raise SessionOpen("finish the transaction first") from err
-    except (FreezeFailed, psycopg.Error) as err:
+    except (FreezeFailed, SqliteError, psycopg.Error) as err:
         raise Unavailable("freeze is not confirmed") from err
     return FreezeRef(token, expected_generation)
 

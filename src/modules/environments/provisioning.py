@@ -104,7 +104,8 @@ def _mark(gen, status, current):
 
 
 def _cluster(gen):
-    return for_kind(gen.environment.workspace.kind)
+    env = gen.environment
+    return for_kind(env.workspace.kind, env.engine, gen.number)
 
 
 def _generation(key, prefix):

@@ -127,12 +127,12 @@ def test_sessions_are_not_opened_for_sqlite(monkeypatch):
         commands.open_session(object(), "00000000-0000-0000-0000-000000000009", 1)
 
 
-def test_a_sqlite_template_is_not_creatable_before_the_environments_slice():
+def test_an_unknown_engine_template_is_not_creatable():
     from modules.environments import commands as env_commands
     from modules.environments.exceptions import ValidationError
 
     with pytest.raises(ValidationError):
-        env_commands._check_template_input("title", SQLITE, "CREATE TABLE t (a)")
+        env_commands._check_template_input("title", "oracle", "CREATE TABLE t (a)")
 
 
 def test_a_student_cannot_pass_an_engine_to_run():
