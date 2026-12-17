@@ -146,7 +146,7 @@ def ensure(actor, owner, offering, kind, scope, template):
     """Среда владельца по ключу: первая попытка создаёт её, повтор и гонка возвращают ту же."""
     if kind in (SANDBOX, PROJECT):
         # шаблон песочницы и проекта выбирает сервер, поэтому с произвольным шаблоном их не открыть
-        raise ValidationError("песочницу и среду проекта открывают open_sandbox и open_project_environment")
+        raise ValidationError("шаблон песочницы и проекта выбирает сервер")
     return _ensure(actor, owner, offering, kind, scope, template)
 
 
@@ -188,8 +188,9 @@ def open_project_environment(actor, offering, project, engine):
     if not isinstance(project, UUID):
         raise ValidationError("проект должен быть UUID")
     if type(engine) is not str or engine != POSTGRESQL:
+        # запись должна пережить отказ: вызывающий не держит внешнюю транзакцию
         with transaction.atomic():
-            data = {"requested": engine if isinstance(engine, str) else type(engine).__name__}
+            data = {"requested": _shown(engine)}
             audit.record(
                 actor, "environment.engine_substitution_refused", ObjectRef(PROJECT_OBJECT, project), "refused", data
             )
@@ -197,6 +198,13 @@ def open_project_environment(actor, offering, project, engine):
     with transaction.atomic():
         tpl = _sandbox_template(POSTGRESQL)
         return _ensure(actor, actor.user_uuid, offering, PROJECT, project, tpl.uuid)
+
+
+def _shown(engine):
+    """Что попадёт в аудит из запроса студента: короткая печатная строка или имя типа."""
+    if type(engine) is not str:
+        return type(engine).__name__
+    return engine[:32] if _is_text(engine) and engine.isprintable() else "<invalid>"
 
 
 def _sandbox_template(engine):
@@ -283,14 +291,16 @@ def reset(actor, environment, expected_generation, source):
     if source != TEMPLATE and not isinstance(source, SnapshotRef):
         raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
-    if env.workspace.kind == PROJECT:
-        raise ValidationError("среду проекта не сбрасывают, вернуться можно к контрольной точке")
+    # у проекта сброс только после сбоя создания: исправная постоянная БД не стирается
+    if env.workspace.kind == PROJECT and env.status != FAILED:
+        raise ValidationError("исправную среду проекта не сбрасывают")
     snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")
+    allowed = (FAILED,) if env.workspace.kind == PROJECT else (READY, FAILED)
     with transaction.atomic():
         moved = Environment.objects.filter(
-            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED), frozen_by=None
+            pk=env.pk, current_generation=expected_generation, status__in=allowed, frozen_by=None
         ).update(
             current_generation=F("current_generation") + 1,
             status=RESETTING,
