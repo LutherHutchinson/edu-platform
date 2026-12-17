@@ -79,5 +79,15 @@ class ProjectContextChange(models.Model):
     reason = models.CharField(max_length=500)
     actor_uuid = models.UUIDField()
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(context_to__in=CONTEXTS), name="projects_change_to_known"),
+            models.CheckConstraint(
+                condition=models.Q(context_from__isnull=True) | models.Q(context_from__in=CONTEXTS),
+                name="projects_change_from_known",
+            ),
+            models.CheckConstraint(condition=~models.Q(reason=""), name="projects_change_reason_filled"),
+        ]
+
     def to_ref(self):
         return ChangeRef(self.context_from, self.context_to, self.reason, self.actor_uuid, self.created_at)

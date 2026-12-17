@@ -30,6 +30,8 @@ def in_offering(actor, offering):
 
 def area_project(actor, project, lock=False):
     """Проект из области преподавателя; чужой и неизвестный дают один not_found."""
+    # роль проверяем до поиска: по ответу нельзя отличить настоящий проект от выдуманного
+    courses.teaching_offerings(actor)
     rows = Project.objects.select_for_update() if lock else Project.objects
     row = rows.filter(uuid=project).first()
     if row is None or row.user_uuid not in courses.reviewed_students(actor, row.offering_uuid):

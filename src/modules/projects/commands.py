@@ -1,5 +1,3 @@
-from uuid import UUID
-
 from django.db import IntegrityError, transaction
 
 from modules.audit import commands as audit
@@ -12,7 +10,7 @@ from modules.projects.models import Project, ProjectContextChange, ProjectStage,
 
 def open_project(actor, offering):
     """Проект на зачисление студента; повтор и две вкладки возвращают тот же."""
-    _uuid(offering)
+    checks.uuid(offering)
     enrollment = access.student_enrollment(actor, offering)
     with transaction.atomic():
         row = Project.objects.filter(enrollment_uuid=enrollment).first()
@@ -30,7 +28,7 @@ def open_project(actor, offering):
 
 
 def add_topic(actor, offering, title):
-    _uuid(offering)
+    checks.uuid(offering)
     access.require_teaching(actor, offering)
     title = checks.text("название темы", title, TITLE_LIMIT)
     with transaction.atomic():
@@ -47,7 +45,7 @@ def add_topic(actor, offering, title):
 
 
 def add_stage(actor, offering, position, title, due_at):
-    _uuid(offering)
+    checks.uuid(offering)
     access.require_teaching(actor, offering)
     position = checks.position(position)
     title = checks.text("название этапа", title, TITLE_LIMIT)
@@ -65,8 +63,8 @@ def add_stage(actor, offering, position, title, due_at):
 
 def choose_topic(actor, project, topic):
     """Студент выбирает тему своего потока, пока преподаватель её не подтвердил."""
-    _uuid(project)
-    _uuid(topic)
+    checks.uuid(project)
+    checks.uuid(topic)
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
     with transaction.atomic():
@@ -87,7 +85,7 @@ def choose_topic(actor, project, topic):
 
 
 def confirm_topic(actor, project):
-    _uuid(project)
+    checks.uuid(project)
     with transaction.atomic():
         row = access.area_project(actor, project, lock=True)
         if row.topic_id is None:
@@ -102,7 +100,7 @@ def confirm_topic(actor, project):
 
 def assign_context(actor, project, context, reason):
     """Назначает и меняет контекст только преподаватель из области студента, причина обязательна."""
-    _uuid(project)
+    checks.uuid(project)
     if type(context) is not str or context not in CONTEXTS:
         raise ValidationError(f"контекст: один из {', '.join(CONTEXTS)}")
     reason = checks.text("причина", reason, REASON_LIMIT)
@@ -118,8 +116,3 @@ def assign_context(actor, project, context, reason):
         row.save(update_fields=["context", "updated_at"])
         audit.record(actor, "project.context_changed", ObjectRef(PROJECT, row.uuid), reason, data)
     return row.to_ref()
-
-
-def _uuid(value):
-    if not isinstance(value, UUID):
-        raise ValidationError("идентификатор должен быть UUID")

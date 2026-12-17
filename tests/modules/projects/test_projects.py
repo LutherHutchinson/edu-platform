@@ -339,7 +339,7 @@ def test_a_known_and_an_unknown_project_get_the_same_refusal():
     unknown = uuid4()
     callers = {
         "stranger": stranger(),
-        "student": student,
+        "other student": enroll(offering, teacher),
         "foreign teacher": make_teacher(make_offering(1)),
         "group teacher": group_teacher(offering, 1),
     }

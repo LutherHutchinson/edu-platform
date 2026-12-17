@@ -1,11 +1,12 @@
 from modules.courses import queries as courses
-from modules.projects import access
-from modules.projects.exceptions import Forbidden, NotFound
+from modules.projects import access, checks
+from modules.projects.exceptions import Forbidden
 from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
 
 
 def my_project(actor, offering):
     """Свой проект в потоке, None если ещё не открыт."""
+    checks.uuid(offering)
     if actor.user_uuid is None:
         raise Forbidden("sign in first")
     row = Project.objects.filter(offering_uuid=offering, user_uuid=actor.user_uuid).first()
@@ -24,6 +25,7 @@ def list_stages(actor, offering):
 
 def offering_projects(actor, offering):
     """Проекты студентов из области преподавателя."""
+    checks.uuid(offering)
     students = courses.reviewed_students(actor, offering)
     rows = Project.objects.filter(offering_uuid=offering, user_uuid__in=students).order_by("created_at", "id")
     return tuple(r.to_ref() for r in rows)
@@ -31,10 +33,9 @@ def offering_projects(actor, offering):
 
 def context_history(actor, project):
     """История смен контекста: владелец проекта и преподаватель из области."""
-    row = Project.objects.filter(uuid=project).first()
+    checks.uuid(project)
+    row = Project.objects.filter(uuid=project, user_uuid=actor.user_uuid).first() if actor.user_uuid else None
     if row is None:
-        raise NotFound("project is not available")
-    if row.user_uuid != actor.user_uuid:
-        access.area_project(actor, project)
+        row = access.area_project(actor, project)
     changes = ProjectContextChange.objects.filter(project=row).order_by("id")
     return tuple(c.to_ref() for c in changes)
