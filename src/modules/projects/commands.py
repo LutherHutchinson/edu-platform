@@ -2,6 +2,7 @@ from django.db import IntegrityError, transaction
 
 from modules.audit import commands as audit
 from modules.audit.contracts import PROJECT, PROJECT_STAGE, PROJECT_TOPIC, ObjectRef
+from modules.environments import commands as environments
 from modules.projects import access, checks
 from modules.projects.contracts import CONTEXTS, REASON_LIMIT, TITLE_LIMIT
 from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
@@ -116,3 +117,15 @@ def assign_context(actor, project, context, reason):
         row.save(update_fields=["context", "updated_at"])
         audit.record(actor, "project.context_changed", ObjectRef(PROJECT, row.uuid), reason, data)
     return row.to_ref()
+
+
+def open_environment(actor, project, engine):
+    """Постоянная среда проекта для владельца с активным зачислением."""
+    checks.uuid(project)
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    row = Project.objects.filter(uuid=project, user_uuid=actor.user_uuid).first()
+    if row is None:
+        raise NotFound("project is not available")
+    access.student_enrollment(actor, row.offering_uuid)
+    return environments.open_project_environment(actor, row.offering_uuid, row.uuid, engine)

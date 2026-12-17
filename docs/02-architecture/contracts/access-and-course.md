@@ -96,6 +96,7 @@
 | choose_topic(project, topic) | владелец проекта | выбор темы своего потока до подтверждения | forbidden, validation, not_found, conflict | WORK-FR-011 |
 | confirm_topic(project) | преподаватель из области студента | подтверждает выбранную тему; повтор безвреден | forbidden, validation, not_found | WORK-FR-011 |
 | assign_context(project, context, reason) | преподаватель из области студента | контекст apk или digital_services, причина обязательна, строка истории и событие аудита | forbidden, validation, not_found | WORK-FR-011 |
+| open_environment(project, engine) | владелец проекта с активным зачислением | постоянная среда проекта через environments; подмена движка отклоняется | forbidden, validation, not_found | WORK-FR-011 |
 | my_project(offering) | вошедший | свой проект потока или None | forbidden | WORK-FR-011 |
 | list_topics(offering) | студент потока, преподаватель потока | темы потока | forbidden, not_found | WORK-FR-011 |
 | list_stages(offering) | студент потока, преподаватель потока | этапы потока по порядку | forbidden, not_found | WORK-FR-011 |

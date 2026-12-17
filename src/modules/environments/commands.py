@@ -11,6 +11,7 @@ from django.db.models.functions import Now
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ENVIRONMENT_TEMPLATE, ObjectRef
+from modules.audit.contracts import PROJECT as PROJECT_OBJECT
 from modules.environments import check_cluster, snapshots
 from modules.environments.access import idle_before, owned, require_scheduler
 from modules.environments.contracts import (
@@ -22,7 +23,9 @@ from modules.environments.contracts import (
     ENGINE_VERSIONS,
     FAILED,
     KINDS,
+    POSTGRESQL,
     PRACTICE,
+    PROJECT,
     PROVISIONED_ENGINES,
     READY,
     RESETTING,
@@ -141,9 +144,9 @@ def _is_text(value):
 
 def ensure(actor, owner, offering, kind, scope, template):
     """Среда владельца по ключу: первая попытка создаёт её, повтор и гонка возвращают ту же."""
-    if kind == SANDBOX:
-        # шаблон песочницы выбирает сервер, поэтому с произвольным шаблоном её не открыть
-        raise ValidationError("песочницу открывает open_sandbox")
+    if kind in (SANDBOX, PROJECT):
+        # шаблон песочницы и проекта выбирает сервер, поэтому с произвольным шаблоном их не открыть
+        raise ValidationError("песочницу и среду проекта открывают open_sandbox и open_project_environment")
     return _ensure(actor, owner, offering, kind, scope, template)
 
 
@@ -176,6 +179,24 @@ def open_sandbox(actor, offering, engine):
     with transaction.atomic():
         tpl = _sandbox_template(engine)
         return _ensure(actor, actor.user_uuid, offering, SANDBOX, None, tpl.uuid)
+
+
+def open_project_environment(actor, offering, project, engine):
+    """Постоянная среда проекта; движок и версию задаёт сервер, подмена отклоняется и попадает в аудит."""
+    if actor.user_uuid is None:
+        raise Forbidden("only the owner may open an environment")
+    if not isinstance(project, UUID):
+        raise ValidationError("проект должен быть UUID")
+    if type(engine) is not str or engine != POSTGRESQL:
+        with transaction.atomic():
+            data = {"requested": engine if isinstance(engine, str) else type(engine).__name__}
+            audit.record(
+                actor, "environment.engine_substitution_refused", ObjectRef(PROJECT_OBJECT, project), "refused", data
+            )
+        raise ValidationError("среда проекта работает только на закреплённом PostgreSQL")
+    with transaction.atomic():
+        tpl = _sandbox_template(POSTGRESQL)
+        return _ensure(actor, actor.user_uuid, offering, PROJECT, project, tpl.uuid)
 
 
 def _sandbox_template(engine):
@@ -262,6 +283,8 @@ def reset(actor, environment, expected_generation, source):
     if source != TEMPLATE and not isinstance(source, SnapshotRef):
         raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
+    if env.workspace.kind == PROJECT:
+        raise ValidationError("среду проекта не сбрасывают, вернуться можно к контрольной точке")
     snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")

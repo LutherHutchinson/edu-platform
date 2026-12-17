@@ -5,7 +5,8 @@ from uuid import UUID
 PRACTICE = "practice"
 SANDBOX = "sandbox"
 CHECK = "check"
-KINDS = (PRACTICE, SANDBOX, CHECK)
+PROJECT = "project"
+KINDS = (PRACTICE, SANDBOX, CHECK, PROJECT)
 
 PROVISIONING = "provisioning"
 READY = "ready"

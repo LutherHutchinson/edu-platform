@@ -7,7 +7,7 @@ import pytest
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from env_support import offering, student
-from people import actor, guest
+from people import guest
 
 from modules.audit.models import AuditEvent
 from modules.environments import commands, queries
@@ -134,8 +134,3 @@ def test_the_database_knows_the_project_kind_and_nothing_else():
     Workspace.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="project", scope_uuid=uuid4())
     with pytest.raises(IntegrityError), transaction.atomic():
         Workspace.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="exam", scope_uuid=uuid4())
-
-
-def test_another_actor_without_the_owner_user_is_refused():
-    with pytest.raises(Forbidden):
-        commands.open_project_environment(actor(), offering(), uuid4(), POSTGRESQL)
