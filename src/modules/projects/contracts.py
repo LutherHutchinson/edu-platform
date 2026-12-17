@@ -10,6 +10,7 @@ TITLE_LIMIT = 200
 REASON_LIMIT = 500
 MAX_POSITION = 100
 LABEL_LIMIT = 100
+NOTE_LIMIT = 2000
 # каждая точка это полная копия базы проекта
 CHECKPOINT_LIMIT = 10
 
@@ -56,4 +57,25 @@ class CheckpointRef:
     label: str
     generation: int
     size: int
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class SubmissionRef:
+    uuid: UUID
+    project: UUID
+    stage: UUID
+    snapshot: UUID
+    generation: int
+    size: int
+    note: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ClosureRef:
+    uuid: UUID
+    project: UUID
+    stage: UUID
+    actor: UUID
     created_at: datetime

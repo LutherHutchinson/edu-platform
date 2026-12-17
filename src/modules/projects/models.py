@@ -7,8 +7,10 @@ from modules.projects.contracts import (
     MAX_POSITION,
     ChangeRef,
     CheckpointRef,
+    ClosureRef,
     ProjectRef,
     StageRef,
+    SubmissionRef,
     TopicRef,
 )
 
@@ -115,3 +117,42 @@ class ProjectCheckpoint(models.Model):
 
     def to_ref(self):
         return CheckpointRef(self.uuid, self.project.uuid, self.label, self.generation, self.size, self.created_at)
+
+
+class StageSubmission(models.Model):
+    """Сдача этапа: снимок среды и заметка, неизменяемая; одна на этап проекта."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="submissions")
+    stage = models.ForeignKey(ProjectStage, on_delete=models.PROTECT, related_name="+")
+    snapshot_uuid = models.UUIDField(unique=True)
+    generation = models.PositiveIntegerField()
+    size = models.BigIntegerField()
+    note = models.CharField(max_length=2000, blank=True)
+    actor_uuid = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["project", "stage"], name="projects_submission_once")]
+
+    def to_ref(self):
+        return SubmissionRef(
+            self.uuid, self.project.uuid, self.stage.uuid, self.snapshot_uuid, self.generation, self.size,
+            self.note, self.created_at,
+        )  # fmt: skip
+
+
+class StageClosure(models.Model):
+    """Закрытие этапа преподавателем для проекта; оценки не затрагивает."""
+
+    uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="closures")
+    stage = models.ForeignKey(ProjectStage, on_delete=models.PROTECT, related_name="+")
+    actor_uuid = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["project", "stage"], name="projects_closure_once")]
+
+    def to_ref(self):
+        return ClosureRef(self.uuid, self.project.uuid, self.stage.uuid, self.actor_uuid, self.created_at)

@@ -1,7 +1,15 @@
 from modules.courses import queries as courses
 from modules.projects import access, checks
 from modules.projects.exceptions import Forbidden
-from modules.projects.models import Project, ProjectCheckpoint, ProjectContextChange, ProjectStage, ProjectTopic
+from modules.projects.models import (
+    Project,
+    ProjectCheckpoint,
+    ProjectContextChange,
+    ProjectStage,
+    ProjectTopic,
+    StageClosure,
+    StageSubmission,
+)
 
 
 def my_project(actor, offering):
@@ -48,4 +56,24 @@ def list_checkpoints(actor, project):
     if row is None:
         row = access.area_project(actor, project)
     rows = ProjectCheckpoint.objects.filter(project=row).select_related("project").order_by("-id")
+    return tuple(r.to_ref() for r in rows)
+
+
+def _visible_project(actor, project):
+    checks.uuid(project)
+    row = Project.objects.filter(uuid=project, user_uuid=actor.user_uuid).first() if actor.user_uuid else None
+    return row or access.area_project(actor, project)
+
+
+def list_submissions(actor, project):
+    """Сдачи этапов проекта: владелец и преподаватель из области."""
+    row = _visible_project(actor, project)
+    rows = StageSubmission.objects.filter(project=row).select_related("project", "stage").order_by("stage__position")
+    return tuple(r.to_ref() for r in rows)
+
+
+def list_closures(actor, project):
+    """Закрытые этапы проекта: владелец и преподаватель из области."""
+    row = _visible_project(actor, project)
+    rows = StageClosure.objects.filter(project=row).select_related("project", "stage").order_by("stage__position")
     return tuple(r.to_ref() for r in rows)

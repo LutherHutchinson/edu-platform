@@ -17,6 +17,18 @@ def text(name, value, limit):
     return value
 
 
+def note(value, limit):
+    """Заметка может быть пустой и многострочной; переводы строк приводятся к \\n."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValidationError("заметка: текст")
+    value = unicodedata.normalize("NFC", value).replace("\r\n", "\n").strip()
+    if len(value) > limit or not value.replace("\n", "").isprintable():
+        raise ValidationError(f"заметка: до {limit} печатных знаков")
+    return value
+
+
 def uuid(value):
     if not isinstance(value, UUID):
         raise ValidationError("идентификатор должен быть UUID")

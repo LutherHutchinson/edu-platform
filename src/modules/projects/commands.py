@@ -7,9 +7,17 @@ from modules.audit.contracts import PROJECT, PROJECT_STAGE, PROJECT_TOPIC, Objec
 from modules.environments import commands as environments
 from modules.environments import queries as environments_queries
 from modules.projects import access, checks, contracts
-from modules.projects.contracts import CONTEXTS, LABEL_LIMIT, REASON_LIMIT, TITLE_LIMIT
+from modules.projects.contracts import CONTEXTS, LABEL_LIMIT, NOTE_LIMIT, REASON_LIMIT, TITLE_LIMIT
 from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
-from modules.projects.models import Project, ProjectCheckpoint, ProjectContextChange, ProjectStage, ProjectTopic
+from modules.projects.models import (
+    Project,
+    ProjectCheckpoint,
+    ProjectContextChange,
+    ProjectStage,
+    ProjectTopic,
+    StageClosure,
+    StageSubmission,
+)
 
 
 def open_project(actor, offering):
@@ -171,6 +179,64 @@ def restore_checkpoint(actor, project, checkpoint):
         data = {"checkpoint_uuid": str(point.uuid), "generation": moved.generation}
         audit.record(actor, "project.checkpoint_restored", ObjectRef(PROJECT, row.uuid), "восстановление", data)
     return moved
+
+
+def submit_stage(actor, project, stage, note):
+    """Сдача этапа: снимок среды и заметка; повтор и вторая вкладка возвращают ту же сдачу."""
+    checks.uuid(project)
+    checks.uuid(stage)
+    note = checks.note(note, NOTE_LIMIT)
+    row, env = _own_project_environment(actor, project)
+    stage_row = ProjectStage.objects.filter(uuid=stage, offering_uuid=row.offering_uuid).first()
+    if stage_row is None:
+        raise NotFound("stage is not available")
+    token = uuid4()
+    try:
+        environments.freeze(actor, env.uuid, env.generation, token)
+        # под заморозкой вторая вкладка уже не снимает лишнюю копию
+        done = _submission(row, stage_row)
+        if done is not None:
+            return done.to_ref()
+        _require_open(row, stage_row)
+        snap = environments.snapshot(actor, env.uuid, token)
+        with transaction.atomic():
+            Project.objects.select_for_update().get(pk=row.pk)
+            _require_open(row, stage_row)
+            sub = StageSubmission.objects.create(
+                project=row, stage=stage_row, snapshot_uuid=snap.uuid, generation=snap.generation, size=snap.size,
+                note=note, actor_uuid=actor.user_uuid,
+            )  # fmt: skip
+            data = {"stage_uuid": str(stage_row.uuid), "generation": snap.generation}
+            audit.record(actor, "project.stage_submitted", ObjectRef(PROJECT, row.uuid), "сдача этапа", data)
+    finally:
+        environments.unfreeze(actor, env.uuid, token)
+    return sub.to_ref()
+
+
+def close_stage(actor, project, stage):
+    """Закрытие этапа для проекта студента из области преподавателя; оценку не пишет и не меняет."""
+    checks.uuid(project)
+    checks.uuid(stage)
+    with transaction.atomic():
+        row = access.area_project(actor, project, lock=True)
+        stage_row = ProjectStage.objects.filter(uuid=stage, offering_uuid=row.offering_uuid).first()
+        if stage_row is None:
+            raise NotFound("stage is not available")
+        found = StageClosure.objects.filter(project=row, stage=stage_row).first()
+        if found is None:
+            found = StageClosure.objects.create(project=row, stage=stage_row, actor_uuid=actor.user_uuid)
+            data = {"stage_uuid": str(stage_row.uuid)}
+            audit.record(actor, "project.stage_closed", ObjectRef(PROJECT, row.uuid), "закрытие этапа", data)
+    return found.to_ref()
+
+
+def _submission(row, stage_row):
+    return StageSubmission.objects.filter(project=row, stage=stage_row).select_related("project", "stage").first()
+
+
+def _require_open(row, stage_row):
+    if StageClosure.objects.filter(project=row, stage=stage_row).exists():
+        raise Conflict("stage is closed")
 
 
 def _own_project_environment(actor, project):

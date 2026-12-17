@@ -100,6 +100,10 @@
 | create_checkpoint(project, label) | владелец проекта с активным зачислением | контрольная точка: заморозка среды, снимок, разморозка; не больше 10 точек на проект | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
 | restore_checkpoint(project, checkpoint) | владелец проекта с активным зачислением | новое поколение среды из точки; повреждённая точка отклоняется до переключения | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
 | list_checkpoints(project) | владелец проекта, преподаватель из области | точки проекта, новые сверху | forbidden, not_found | WORK-FR-011 |
+| submit_stage(project, stage, note) | владелец проекта с активным зачислением | неизменяемая сдача: снимок среды проекта и заметка до 2000 знаков; одна на этап, повтор возвращает ту же; после закрытия отклоняется; файлов в сдаче нет | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
+| close_stage(project, stage) | преподаватель из области студента | закрытие этапа для проекта; повтор возвращает то же; оценку не пишет и не меняет | forbidden, validation, not_found | WORK-FR-011 |
+| list_submissions(project) | владелец проекта, преподаватель из области | сдачи по порядку этапов | forbidden, not_found | WORK-FR-011 |
+| list_closures(project) | владелец проекта, преподаватель из области | закрытые этапы по порядку | forbidden, not_found | WORK-FR-011 |
 | my_project(offering) | вошедший | свой проект потока или None | forbidden | WORK-FR-011 |
 | list_topics(offering) | студент потока, преподаватель потока | темы потока | forbidden, not_found | WORK-FR-011 |
 | list_stages(offering) | студент потока, преподаватель потока | этапы потока по порядку | forbidden, not_found | WORK-FR-011 |
