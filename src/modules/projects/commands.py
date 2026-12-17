@@ -1,0 +1,125 @@
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+
+from modules.audit import commands as audit
+from modules.audit.contracts import PROJECT, PROJECT_STAGE, PROJECT_TOPIC, ObjectRef
+from modules.projects import access, checks
+from modules.projects.contracts import CONTEXTS, REASON_LIMIT, TITLE_LIMIT
+from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
+from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
+
+
+def open_project(actor, offering):
+    """Проект на зачисление студента; повтор и две вкладки возвращают тот же."""
+    _uuid(offering)
+    enrollment = access.student_enrollment(actor, offering)
+    with transaction.atomic():
+        row = Project.objects.filter(enrollment_uuid=enrollment).first()
+        if row is None:
+            try:
+                with transaction.atomic():
+                    row = Project.objects.create(
+                        enrollment_uuid=enrollment, offering_uuid=offering, user_uuid=actor.user_uuid
+                    )
+            except IntegrityError:
+                return Project.objects.get(enrollment_uuid=enrollment).to_ref()
+            data = {"offering_uuid": str(offering)}
+            audit.record(actor, "project.opened", ObjectRef(PROJECT, row.uuid), "открытие проекта", data)
+    return row.to_ref()
+
+
+def add_topic(actor, offering, title):
+    _uuid(offering)
+    access.require_teaching(actor, offering)
+    title = checks.text("название темы", title, TITLE_LIMIT)
+    with transaction.atomic():
+        row = ProjectTopic.objects.filter(offering_uuid=offering, title=title).first()
+        if row is None:
+            try:
+                with transaction.atomic():
+                    row = ProjectTopic.objects.create(offering_uuid=offering, title=title)
+            except IntegrityError:
+                return ProjectTopic.objects.get(offering_uuid=offering, title=title).to_ref()
+            data = {"offering_uuid": str(offering)}
+            audit.record(actor, "project.topic_added", ObjectRef(PROJECT_TOPIC, row.uuid), "новая тема", data)
+    return row.to_ref()
+
+
+def add_stage(actor, offering, position, title, due_at):
+    _uuid(offering)
+    access.require_teaching(actor, offering)
+    position = checks.position(position)
+    title = checks.text("название этапа", title, TITLE_LIMIT)
+    checks.due(due_at)
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                row = ProjectStage.objects.create(offering_uuid=offering, position=position, title=title, due_at=due_at)
+        except IntegrityError as err:
+            raise Conflict("stage position is taken") from err
+        data = {"offering_uuid": str(offering), "position": position}
+        audit.record(actor, "project.stage_added", ObjectRef(PROJECT_STAGE, row.uuid), "новый этап", data)
+    return row.to_ref()
+
+
+def choose_topic(actor, project, topic):
+    """Студент выбирает тему своего потока, пока преподаватель её не подтвердил."""
+    _uuid(project)
+    _uuid(topic)
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    with transaction.atomic():
+        row = Project.objects.select_for_update().filter(uuid=project, user_uuid=actor.user_uuid).first()
+        if row is None:
+            raise NotFound("project is not available")
+        access.student_enrollment(actor, row.offering_uuid)
+        found = ProjectTopic.objects.filter(uuid=topic, offering_uuid=row.offering_uuid).first()
+        if found is None:
+            raise NotFound("topic is not available")
+        if row.topic_confirmed:
+            raise Conflict("topic is already confirmed")
+        row.topic = found
+        row.save(update_fields=["topic", "updated_at"])
+        data = {"topic_uuid": str(found.uuid)}
+        audit.record(actor, "project.topic_chosen", ObjectRef(PROJECT, row.uuid), "выбор темы", data)
+    return row.to_ref()
+
+
+def confirm_topic(actor, project):
+    _uuid(project)
+    with transaction.atomic():
+        row = access.area_project(actor, project, lock=True)
+        if row.topic_id is None:
+            raise ValidationError("тема ещё не выбрана")
+        if not row.topic_confirmed:
+            row.topic_confirmed = True
+            row.save(update_fields=["topic_confirmed", "updated_at"])
+            data = {"topic_uuid": str(row.topic.uuid)}
+            audit.record(actor, "project.topic_confirmed", ObjectRef(PROJECT, row.uuid), "подтверждение темы", data)
+    return row.to_ref()
+
+
+def assign_context(actor, project, context, reason):
+    """Назначает и меняет контекст только преподаватель из области студента, причина обязательна."""
+    _uuid(project)
+    if type(context) is not str or context not in CONTEXTS:
+        raise ValidationError(f"контекст: один из {', '.join(CONTEXTS)}")
+    reason = checks.text("причина", reason, REASON_LIMIT)
+    with transaction.atomic():
+        row = access.area_project(actor, project, lock=True)
+        if row.context == context:
+            raise ValidationError("этот контекст уже назначен")
+        ProjectContextChange.objects.create(
+            project=row, context_from=row.context, context_to=context, reason=reason, actor_uuid=actor.user_uuid
+        )
+        data = {"context_from": row.context, "context_to": context}
+        row.context = context
+        row.save(update_fields=["context", "updated_at"])
+        audit.record(actor, "project.context_changed", ObjectRef(PROJECT, row.uuid), reason, data)
+    return row.to_ref()
+
+
+def _uuid(value):
+    if not isinstance(value, UUID):
+        raise ValidationError("идентификатор должен быть UUID")

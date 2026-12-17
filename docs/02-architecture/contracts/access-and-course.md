@@ -86,3 +86,18 @@
 | preview(markdown) | роль content с MFA | название и безопасный HTML черновика, как увидит студент; ничего не сохраняет | forbidden, validation | AC-004-04, 05 |
 
 Чтение материала не публикует событий прогресса и не меняет оценки.
+
+## projects
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| open_project(offering) | студент с активным зачислением | проект на зачисление; повтор и две вкладки возвращают тот же | forbidden, validation, not_found | WORK-FR-011 |
+| add_topic(offering, title) | преподаватель потока с MFA | тема потока; повтор названия возвращает прежнюю | forbidden, validation, not_found | WORK-FR-011 |
+| add_stage(offering, position, title, due_at) | преподаватель потока с MFA | этап потока; порядок уникален в потоке, срок с часовым поясом | forbidden, validation, not_found, conflict | WORK-FR-011 |
+| choose_topic(project, topic) | владелец проекта | выбор темы своего потока до подтверждения | forbidden, validation, not_found, conflict | WORK-FR-011 |
+| confirm_topic(project) | преподаватель из области студента | подтверждает выбранную тему; повтор безвреден | forbidden, validation, not_found | WORK-FR-011 |
+| assign_context(project, context, reason) | преподаватель из области студента | контекст apk или digital_services, причина обязательна, строка истории и событие аудита | forbidden, validation, not_found | WORK-FR-011 |
+| my_project(offering) | вошедший | свой проект потока или None | forbidden | WORK-FR-011 |
+| list_topics(offering) | студент потока, преподаватель потока | темы потока | forbidden, not_found | WORK-FR-011 |
+| list_stages(offering) | студент потока, преподаватель потока | этапы потока по порядку | forbidden, not_found | WORK-FR-011 |
+| offering_projects(offering) | преподаватель с MFA | проекты студентов из его области | forbidden, not_found | WORK-FR-011 |
+| context_history(project) | владелец проекта, преподаватель из области | история смен контекста | forbidden, not_found | WORK-FR-011 |

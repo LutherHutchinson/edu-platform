@@ -1,7 +1,8 @@
 import pytest
 from django.db import ProgrammingError, connection, transaction
-from modules.projects import commands
 from project_support import setup, topic
+
+from modules.projects import commands
 
 pytestmark = pytest.mark.django_db
 

@@ -37,3 +37,8 @@ class AuditRecord:
     reason: str
     data: Mapping
     occurred_at: datetime
+
+
+PROJECT = "project"
+PROJECT_TOPIC = "project_topic"
+PROJECT_STAGE = "project_stage"

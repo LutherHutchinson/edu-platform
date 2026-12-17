@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "modules.knowledge",
     "modules.storage",
     "modules.content_management",
+    "modules.projects",
 ]
 AUTH_USER_MODEL = "identity.User"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]

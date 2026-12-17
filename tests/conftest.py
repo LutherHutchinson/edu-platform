@@ -117,6 +117,13 @@ def clear_content():
             cur.execute("DELETE FROM content_management_contentrelease")
 
 
+def clear_projects():
+    with connection.cursor() as cur:
+        if "projects_project" in connection.introspection.table_names(cur):
+            for table in ("projectcontextchange", "project", "projecttopic", "projectstage"):
+                cur.execute(f"DELETE FROM projects_{table}")
+
+
 def clear_environments():
     with connection.cursor() as cur:
         if "environments_environment" in connection.introspection.table_names(cur):
@@ -155,6 +162,7 @@ def committed(django_db_setup, django_db_blocker):
         yield
         clear_audit()
         clear_content()
+        clear_projects()
         clear_assessment()
         clear_assignments()
         clear_knowledge()

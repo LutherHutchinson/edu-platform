@@ -6,13 +6,13 @@ import pytest
 from course_support import enroll, make_offering, make_teacher
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from modules.projects import commands, queries
-from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
-from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
 from people import guest
 from project_support import group_teacher, setup, stranger, topic
 
 from modules.audit.models import AuditEvent
+from modules.projects import commands, queries
+from modules.projects.exceptions import Conflict, Forbidden, NotFound, ValidationError
+from modules.projects.models import Project, ProjectContextChange, ProjectStage, ProjectTopic
 
 pytestmark = pytest.mark.django_db
 

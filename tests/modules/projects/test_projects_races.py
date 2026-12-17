@@ -1,8 +1,9 @@
 import pytest
 from concurrency import together
+from project_support import setup
+
 from modules.projects import commands
 from modules.projects.models import Project
-from project_support import setup
 
 pytestmark = pytest.mark.usefixtures("committed")
 

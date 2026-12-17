@@ -1,6 +1,7 @@
 from course_support import enroll, make_offering, make_teacher
-from modules.projects import commands
 from people import actor, make_user
+
+from modules.projects import commands
 
 
 def setup():
