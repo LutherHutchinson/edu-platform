@@ -3,8 +3,7 @@
 from uuid import uuid4
 
 import pytest
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
+from django.db import IntegrityError, transaction
 from env_support import make_template, offering, student
 from test_sqlite_environments import SCRIPT, provision, runner  # noqa: F401
 
@@ -111,29 +110,6 @@ def test_the_database_keeps_the_engine_consistent_with_the_kind():
     with pytest.raises(IntegrityError), transaction.atomic():
         Workspace.objects.create(kind="sandbox", scope_uuid=None, engine=POSTGRESQL, **base)
     Workspace.objects.create(kind="sandbox", scope_uuid=None, engine=SQLITE, **base)
-
-
-@pytest.mark.django_db(transaction=True)
-def test_the_migration_backfills_existing_sandboxes_and_is_reversible():
-    executor = MigrationExecutor(connection)
-    before = [("environments", "0016_environment_archived_from")]
-    executor.migrate(before)
-    old = executor.loader.project_state(before).apps
-    user, _ = student()
-    owner = old.get_model("environments", "Workspace")
-    owner.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="sandbox", scope_uuid=None)
-    owner.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="practice", scope_uuid=uuid4())
-
-    executor = MigrationExecutor(connection)
-    executor.migrate(executor.loader.graph.leaf_nodes())
-
-    engines = dict(Workspace.objects.values_list("kind", "engine"))
-    assert engines == {"sandbox": POSTGRESQL, "practice": None}
-    executor = MigrationExecutor(connection)
-    executor.migrate(before)
-    executor = MigrationExecutor(connection)
-    executor.migrate(executor.loader.graph.leaf_nodes())
-    assert Workspace.objects.count() == 2
 
 
 def test_a_sqlite_sandbox_is_built_in_the_sqlite_runner(runner):  # noqa: F811

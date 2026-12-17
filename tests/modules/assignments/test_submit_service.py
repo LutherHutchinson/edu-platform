@@ -188,7 +188,9 @@ def attempt_environment(ref):
 def test_complete_submit_refuses_a_ready_snapshot_of_another_environment_of_the_same_student():
     env, ref, op = submitting()
     mine = attempt_environment(ref)
-    other_ws = Workspace.objects.create(owner_id=env.student.user_uuid, offering_uuid=env.offering.uuid, kind="sandbox")
+    other_ws = Workspace.objects.create(
+        owner_id=env.student.user_uuid, offering_uuid=env.offering.uuid, kind="sandbox", engine=mine.engine
+    )
     other = Environment.objects.create(
         workspace=other_ws, template=mine.template, engine=mine.engine, engine_version=mine.engine_version
     )
