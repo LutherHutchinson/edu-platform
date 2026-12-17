@@ -273,7 +273,7 @@ items:
   title: SQLite в заданиях и оценивании
   depends_on:
   - WORK-M1B-001
-  status: ready
+  status: done
   acceptance: WORK-FR-026, 027, 028, 030
 - id: WORK-M1B-003
   title: SQL Notebook
