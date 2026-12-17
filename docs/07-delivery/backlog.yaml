@@ -286,7 +286,7 @@ items:
   depends_on:
   - WORK-M1A-029
   status: blocked
-  acceptance: WORK-FR-011
+  acceptance: WORK-FR-011; движок и версия проекта закреплены, подмена отклоняется и фиксируется, выбор СУБД в песочнице движок проекта не меняет (передано из WORK-M1B-002)
 - id: WORK-M1B-005
   title: Восстановление
   depends_on:
