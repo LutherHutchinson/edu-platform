@@ -65,13 +65,20 @@ class Workspace(models.Model):
     kind = models.CharField(max_length=16)
     # у песочницы пусто, у остальных задание, серия или запуск проверки
     scope_uuid = models.UUIDField(null=True)
+    # только у песочницы: у студента по песочнице на каждую СУБД
+    engine = models.CharField(max_length=32, null=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["owner", "offering_uuid", "kind", "scope_uuid"],
+                fields=["owner", "offering_uuid", "kind", "scope_uuid", "engine"],
                 nulls_distinct=False,
                 name="workspace_key_unique",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(kind="sandbox", engine__isnull=False))
+                | (~models.Q(kind="sandbox") & models.Q(engine__isnull=True)),
+                name="workspace_engine_by_kind",
             ),
             models.CheckConstraint(condition=_in("kind", KINDS), name="workspace_kind_known"),
             models.CheckConstraint(
