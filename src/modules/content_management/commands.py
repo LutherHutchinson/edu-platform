@@ -15,21 +15,29 @@ from modules.content_management.models import ContentRelease
 from modules.courses import queries as courses
 from modules.environments import commands as environments
 from modules.knowledge import commands as knowledge
+from modules.storage import commands as storage
 
 
 def publish_package(actor, course, data, engines):
     """Релиз пакета одной транзакцией; активным становится последним шагом."""
     courses.get_course(actor, course)
     report = _checked(actor, course, data, engines)
+    known = ContentRelease.objects.filter(course_uuid=course, sha256=report.sha256).first()
+    if known is not None:
+        return known.to_ref()
+    manifest, texts, blobs = package.load(data, contracts)
     try:
-        return _publish(actor, course, data, report)
+        files = _upload(actor, course, manifest, blobs, report)
+        return _publish(actor, course, report, manifest, texts, files)
+    except PackageRejected:
+        raise
     except ValidationError as err:
         # владелец строже проверки пакета: отказ должен выглядеть как отказ пакета, а не как сбой
         error = PackageError("manifest.yaml", "owner_refused", str(err)[:300])
         _reject(actor, course, replace(report, ok=False, errors=(error,)))
 
 
-def _publish(actor, course, data, report):
+def _publish(actor, course, report, manifest, texts, files):
     with transaction.atomic():
         _lock(course)
         known = ContentRelease.objects.filter(course_uuid=course, sha256=report.sha256).first()
@@ -38,13 +46,11 @@ def _publish(actor, course, data, report):
         top = ContentRelease.objects.filter(course_uuid=course).order_by("-number").values_list("number", flat=True)
         if report.release <= (top.first() or 0):
             raise Conflict("release number must be above the last one")
-        manifest, texts = package.load(data, contracts)
-        items = _publish_items(actor, course, manifest, texts)
+        items = _publish_items(actor, course, manifest, texts, files)
         row = ContentRelease.objects.create(
             course_uuid=course, number=report.release, sha256=report.sha256, author_uuid=actor.user_uuid, items=items
         )
-        counts = {k: v for k, v in report.counts.items() if k != "attachments"}
-        event = {"course_uuid": str(course), "number": row.number, "sha256": row.sha256, "items": counts}
+        event = {"course_uuid": str(course), "number": row.number, "sha256": row.sha256, "items": report.counts}
         audit.record(
             actor, "content_release.published", ObjectRef(CONTENT_RELEASE, row.uuid), "публикация пакета", event
         )
@@ -54,10 +60,6 @@ def _publish(actor, course, data, report):
 
 def _checked(actor, course, data, engines):
     report = queries.validate_package(actor, data, engines)
-    if report.ok and report.counts.get("attachments"):
-        # вложения подключаются отдельным срезом
-        error = PackageError("manifest.yaml:attachments", "attachments_unsupported", "вложения пока не публикуются")
-        report = replace(report, ok=False, errors=(error,))
     if report.ok:
         return report
     _reject(actor, course, report)
@@ -68,6 +70,19 @@ def _reject(actor, course, report):
         event = {"errors": len(report.errors), "sha256": report.sha256}
         audit.record(actor, "content_package.rejected", ObjectRef(COURSE, course), "пакет не прошёл проверку", event)
     raise PackageRejected(report)
+
+
+def _upload(actor, course, manifest, blobs, report):
+    """Файлы пишутся до транзакции: запись на диск не откатить, зато у каждого есть строка версии."""
+    files = {}
+    for index, item in enumerate(manifest.get("attachments", [])):
+        try:
+            session = storage.start_upload(actor, item["name"], len(blobs[item["file"]]))
+            files[item["id"]] = storage.complete_upload(actor, session.uuid, blobs[item["file"]]).uuid
+        except ValidationError as err:
+            error = PackageError(f"manifest.yaml:attachments[{index}].file", "attachment_refused", str(err)[:300])
+            _reject(actor, course, replace(report, ok=False, errors=(error,)))
+    return files
 
 
 def _lock(course):
@@ -81,16 +96,19 @@ def _activate(row):
     row.save(update_fields=["active"])
 
 
-def _publish_items(actor, course, manifest, texts):
+def _publish_items(actor, course, manifest, texts, files):
     items = []
     templates = {}
     for item in manifest.get("templates", []):
         ref = environments.create_template(actor, item["title"], item["engine"], texts[item["file"]])
         templates[item["id"]] = ref
         items.append({"kind": "template", "id": item["id"], "uuid": str(ref.uuid)})
+    for key, version in files.items():
+        items.append({"kind": "attachment", "id": key, "uuid": str(version)})
     for item in manifest.get("lectures", []):
         md = texts[item["file"]]
-        ref = knowledge.load_lecture(actor, course, item["id"], md, [], _sha(md))
+        attached = [files[i] for i in item.get("attachments", [])]
+        ref = knowledge.load_lecture(actor, course, item["id"], md, attached, _sha(md))
         items.append({"kind": "lecture", "id": item["id"], "uuid": str(ref.uuid), "number": ref.number})
     for item in manifest.get("articles", []):
         md = texts[item["file"]]

@@ -200,7 +200,7 @@ def test_publication_audits_counts_not_texts():
     event = AuditEvent.objects.get(action="content_release.published")
     assert event.object_uuid == ref.uuid
     assert event.data["course_uuid"] == str(course.uuid) and event.data["number"] == 1
-    assert event.data["items"] == {"lectures": 1, "articles": 1, "templates": 1, "assignments": 1}
+    assert event.data["items"] == {"lectures": 1, "articles": 1, "templates": 1, "assignments": 1, "attachments": 0}
     assert len(event.data["sha256"]) == 64
     assert "HIDDEN" not in str(event.data)
 

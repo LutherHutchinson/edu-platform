@@ -54,6 +54,7 @@ TEXT_LIMITS = {
     ("assignments", "statement"): 100_000,
 }
 TEMPLATE_TITLE = 100
+MAX_LECTURE_ATTACHMENTS = 10
 MAX_RELEASE = 10**9
 MAX_SCORE = 10_000
 MAX_ATTEMPTS = 100
@@ -126,9 +127,10 @@ def load(data, limits):
     """Манифест и тексты файлов уже проверенного пакета; для непроверенного не вызывать."""
     errs = Errors(limits.MAX_ERRORS)
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        entries = _read(zf, limits, errs)
+        entries = _read(zf, limits, errs, keep=True)
     manifest = _parse(entries[MANIFEST], errs)
-    return manifest, {k: v.decode() for k, v in entries.items() if not isinstance(v, int)}
+    texts = {k: v.decode() for k, v in entries.items() if k.split("/")[0] not in BINARY}
+    return manifest, texts, {k: v for k, v in entries.items() if k.split("/")[0] in BINARY}
 
 
 def _entry_count(data):
@@ -139,7 +141,7 @@ def _entry_count(data):
     return struct.unpack_from("<H", data, at + 10)[0]
 
 
-def _read(zf, limits, errs):
+def _read(zf, limits, errs, keep=False):
     infos = zf.infolist()
     if len(infos) > limits.MAX_ENTRIES:
         errs.add("archive", "too_many_entries", "в архиве слишком много записей")
@@ -179,7 +181,7 @@ def _read(zf, limits, errs):
         if total > limits.MAX_UNPACKED:
             errs.add("archive", "unpacked_too_large", "распакованный объём больше допустимого")
             return None
-        entries[name] = content if name.split("/")[0] not in BINARY else len(content)
+        entries[name] = content if keep or name.split("/")[0] not in BINARY else len(content)
     return entries
 
 
@@ -277,6 +279,7 @@ class _Check:
     def __init__(self, entries, errs, limits, engines):
         self.entries = entries
         self.engines = engines
+        self.used = set()
         self.errs = errs
         self.limits = limits
         self.release = None
@@ -300,6 +303,7 @@ class _Check:
         for kind in ("templates", "attachments", "lectures", "articles", "assignments"):
             for index, item in enumerate(lists[kind]):
                 self._item(kind, index, item, lists)
+        self._unused_attachments(lists["attachments"])
         self._unreferenced()
 
     def _head(self, data):
@@ -424,6 +428,11 @@ class _Check:
                 self.err(path, "duplicate_ref", "вложение указано дважды")
             else:
                 seen.add(ref)
+                self.used.add(ref)
+        if len(value) > MAX_LECTURE_ATTACHMENTS:
+            self.err(
+                f"{where}.attachments", "too_many_attachments", f"у лекции не больше {MAX_LECTURE_ATTACHMENTS} вложений"
+            )
 
     def _assignment(self, where, item, lists):
         if "engine" in item:
@@ -446,6 +455,11 @@ class _Check:
             self.err(f"{where}.template", "ref_missing", "такого шаблона базы нет в пакете")
         elif template.get("engine") != item.get("engine"):
             self.err(f"{where}.engine", "engine_mismatch", "движок задания не совпадает с движком шаблона")
+
+    def _unused_attachments(self, items):
+        for index, item in enumerate(items):
+            if isinstance(item, dict) and type(item.get("id")) is str and item["id"] not in self.used:
+                self.err(f"attachments[{index}].id", "attachment_unused", "на вложение не ссылается ни одна лекция")
 
     def _unreferenced(self):
         for name in self.entries:
