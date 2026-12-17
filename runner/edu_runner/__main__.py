@@ -6,7 +6,9 @@ from edu_runner.config import load
 from edu_runner.executor import Executor
 from edu_runner.registry import Registry
 from edu_runner.server import make_server
+from edu_runner.sqlite.admin import Admin
 from edu_runner.sqlite.executor import SqliteExecutor
+from edu_runner.sqlite.store import Store
 
 
 def main():
@@ -25,6 +27,7 @@ def main():
             executor,
             engine="sqlite",
             version=sqlite3.sqlite_version,
+            admin=Admin(Store(cfg.sqlite_root), executor),
         )
         return server.serve_forever()
     executor = Executor(

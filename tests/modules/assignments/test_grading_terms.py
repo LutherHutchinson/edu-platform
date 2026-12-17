@@ -102,3 +102,16 @@ def test_terms_have_no_snapshot_when_the_submission_holds_none():
     sub = submission_of(env)
 
     assert queries.get_grading_terms(service(), sub.uuid).snapshot is None
+
+
+def test_terms_hold_the_engine_and_version_pinned_to_the_submission():
+    env = attempt_setup()
+    sub = submission_of(env)
+
+    got = queries.get_grading_terms(service(), sub.uuid)
+
+    assert (got.engine, got.engine_version) == (sub.engine, sub.engine_version)
+    assert (got.engine, got.engine_version) == (
+        sub.attempt.assignment_version.engine,
+        sub.attempt.assignment_version.engine_version,
+    )

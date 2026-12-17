@@ -9,7 +9,12 @@
 <form class="stack authoring" method="post">
   {% csrf_token %}
   <label>Название <input name="title" value="{{ form.title }}" maxlength="100" required></label>
-  <label>SQL-скрипт PostgreSQL: таблицы и начальные данные
+  <label>СУБД
+    <select name="engine">
+      <option value="postgresql"{% if form.engine != "sqlite" %} selected{% endif %}>PostgreSQL</option>
+      <option value="sqlite"{% if form.engine == "sqlite" %} selected{% endif %}>SQLite</option>
+    </select></label>
+  <label>SQL-скрипт: таблицы и начальные данные
     <textarea name="script" rows="20" required spellcheck="false">
 {{ form.script }}</textarea></label>
   <p>Изменить сохранённый шаблон нельзя: для правки создайте новый.</p>

@@ -6,6 +6,7 @@ import json
 import time
 
 AUDIENCE = "runner"
+ADMIN_AUDIENCE = "runner-admin"
 
 
 class Rejected(Exception):
@@ -17,7 +18,7 @@ def sign(claims, key):
     return f"{body.decode()}.{_mac(body, key)}"
 
 
-def verify(token, key):
+def verify(token, key, audience=AUDIENCE):
     """Подпись проверяется до разбора тела; причина отказа наружу не уходит."""
     body, _, mac = token.partition(".")
     if not hmac.compare_digest(mac.encode(), _mac(body.encode(), key).encode()):
@@ -26,7 +27,7 @@ def verify(token, key):
         claims = json.loads(base64.urlsafe_b64decode(body))
     except (binascii.Error, ValueError) as err:
         raise Rejected from err
-    if claims.get("aud") != AUDIENCE or claims.get("expires_at", 0) <= time.time():
+    if claims.get("aud") != audience or claims.get("expires_at", 0) <= time.time():
         raise Rejected
     return claims
 

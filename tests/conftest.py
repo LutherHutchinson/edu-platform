@@ -1,11 +1,11 @@
 import pytest
 from django.db import connection
 from django.test.utils import setup_databases, teardown_databases
-from env_support import make_template, offering, student
+from env_support import offering, student
 from runner_env import SCRIPT, Runner, make_database
 
 from modules.environments import commands as environments
-from modules.environments.contracts import READY, SANDBOX
+from modules.environments.contracts import READY
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.environments.provisioner import PostgresProvisioner
 
@@ -212,7 +212,7 @@ def ready():
 
     def make():
         user, who = student()
-        ref = environments.ensure(who, user.uuid, offering(), SANDBOX, None, make_template().uuid)
+        ref = environments.open_sandbox(who, offering(), "postgresql")
         db = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=1).db_name
         prov.create(db, SCRIPT)
         names.append(db)

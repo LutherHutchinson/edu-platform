@@ -31,9 +31,12 @@ POSTGRESQL = "postgresql"
 SQLITE = "sqlite"
 # версию учебной СУБД задаёт платформа: PostgreSQL совпадает с образом learning-db, SQLite с образом runner
 ENGINE_VERSIONS = {POSTGRESQL: "18", SQLITE: "3.46.1"}
-# среды SQLite создаёт срез 3 WORK-M1B-002; до него шаблон и среда с этим движком не принимаются
-PROVISIONED_ENGINES = (POSTGRESQL,)
+# движки, для которых платформа умеет создавать шаблоны и среды
+PROVISIONED_ENGINES = (POSTGRESQL, SQLITE)
 TITLE_LIMIT = 100
+# системный шаблон песочницы: пустая база, которую студент наполняет сам
+SANDBOX_SCRIPT = "SELECT 1;"
+SANDBOX_TITLE = "Песочница"
 SCRIPT_LIMIT = 100_000
 ERROR_LIMIT = 500
 

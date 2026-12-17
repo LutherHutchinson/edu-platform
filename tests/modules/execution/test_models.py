@@ -4,10 +4,9 @@ from uuid import uuid4
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from env_support import make_template, offering, student
+from env_support import offering, student
 
 from modules.environments import commands
-from modules.environments.contracts import SANDBOX
 from modules.environments.models import EnvironmentGeneration
 from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult, SQLSession
 
@@ -17,7 +16,7 @@ pytestmark = pytest.mark.django_db
 def make_job(user=None, key="k1", **over):
     if user is None:
         user, a = student()
-        commands.ensure(a, user.uuid, offering(), SANDBOX, None, make_template().uuid)
+        commands.open_sandbox(a, offering(), "postgresql")
     gen = EnvironmentGeneration.objects.latest("id")
     fields = {"actor": user, "generation": gen, "sql": "SELECT 1", "idempotency_key": key, "payload_hash": "h" * 64}
     return ExecutionJob.objects.create(**{**fields, **over})
@@ -58,7 +57,7 @@ def test_attempt_numbers_are_unique_per_job_and_result_is_single():
 
 def test_session_has_status_and_generation():
     user, a = student()
-    commands.ensure(a, user.uuid, offering(), SANDBOX, None, make_template().uuid)
+    commands.open_sandbox(a, offering(), "postgresql")
     gen = EnvironmentGeneration.objects.latest("id")
 
     session = SQLSession.objects.create(actor=user, generation=gen)

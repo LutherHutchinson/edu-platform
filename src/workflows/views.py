@@ -11,9 +11,10 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from modules.environments.contracts import POSTGRESQL
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import assigning, authoring, password_reset, review, schedule, student, templating
+from workflows import assigning, authoring, password_reset, review, sandbox, schedule, student, templating
 from workflows import materials as access
 from workflows import practice as practices
 
@@ -60,6 +61,8 @@ SCHEDULE_FIELDS = (
     "due_at", "cutoff_at", "reason", "expected_number",
     "mode", "percent_per_day", "max_penalty", "cap_percent",
 )  # fmt: skip
+SANDBOX_RESULT = "workflows/sandbox_result.html"
+SERVER_TROUBLE = "Учебный сервер сейчас не отвечает. Это не ошибка в запросе, попробуйте позже."
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SESSION_GONE = "Сессия закрыта, незавершённая транзакция отменена. Запрос не выполнен."
 SESSION_REFUSALS = {
@@ -272,7 +275,7 @@ def _sign_in_fragment():
     return HttpResponse(status=204, headers={"HX-Redirect": reverse("identity:login")})
 
 
-def _fragment(request, build):
+def _fragment(request, build, template="workflows/practice_result.html"):
     """Ожидаемый отказ приходит обычным ответом: htmx не вставляет ответы 4xx."""
     try:
         actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
@@ -283,7 +286,7 @@ def _fragment(request, build):
         if err.code in ("not_found", "forbidden"):
             raise Http404 from err
         context = {"error": RUN_REFUSALS.get(err.code, BAD_REQUEST)}
-    return render(request, "workflows/practice_result.html", context)
+    return render(request, template, context)
 
 
 def _sql(request):
@@ -432,6 +435,67 @@ def _result_context(offering, assignment, ref):
 
 
 @require_GET
+def sandbox_page(request, offering):
+    engine = request.GET.get("engine", POSTGRESQL)
+    return _student_page(request, "workflows/sandbox.html", lambda actor: sandbox.page(actor, offering, engine))
+
+
+@require_GET
+def sandbox_state(request, offering):
+    engine = request.GET.get("engine", POSTGRESQL)
+    try:
+        database = sandbox.database_state(accounts.get_actor(request.session), offering, engine)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        raise Http404 from err
+    if database == "preparing":
+        return render(request, "workflows/sandbox_state.html", {"offering": offering, "engine": engine})
+    # готовую или недоступную базу страница показывает целиком
+    return HttpResponse(status=200, headers={"HX-Refresh": "true"})
+
+
+@require_POST
+def sandbox_run(request, offering):
+    engine = request.POST.get("engine", POSTGRESQL)
+
+    def build(actor):
+        sql, key = _sql(request), request.POST.get("key", "")
+        # новый ключ нужен форме и после отказа запуска
+        context = {"key": uuid4(), "offering": offering}
+        if not sql.strip():
+            return context | {"error": "Введите запрос"}
+        try:
+            ref = sandbox.run_sql(actor, offering, engine, sql, key)
+        except sandbox.NotReady:
+            return context | {"error": "База песочницы ещё готовится или недоступна. Обновите страницу."}
+        except AppError as err:
+            if err.code in ("unauthenticated", "forbidden", "not_found"):
+                raise
+            # ошибка ввода и сбой сервера звучат по-разному
+            fallback = BAD_REQUEST if err.code == "validation" else SERVER_TROUBLE
+            return context | {"error": RUN_REFUSALS.get(err.code, fallback)}
+        return context | _sandbox_result(offering, ref)
+
+    return _fragment(request, build, SANDBOX_RESULT)
+
+
+@require_GET
+def sandbox_result(request, offering, execution):
+    def build(actor):
+        return _sandbox_result(offering, sandbox.result(actor, offering, execution))
+
+    return _fragment(request, build, SANDBOX_RESULT)
+
+
+def _sandbox_result(offering, ref):
+    context = {"offering": offering, "execution": ref}
+    if ref.result:
+        context["rows"] = sandbox.table(ref)
+    return context
+
+
+@require_GET
 def materials(request):
     return _student_page(request, "workflows/materials.html", authoring.home_page)
 
@@ -480,7 +544,11 @@ def materials_templates(request):
 
 @require_http_methods(["GET", "POST"])
 def new_template(request):
-    form = {"title": request.POST.get("title", ""), "script": request.POST.get("script", "")}
+    form = {
+        "title": request.POST.get("title", ""),
+        "engine": request.POST.get("engine", "postgresql"),
+        "script": request.POST.get("script", ""),
+    }
     # браузер шлёт переводы строк как CRLF
     form["script"] = form["script"].replace("\r\n", "\n")
     error, status = "", 200
@@ -491,7 +559,7 @@ def new_template(request):
             raise PermissionDenied
         if request.method == "POST":
             try:
-                done = "saved" if templating.create(actor, form["title"], form["script"]) else "exists"
+                done = "saved" if templating.create(actor, form["title"], form["script"], form["engine"]) else "exists"
                 return redirect(f"{reverse('workflows:materials_templates')}?{done}=1")
             except AppError as err:
                 if err.code != "validation":

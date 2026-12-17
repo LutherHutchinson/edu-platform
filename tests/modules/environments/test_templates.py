@@ -84,7 +84,7 @@ def test_only_the_content_author_may_create_or_recheck(who):
     [
         ("", "postgresql", SCRIPT),
         ("x" * 101, "postgresql", SCRIPT),
-        ("Поле", "sqlite", SCRIPT),
+        ("Поле", "oracle", SCRIPT),
         ("Поле", "postgresql", "  \n"),
         ("Поле", "postgresql", "x" * 100_001),
         ("Поле", "postgresql", "SELECT 1;\x00"),

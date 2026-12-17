@@ -616,9 +616,7 @@ def test_missing_snapshot_is_not_restored():
 # P3-1 ревью
 def test_reset_refuses_a_snapshot_of_another_environment_of_the_same_owner():
     user, who, ref = make_ready()
-    other = commands.ensure(
-        who, user.uuid, uuid4(), "sandbox", None, Environment.objects.get(uuid=ref.uuid).template.uuid
-    )
+    other = commands.open_sandbox(who, uuid4(), "postgresql")
     run_provision(other, 1)
     foreign = take(who, queries.get(who, other.uuid))
 

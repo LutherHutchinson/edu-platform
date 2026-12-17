@@ -24,7 +24,7 @@ from modules.courses.contracts import Target
 from modules.courses.exceptions import NotFound
 from modules.environments import commands as env_commands
 from modules.environments import queries as environments
-from modules.environments.contracts import ARCHIVED, PROVISIONING, READY, RESETTING, TEMPLATE
+from modules.environments.contracts import ARCHIVED, POSTGRESQL, PROVISIONING, READY, RESETTING, TEMPLATE
 from modules.execution import commands as executions
 from modules.execution import queries as execution_results
 from modules.execution.contracts import input_error
@@ -33,6 +33,7 @@ from modules.execution.exceptions import ValidationError as InputRefused
 from shared.errors import AppError
 from shared.headings import heading
 from shared.markdown import render
+from workflows.assessment import failure_note
 from workflows.student import FIRST_HEADING
 
 SLOT = "sql"
@@ -81,6 +82,7 @@ def practice_page(actor, offering, assignment):
         "generation": attempt and environments.get(actor, attempt.ref.environment_uuid).generation,
         "run_key": uuid4(),
         "session": session,
+        "sessions_enabled": statement.engine == POSTGRESQL,
         "session_ttl": settings.EXECUTION["session_ttl"],
         "submit_key": uuid4(),
         "submission_enabled": submission_enabled(),
@@ -267,6 +269,7 @@ def _submission(actor, offering, assignment, attempt):
     )
     # ручную оценку запуск проверки уже не меняет, его статус студента только путает
     manual = result is not None and result.grade is not None and result.grade.source == MANUAL
+    check_failed = not manual and result is not None and result.status == TECHNICAL_FAILURE
     return {
         "manual": manual,
         "sending": status == SUBMITTING and not ref.submission and not ref.failed,
@@ -274,7 +277,8 @@ def _submission(actor, offering, assignment, attempt):
         "failed": ref.failed,
         "waiting": waiting,
         "checking": not manual and result is not None and result.status in ACTIVE,
-        "check_failed": result is not None and result.status == TECHNICAL_FAILURE,
+        "check_failed": check_failed,
+        "failure_note": failure_note(result.failure_kind) if check_failed else "",
         "result": result,
         "counted_grade": grade,
     }

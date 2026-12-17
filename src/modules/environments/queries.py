@@ -7,6 +7,7 @@ from modules.environments.contracts import (
     ARCHIVE,
     PRACTICE,
     READY,
+    SANDBOX,
     SNAPSHOT_READY,
     UNCHECKED,
     EnvTarget,
@@ -23,11 +24,25 @@ from modules.environments.models import (
     EnvironmentTemplate,
     Snapshot,
 )
-from modules.environments.provisioner import provisioner
+from modules.environments.provisioner import for_kind
+from modules.environments.sqlite_provisioner import SqliteError
 
 
 def get(actor, environment):
     return owned(actor, environment).to_ref()
+
+
+def find_sandbox(actor, offering, engine):
+    """Своя песочница выбранной СУБД или None; ничего не создаёт и не отмечает активность."""
+    if actor.user_uuid is None:
+        raise Forbidden("only the owner may read an environment")
+    env = Environment.objects.filter(
+        workspace__owner_id=actor.user_uuid,
+        workspace__offering_uuid=offering,
+        workspace__kind=SANDBOX,
+        workspace__engine=engine,
+    ).first()
+    return env.to_ref() if env else None
 
 
 def catalog(actor, environment):
@@ -76,8 +91,8 @@ def has_open_transaction(actor, environment, expected_generation):
         raise VersionConflict("generation is not current")
     name = EnvironmentGeneration.objects.get(environment=env, number=expected_generation).db_name
     try:
-        return provisioner.open_transaction(name)
-    except psycopg.Error as err:
+        return for_kind(env.workspace.kind, env.engine, expected_generation).open_transaction(name)
+    except (psycopg.Error, SqliteError) as err:
         raise Unavailable("cluster is not available") from err
 
 

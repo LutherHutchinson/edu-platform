@@ -17,6 +17,7 @@
   <p>{% if result.status == "queued" %}Ожидает проверки{% else %}Проверяется{% endif %}</p>
 {% elif check_failed %}
   <p>Технический сбой проверки</p>
+  {% if failure_note %}<p>{{ failure_note }}</p>{% endif %}
 {% elif result.status %}
   <p>Проверка завершена</p>
 {% else %}

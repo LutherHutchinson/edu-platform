@@ -13,16 +13,18 @@ def matches(expected, actual, ordered):
         return False
 
     types = expected.get("column_types", [None] * len(columns))
-    modes = {}
+    modes, actual_modes = {}, {}
     for i, (kind, column) in enumerate(zip(types, columns, strict=True)):
         actual_type = column.get("type") if isinstance(column, dict) else None
-        if kind is not None and actual_type not in _COLUMN_TYPES[kind]:
+        if kind is not None and actual_type != "" and actual_type not in _COLUMN_TYPES[kind]:
             return False
-        # У опубликованных эталонов без типа сохраняются прежние правила
-        modes[i] = kind or ("legacy_numeric" if actual_type is None or actual_type in _NUMERIC_TYPES else None)
+        # У опубликованных эталонов без типа и у безтиповых столбцов SQLite сохраняются числовые правила
+        mode = kind or ("legacy_numeric" if actual_type in (None, "") or actual_type in _NUMERIC_TYPES else None)
+        modes[i] = mode
+        actual_modes[i] = "cell_numeric" if kind == "numeric" and actual_type == "" else mode
 
     want = [_row(r, modes) for r in expected["rows"]]
-    got = [_row(r, modes) for r in actual["rows"]]
+    got = [_row(r, actual_modes) for r in actual["rows"]]
     return want == got if ordered else Counter(want) == Counter(got)
 
 
@@ -39,6 +41,10 @@ def _cell(value, mode):
         return ("null",)
     if mode == "text":
         return ("str", value) if isinstance(value, str) else ("invalid",)
+    if mode == "cell_numeric":
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return ("invalid",)
+        return ("num", decimal_value(value))
     if mode == "numeric":
         return ("num", decimal_value(value))
     if isinstance(value, bool):

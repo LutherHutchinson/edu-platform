@@ -14,7 +14,7 @@ from assessment_support import service
 from celery.contrib.testing.worker import start_worker
 from cluster_support import clean_cluster, db_of  # noqa: F401
 from django.db import connections
-from env_support import make_template, offering, student
+from env_support import offering, student
 from submit_support import accept, ready_attempt, student_sql
 
 from config.celery import app
@@ -94,9 +94,9 @@ def test_environments_are_provisioned_at_once(scenario):
 
     def task(user, i):
         who = student()
-        user, actor, place, tpl = who[0], who[1], offering(), make_template().uuid
-        ref = environments.ensure(actor, user.uuid, place, "sandbox", None, tpl)
-        again = environments.ensure(actor, user.uuid, place, "sandbox", None, tpl)
+        actor, place = who[1], offering()
+        ref = environments.open_sandbox(actor, place, "postgresql")
+        again = environments.open_sandbox(actor, place, "postgresql")
         end = time.monotonic() + WAIT
         while time.monotonic() < end:
             if env_queries.get(actor, ref.uuid).status == "ready":

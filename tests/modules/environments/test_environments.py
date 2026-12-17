@@ -15,7 +15,9 @@ pytestmark = pytest.mark.django_db
 
 
 def ensure(who, user, kind="practice", scope=None, tpl=None, off=None):
-    scope = scope if scope is not None or kind == "sandbox" else uuid4()
+    if kind == "sandbox":
+        return commands.open_sandbox(who, off or offering(), "postgresql")
+    scope = scope if scope is not None else uuid4()
     return commands.ensure(who, user.uuid, off or offering(), kind, scope, (tpl or make_template()).uuid)
 
 

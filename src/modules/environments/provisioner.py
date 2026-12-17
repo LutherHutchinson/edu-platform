@@ -8,8 +8,9 @@ from django.conf import settings
 from psycopg import sql
 
 from modules.environments.blockers import unblocking
-from modules.environments.contracts import CHECK
+from modules.environments.contracts import CHECK, POSTGRESQL, SQLITE
 from modules.environments.copying import FROZEN_SUFFIX, READY, SnapshotCopier, check_name
+from modules.environments.sqlite_provisioner import SqliteCluster
 
 # ограничения роли среды: заглушка для расчётов и временных файлов одного студента
 ROLE_SETTINGS = {"work_mem": "4MB", "temp_file_limit": "64MB", "idle_in_transaction_session_timeout": "60s"}
@@ -274,6 +275,17 @@ provisioner = PostgresProvisioner()
 check_provisioner = PostgresProvisioner("CHECK_DB")
 
 
-def for_kind(kind):
-    """Кластер, в котором живут среды этого вида."""
-    return check_provisioner if kind == CHECK else provisioner
+def for_kind(kind, engine=POSTGRESQL, number=None):
+    """Кластер, в котором живут среды этого вида и движка; SQLite привязывается к номеру поколения."""
+    if engine == POSTGRESQL:
+        return check_provisioner if kind == CHECK else provisioner
+    if engine == SQLITE:
+        if type(number) is not int or number < 1:
+            raise ValueError("sqlite cluster needs a generation number")
+        return SqliteCluster(
+            settings.SQLITE_RUNNER_URL,
+            settings.SQLITE_RUNNER_CAPABILITY_KEY.encode(),
+            number,
+            settings.LEARNING_DB_QUOTA,
+        )
+    raise ValueError("engine is not available for this environment")

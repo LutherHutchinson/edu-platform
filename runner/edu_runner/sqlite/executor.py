@@ -2,9 +2,10 @@ import logging
 import math
 import os
 import threading
+import time
 from collections import OrderedDict
 
-from edu_runner.sessions import Full
+from edu_runner.sessions import Full, SessionError
 from edu_runner.sqlite.process import Job
 
 log = logging.getLogger(__name__)
@@ -58,6 +59,10 @@ class SqliteExecutor:
         self._max_wait_ms = max_wait_ms
         self._grace = grace
         self._runs = {}
+        self._frozen = {}
+        self.freeze_wait = 5.0
+        self.freeze_ttl = 600.0
+        self.ceilings = ceilings
         self._results = OrderedDict()
         self._lock = threading.Lock()
 
@@ -66,8 +71,12 @@ class SqliteExecutor:
 
     def start(self, req):
         limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
+        if "max_db_bytes" not in limits and "max_db_bytes" in self._ceilings:
+            limits["max_db_bytes"] = self._ceilings["max_db_bytes"]
         run = _Run({**req, "limits": limits})
         with self._lock:
+            if self._is_frozen((req["db_name"], req["generation"])):
+                raise SessionError("environment_blocked")
             if len(self._runs) >= self._max_running:
                 raise Full
             self._runs[req["execution_id"]] = run
@@ -78,6 +87,35 @@ class SqliteExecutor:
             with self._lock:
                 self._runs.pop(req["execution_id"], None)
             raise Full from err
+
+    def freeze(self, db_name, generation):
+        """Новые запросы к базе отклоняются; True, если текущие успели завершиться за freeze_wait."""
+        owner = (db_name, generation)
+        with self._lock:
+            self._frozen[owner] = time.monotonic() + self.freeze_ttl
+        end = time.monotonic() + self.freeze_wait
+        while time.monotonic() < end:
+            with self._lock:
+                if not any((r.req["db_name"], r.req["generation"]) == owner for r in self._runs.values()):
+                    return True
+            time.sleep(0.02)
+        self.unfreeze(db_name, generation)
+        return False
+
+    def unfreeze(self, db_name, generation):
+        with self._lock:
+            self._frozen.pop((db_name, generation), None)
+
+    def is_frozen(self, db_name, generation):
+        with self._lock:
+            return self._is_frozen((db_name, generation))
+
+    def _is_frozen(self, owner):
+        deadline = self._frozen.get(owner)
+        if deadline is not None and deadline <= time.monotonic():
+            del self._frozen[owner]
+            return False
+        return deadline is not None
 
     def wait(self, execution_id, wait_ms):
         with self._lock:

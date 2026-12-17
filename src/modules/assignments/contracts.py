@@ -154,6 +154,8 @@ class GradingTerms:
     enrollment: UUID | None
     user: UUID
     snapshot: UUID | None
+    engine: str
+    engine_version: str
 
 
 @dataclass(frozen=True)

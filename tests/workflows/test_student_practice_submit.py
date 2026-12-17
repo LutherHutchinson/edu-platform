@@ -350,3 +350,44 @@ def test_a_manual_grade_replaces_the_check_status_for_the_student(settings, stat
     assert "Проверено преподавателем" in html and "Оценка за попытку: 9,00" in html
     for stale in ("Технический сбой проверки", "Ожидает проверки", "Проверка завершена", "hx-trigger"):
         assert stale not in html
+
+
+@pytest.mark.django_db
+def test_a_version_mismatch_is_explained_to_the_student_without_the_internal_kind(settings):
+    settings.ASSESSMENT_ENABLED = True
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env)
+    Attempt.objects.filter(pk=sub.attempt_id).update(status="submitted")
+    run = assessment.start_run(service(), sub.uuid)
+    assessment.record_failure(service(), run.uuid, "engine_version_mismatch")
+    page = f"/my/courses/{env.offering.uuid}/practices/{env.assignment.uuid}/submission"
+
+    html = get(signed_in(env.student), page).content.decode()
+
+    assert "Технический сбой проверки" in html and "версия СУБД" in html
+    assert "engine_version_mismatch" not in html
+    assert "Оценка за попытку" not in html and "Зачётная оценка" not in html
+
+
+@pytest.mark.django_db
+def test_manual_grade_hides_version_mismatch_failure_on_student_page(settings):
+    from modules.assignments import queries as assignment_queries
+
+    settings.ASSESSMENT_ENABLED = True
+    env = attempt_setup()
+    published(env)
+    sub = submission_of(env)
+    Attempt.objects.filter(pk=sub.attempt_id).update(status="submitted")
+    run = assessment.start_run(service(), sub.uuid)
+    assessment.record_failure(service(), run.uuid, "engine_version_mismatch")
+    assessment.grade_manually(env.teacher, sub.uuid, Decimal("8.00"), "Проверено вручную")
+
+    attempt_view = assignment_queries.get_attempt(env.student, env.offering.uuid, env.assignment.uuid)
+    ctx = practices._submission(env.student, env.offering.uuid, env.assignment.uuid, attempt_view)
+    assert ctx["manual"] is True and ctx["check_failed"] is False and ctx["failure_note"] == ""
+
+    page = f"/my/courses/{env.offering.uuid}/practices/{env.assignment.uuid}/submission"
+    html = get(signed_in(env.student), page).content.decode()
+    assert "Проверено преподавателем" in html and "Оценка за попытку: 8" in html
+    assert "Технический сбой проверки" not in html and "версия СУБД" not in html

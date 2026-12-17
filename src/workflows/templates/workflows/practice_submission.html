@@ -16,6 +16,7 @@
       <p>Проверяется</p>
     {% elif submission.check_failed %}
       <p>Технический сбой проверки</p>
+      {% if submission.failure_note %}<p>{{ submission.failure_note }}</p>{% endif %}
     {% elif submission.result %}
       <p>Проверка завершена</p>
     {% else %}
