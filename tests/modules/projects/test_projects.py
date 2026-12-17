@@ -1,6 +1,6 @@
 """Проект, темы, этапы и права (WORK-M1B-004, срез 1)."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -390,3 +390,14 @@ def test_a_project_and_a_query_with_a_bad_offering_id_are_refused():
     for call in (lambda: queries.my_project(student, "x"), lambda: queries.offering_projects(teacher, "x")):
         with pytest.raises(ValidationError):
             call()
+
+
+@pytest.mark.parametrize(
+    "due", [datetime(1, 1, 1, tzinfo=UTC), datetime(9999, 12, 31, tzinfo=UTC), datetime(1999, 12, 31, tzinfo=UTC)]
+)
+def test_a_stage_deadline_outside_the_sane_range_is_refused(due):
+    offering, teacher, _ = setup()
+
+    with pytest.raises(ValidationError):
+        commands.add_stage(teacher, offering.uuid, 1, "Этап", due)
+    assert ProjectStage.objects.count() == 0

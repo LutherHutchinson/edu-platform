@@ -1,6 +1,7 @@
 """WORK-M1B-004, срез 5: страница проекта студента, критерии P1-P7, P9, P10"""
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from cluster_support import clean_cluster, run_provision  # noqa: F401
@@ -11,7 +12,7 @@ from web import get, post, signed_in
 
 from modules.courses.models import Enrollment
 from modules.environments import queries as environments
-from modules.environments.models import Workspace
+from modules.environments.models import Environment, Workspace
 from modules.projects import commands, queries
 from modules.projects.models import Project, ProjectCheckpoint, StageClosure, StageSubmission
 
@@ -64,8 +65,8 @@ def test_a_stranger_a_teacher_and_a_withdrawn_student_are_refused():
     Enrollment.objects.filter(user_id=withdrawn.user_uuid).update(status="withdrawn")
     for who in (actor(user=make_user().uuid), make_student(), teacher, withdrawn):
         client = signed_in(who)
-        assert get(client, base(offering)).status_code in (403, 404)
-        assert post(client, base(offering) + "/open").status_code in (403, 404)
+        assert get(client, base(offering)).status_code == 404
+        assert post(client, base(offering) + "/open").status_code == 404
     assert Project.objects.count() == 0
 
 
@@ -132,6 +133,45 @@ def test_the_environment_form_ignores_an_engine_from_the_request():
     assert 'name="engine"' not in get(signed_in(student), base(offering)).content.decode()
 
 
+def test_forms_for_the_database_wait_until_it_is_ready():
+    offering, teacher, student, project = opened()
+    commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
+    client = signed_in(student)
+    post(client, base(offering) + "/environment")
+
+    html = get(client, base(offering)).content.decode()
+
+    assert "Готовится" in html and "/checkpoints" not in html and "/submit" not in html
+
+
+def test_the_typed_label_and_note_survive_a_refusal():
+    offering, teacher, student, project = opened()
+    stage = commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
+    client = signed_in(student)
+    post(client, base(offering) + "/environment")
+    Environment.objects.update(status="ready")
+
+    label = post(client, base(offering) + "/checkpoints", {"label": "x" * 101})
+    note = post(client, base(offering) + f"/stages/{stage.uuid}/submit", {"note": "x" * 2001})
+
+    assert label.status_code == note.status_code == 422
+    assert "x" * 101 in label.content.decode() or "maxlength" in label.content.decode()
+    assert "x" * 2001 in note.content.decode()
+
+
+def test_other_students_texts_do_not_reach_the_page():
+    offering, teacher, student, _ = opened()
+    other = enroll(offering, teacher)
+    other_project = commands.open_project(other, offering.uuid)
+    t = topic(teacher, offering, "Тема соседа")
+    commands.choose_topic(other, other_project.uuid, t.uuid)
+    commands.assign_context(teacher, other_project.uuid, "digital_services", "секретная причина соседа")
+
+    html = get(signed_in(student), base(offering)).content.decode()
+
+    assert "секретная причина соседа" not in html and "Цифровые сервисы" not in html
+
+
 def test_user_texts_are_escaped():
     offering, teacher, student, _ = opened()
     topic(teacher, offering, "<script>alert(1)</script>")
@@ -142,7 +182,10 @@ def test_user_texts_are_escaped():
     assert "<script>alert(1)" not in html and "&lt;script&gt;" in html and "<b>этап</b>" not in html
 
 
-@pytest.mark.parametrize("tail", ["/open", "/topic", "/environment", "/checkpoints"])
+@pytest.mark.parametrize(
+    "tail",
+    ["/open", "/topic", "/environment", "/checkpoints", f"/checkpoints/{uuid4()}/restore", f"/stages/{uuid4()}/submit"],
+)
 def test_actions_are_post_only_and_the_page_is_get_only(tail):
     offering, _, student, _ = opened()
     client = signed_in(student)
@@ -198,5 +241,5 @@ def test_a_submission_without_an_environment_is_a_conflict_message_not_a_crash()
 
     resp = post(signed_in(student), base(offering) + f"/stages/{stage.uuid}/submit", {"note": "x"})
 
-    assert resp.status_code in (404, 409, 422)
+    assert resp.status_code == 409
     assert StageSubmission.objects.count() == 0

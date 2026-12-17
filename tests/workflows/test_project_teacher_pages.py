@@ -38,7 +38,7 @@ def test_the_list_needs_a_session_and_the_teacher_role():
     stranger = get(signed_in(actor(user=make_user().uuid)), base(offering))
 
     assert anonymous.status_code == 302 and "login" in anonymous["Location"]
-    assert as_student.status_code in (403, 404) and stranger.status_code in (403, 404)
+    assert as_student.status_code == 403 and stranger.status_code == 403
     assert get(signed_in(teacher), base(offering)).status_code == 200
 
 
@@ -61,8 +61,8 @@ def test_a_teacher_of_another_offering_is_refused():
     offering, _, _, _ = opened()
     alien = make_teacher(make_offering(1))
 
-    assert get(signed_in(alien), base(offering)).status_code in (403, 404)
-    assert post(signed_in(alien), base(offering) + "/topics", {"title": "x"}).status_code in (403, 404)
+    assert get(signed_in(alien), base(offering)).status_code == 404
+    assert post(signed_in(alien), base(offering) + "/topics", {"title": "x"}).status_code == 404
     assert ProjectTopic.objects.count() == 0
 
 
@@ -106,9 +106,9 @@ def test_the_card_shows_the_project_and_refuses_foreign_ones():
         (signed_in(foreign_teacher), card(other, project)),
         (signed_in(foreign_teacher), card(offering, project)),
         (signed_in(teacher), card(other, project)),
-        (signed_in(student), card(offering, project)),
     ):
-        assert get(client, path).status_code in (403, 404)
+        assert get(client, path).status_code == 404
+    assert get(signed_in(student), card(offering, project)).status_code == 403
 
 
 def test_confirming_the_topic_needs_a_chosen_topic():
@@ -149,7 +149,7 @@ def test_a_teacher_closes_a_stage_once_and_the_student_cannot():
     first = post(signed_in(teacher), url)
     again = post(signed_in(teacher), url)
 
-    assert denied.status_code in (403, 404)
+    assert denied.status_code == 403
     assert first.status_code == again.status_code == 302 and StageClosure.objects.count() == 1
     assert "Закрыт" in get(signed_in(teacher), card(offering, project)).content.decode()
     assert post(signed_in(teacher), card(offering, project) + f"/stages/{uuid4()}/close").status_code == 404
@@ -174,3 +174,47 @@ def test_actions_are_post_only(tail):
     assert get(client, base(offering) + tail).status_code == 405
     assert post(client, base(offering)).status_code == 405
     assert get(client, card(offering, project) + "/confirm").status_code == 405
+
+
+@pytest.mark.parametrize("due", ["0001-01-01T00:00", "9999-12-31T23:59", "1999-12-31T23:59"])
+def test_an_absurd_deadline_is_refused_and_the_pages_keep_working(due):
+    offering, teacher, _, project = opened()
+    client = signed_in(teacher)
+
+    resp = post(client, base(offering) + "/stages", {"position": "1", "title": "Этап", "due_at": due})
+
+    assert resp.status_code == 422 and ProjectStage.objects.count() == 0
+    assert get(client, base(offering)).status_code == 200 and get(client, card(offering, project)).status_code == 200
+
+
+def test_a_taken_position_says_so_and_the_typed_stage_is_kept():
+    offering, teacher, _, _ = opened()
+    client = signed_in(teacher)
+    post(client, base(offering) + "/stages", {"position": "1", "title": "Первый", "due_at": ""})
+
+    resp = post(client, base(offering) + "/stages", {"position": "1", "title": "Мой этап", "due_at": ""})
+    wrong = post(client, base(offering) + "/stages", {"position": "", "title": "Другой этап", "due_at": ""})
+
+    assert resp.status_code == 409 and "порядк" in resp.content.decode()
+    assert "Мой этап" in resp.content.decode() and "Другой этап" in wrong.content.decode()
+
+
+def test_the_offering_in_the_address_must_hold_the_project():
+    offering, teacher, student, project = opened()
+    commands.choose_topic(student, project.uuid, topic(teacher, offering).uuid)
+    second = make_offering(1)
+    mixed = make_teacher(second)
+    stage = commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
+
+    for tail in ("/confirm", "/context", f"/stages/{stage.uuid}/close"):
+        resp = post(signed_in(teacher), f"{base(second)}/{project.uuid}{tail}", {"context": "apk", "reason": "x"})
+        assert resp.status_code == 404
+    assert mixed is not None
+    assert queries.my_project(student, offering.uuid).topic_confirmed is False and StageClosure.objects.count() == 0
+
+
+@pytest.mark.parametrize("tail", ["/confirm", "/context"])
+def test_card_actions_are_post_only(tail):
+    offering, teacher, _, project = opened()
+
+    assert get(signed_in(teacher), card(offering, project) + tail).status_code == 405
