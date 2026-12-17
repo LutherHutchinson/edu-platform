@@ -303,8 +303,8 @@ items:
   title: Остальная публикация контента
   depends_on:
   - WORK-M1A-027
-  status: blocked
-  acceptance: WORK-FR-005
+  status: ready
+  acceptance: Паспорт WORK-M1B-007 - WORK-FR-005
 - id: WORK-M2-002
   title: Python
   depends_on:
