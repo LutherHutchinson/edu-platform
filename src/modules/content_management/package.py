@@ -46,6 +46,14 @@ FILE_FIELDS = {
     "assignments": ("statement", "criteria"),
     "attachments": ("file",),
 }
+# пределы владельцев: knowledge, assignments, environments; пакет отказывает раньше, чем публикация упрётся в них
+TEXT_LIMITS = {
+    ("lectures", "file"): 200_000,
+    ("articles", "file"): 200_000,
+    ("templates", "file"): 100_000,
+    ("assignments", "statement"): 100_000,
+}
+TEMPLATE_TITLE = 100
 MAX_RELEASE = 10**9
 MAX_SCORE = 10_000
 MAX_ATTEMPTS = 100
@@ -334,7 +342,8 @@ class _Check:
         self._id(kind, where, item)
         for key in ("title", "name"):
             if key in item:
-                self._text(f"{where}.{key}", item[key], 200 if key == "title" else 255, name=key == "name")
+                limit = TEMPLATE_TITLE if kind == "templates" and key == "title" else 200 if key == "title" else 255
+                self._text(f"{where}.{key}", item[key], limit, name=key == "name")
         for key in FILE_FIELDS[kind]:
             if key in item:
                 self._file(kind, f"{where}.{key}", item[key])
@@ -378,9 +387,9 @@ class _Check:
         self.referenced[value] = kind
         content = self.entries[value]
         if kind not in BINARY:
-            self._utf8(value, content)
+            self._utf8(value, content, TEXT_LIMITS.get((kind, path.rsplit(".", 1)[1])))
 
-    def _utf8(self, name, content):
+    def _utf8(self, name, content, limit):
         if len(content) > self.limits.MAX_TEXT:
             self.errs.add(name, "text_too_large", "текстовый файл больше допустимого размера")
             return
@@ -390,6 +399,10 @@ class _Check:
             text = None
         if text is None or "\x00" in text:
             self.errs.add(name, "text_invalid", "текстовый файл должен быть в UTF-8 без нулевых байтов")
+        elif limit is not None and not text.strip():
+            self.errs.add(name, "text_empty", "текст не должен быть пустым")
+        elif limit is not None and len(text) > limit:
+            self.errs.add(name, "text_too_large", f"текст длиннее {limit} знаков")
 
     def _engine(self, path, value):
         if type(value) is not str or value not in self.engines:

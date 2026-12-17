@@ -1,18 +1,20 @@
 """Публикация релиза пакета одной транзакцией (WORK-M1B-007, срез 2)."""
 
 import io
+import os
 import zipfile
 from uuid import uuid4
 
 import pytest
 import yaml
 from content_support import author, engines, make_course, package
+from django.db import ProgrammingError, connection, transaction
 from people import actor, guest
 
 from modules.assignments.models import Assignment, AssignmentVersion
 from modules.audit.models import AuditEvent
 from modules.content_management import commands
-from modules.content_management.exceptions import Conflict, Forbidden, NotFound, PackageRejected
+from modules.content_management.exceptions import Conflict, Forbidden, NotFound, PackageRejected, ValidationError
 from modules.content_management.models import ContentRelease
 from modules.courses.models import AvailabilityRule
 from modules.environments.models import EnvironmentTemplate
@@ -164,7 +166,7 @@ def test_the_same_package_in_another_course_is_a_new_release():
     assert first.uuid != second.uuid
 
 
-@pytest.mark.parametrize("who", [guest(), actor(), actor("teacher"), actor("content", mfa=False)])
+@pytest.mark.parametrize("who", [guest(), actor(), actor("teacher"), actor("content", mfa=False), actor("admin")])
 def test_without_a_content_role_with_mfa_nothing_is_created(who):
     course = make_course()
 
@@ -225,3 +227,122 @@ def test_publication_opens_nothing_to_students():
     publish(author(), make_course(), package())
 
     assert AvailabilityRule.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"text": "   \n"},
+        {"statement": "  \n"},
+        {"script": " \n"},
+        {"text": os.urandom(100_001).hex()},
+        {"statement": os.urandom(50_001).hex()},
+        {"script": os.urandom(50_001).hex()},
+    ],
+)
+def test_what_the_owners_would_refuse_is_named_by_the_package_check(over):
+    course = make_course()
+
+    with pytest.raises(PackageRejected) as err:
+        publish(author(), course, package(**over))
+
+    assert {e.code for e in err.value.report.errors} & {"text_empty", "text_too_large"}
+    assert counts() == (0,) * 8
+
+
+def test_a_template_title_over_the_owner_limit_is_named_by_the_package_check():
+    import io
+    import zipfile
+
+    raw = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package())) as src, zipfile.ZipFile(raw, "w") as out:
+        manifest = yaml.safe_load(src.read("manifest.yaml"))
+        manifest["templates"][0]["title"] = "т" * 101
+        out.writestr("manifest.yaml", yaml.safe_dump(manifest, allow_unicode=True))
+        for name in src.namelist():
+            if name != "manifest.yaml":
+                out.writestr(name, src.read(name))
+
+    with pytest.raises(PackageRejected) as err:
+        publish(author(), make_course(), raw.getvalue())
+
+    assert any(e.path.endswith("templates[0].title") for e in err.value.report.errors)
+
+
+def test_a_refusal_by_an_owner_becomes_a_rejected_package_with_an_audit_record(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise ValidationError("owner says no")
+
+    monkeypatch.setattr("modules.content_management.commands.knowledge.load_lecture", refuse)
+    course = make_course()
+
+    with pytest.raises(PackageRejected) as err:
+        publish(author(), course, package())
+
+    assert [e.code for e in err.value.report.errors] == ["owner_refused"]
+    assert counts() == (0,) * 8
+    assert AuditEvent.objects.filter(action="content_package.rejected").count() == 1
+
+
+def test_a_failure_after_the_old_release_is_deactivated_keeps_it_active(monkeypatch):
+    course, who = make_course(), author()
+    first = publish(who, course, package(release=1))
+    before = counts()
+
+    def half(row):
+        ContentRelease.objects.filter(course_uuid=row.course_uuid, active=True).update(active=False)
+        raise RuntimeError("down")
+
+    monkeypatch.setattr("modules.content_management.commands._activate", half)
+
+    with pytest.raises(RuntimeError):
+        publish(who, course, package(release=2, text="# Intro 2\n"))
+
+    assert counts() == before
+    assert [r.uuid for r in active(course)] == [first.uuid]
+
+
+def test_a_failure_of_the_audit_record_keeps_the_old_release(monkeypatch):
+    course, who = make_course(), author()
+    first = publish(who, course, package(release=1))
+    before = counts()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("audit down")
+
+    monkeypatch.setattr("modules.content_management.commands.audit.record", boom)
+
+    with pytest.raises(RuntimeError):
+        publish(who, course, package(release=2, text="# Intro 2\n"))
+
+    assert counts() == before
+    assert [r.uuid for r in active(course)] == [first.uuid]
+
+
+def test_the_application_role_publishes_but_never_rewrites_or_deletes_a_release():
+    course, who = make_course(), author()
+    with connection.cursor() as cur:
+        cur.execute("SET LOCAL ROLE edu_app")
+
+    publish(who, course, package(release=1))
+    publish(who, course, package(release=2, text="# Intro 2\n"))
+
+    for statement in (
+        "UPDATE content_management_contentrelease SET number = 9",
+        "UPDATE content_management_contentrelease SET items = '[]'",
+        "UPDATE content_management_contentrelease SET sha256 = 'x'",
+        "DELETE FROM content_management_contentrelease",
+    ):
+        with pytest.raises(ProgrammingError), transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(statement)
+
+
+def test_a_shared_article_gets_a_version_from_a_release_of_another_course():
+    who = author()
+
+    publish(who, make_course(), package())
+    publish(who, make_course(), package(release=1, text="# Other course\n"))
+
+    assert ReferenceArticle.objects.count() == 1 and ReferenceArticle.objects.get().current_version == 2
+    assert Lecture.objects.count() == 2
