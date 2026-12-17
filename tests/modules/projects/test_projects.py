@@ -1,6 +1,6 @@
 """Проект, темы, этапы и права (WORK-M1B-004, срез 1)."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from course_support import enroll, make_offering, make_teacher
@@ -289,11 +289,22 @@ def test_stages_are_added_by_the_teacher_with_a_unique_position():
     assert ProjectStage.objects.count() == 1
 
 
-@pytest.mark.parametrize(
-    "position, title, due",
-    [(0, "Этап", None), (-1, "Этап", None), (101, "Этап", None), ("1", "Этап", None), (True, "Этап", None),
-     (1, "", None), (1, "x" * 201, None), (1, "a\x00", None), (1, "Этап", "завтра"), (1, "Этап", __import__("datetime").datetime(2027, 1, 1))],
-)  # fmt: skip
+NAIVE = datetime(2027, 1, 1)
+BAD_STAGES = [
+    (0, "Этап", None),
+    (-1, "Этап", None),
+    (101, "Этап", None),
+    ("1", "Этап", None),
+    (True, "Этап", None),
+    (1, "", None),
+    (1, "x" * 201, None),
+    (1, "a\x00", None),
+    (1, "Этап", "завтра"),
+    (1, "Этап", NAIVE),
+]
+
+
+@pytest.mark.parametrize("position, title, due", BAD_STAGES)
 def test_a_bad_stage_is_refused(position, title, due):
     offering, teacher, _ = setup()
 
