@@ -1,6 +1,7 @@
 """Проект, темы, этапы и права (WORK-M1B-004, срез 1)."""
 
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from course_support import enroll, make_offering, make_teacher
@@ -321,3 +322,71 @@ def test_opening_a_project_is_audited():
     assert AuditEvent.objects.filter(action="project.opened").count() == 1
     commands.open_project(student, offering.uuid)
     assert AuditEvent.objects.filter(action="project.opened").count() == 1
+
+
+def _outcome(action, uuid):
+    try:
+        action(uuid)
+    except Exception as err:  # noqa: BLE001 - сравниваем тип отказа, а не причину
+        return type(err)
+    return None
+
+
+def test_a_known_and_an_unknown_project_get_the_same_refusal():
+    offering, teacher, student, project = opened()
+    t = topic(teacher, offering)
+    commands.choose_topic(student, project.uuid, t.uuid)
+    unknown = uuid4()
+    callers = {
+        "stranger": stranger(),
+        "student": student,
+        "foreign teacher": make_teacher(make_offering(1)),
+        "group teacher": group_teacher(offering, 1),
+    }
+
+    for name, who in callers.items():
+        for action in (
+            lambda uuid, who=who: commands.confirm_topic(who, uuid),
+            lambda uuid, who=who: commands.assign_context(who, uuid, "apk", "причина"),
+            lambda uuid, who=who: queries.context_history(who, uuid),
+        ):
+            known, missing = _outcome(action, project.uuid), _outcome(action, unknown)
+            assert known is not None and known == missing, name
+
+
+@pytest.mark.parametrize("title", ["ㅤ", "⠀", "ㅤa" * 0 + "​", "  ㅤ  "])
+def test_a_visually_empty_name_is_refused(title):
+    offering, teacher, _ = setup()
+
+    with pytest.raises(ValidationError):
+        commands.add_topic(teacher, offering.uuid, title)
+
+
+def test_a_title_and_its_unicode_twin_are_one_topic():
+    offering, teacher, _ = setup()
+
+    first = commands.add_topic(teacher, offering.uuid, "Café")
+    second = commands.add_topic(teacher, offering.uuid, "Café")
+
+    assert first.uuid == second.uuid
+
+
+def test_the_history_table_refuses_unknown_contexts_and_empty_reasons():
+    _, teacher, _, project = opened()
+    row = Project.objects.get()
+
+    for kwargs in (
+        {"context_to": "other", "reason": "причина"},
+        {"context_to": "apk", "context_from": "other", "reason": "причина"},
+        {"context_to": "apk", "reason": ""},
+    ):
+        with pytest.raises(IntegrityError), transaction.atomic():
+            ProjectContextChange.objects.create(project=row, actor_uuid=teacher.user_uuid, **kwargs)
+
+
+def test_a_project_and_a_query_with_a_bad_offering_id_are_refused():
+    _, teacher, student, _ = opened()
+
+    for call in (lambda: queries.my_project(student, "x"), lambda: queries.offering_projects(teacher, "x")):
+        with pytest.raises(ValidationError):
+            call()
