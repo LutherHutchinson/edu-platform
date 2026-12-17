@@ -539,3 +539,21 @@ def test_a_huge_entry_count_is_refused_before_the_directory_is_read(monkeypatch)
 
     assert "too_many_entries" in codes(check(data))
     assert opened == []
+
+
+def test_a_lecture_with_too_many_attachments_is_refused():
+    ids = [f"a{i}" for i in range(11)]
+    attachments = [{"id": i, "name": f"{i}.pdf", "file": f"attachments/{i}.pdf"} for i in ids]
+    files = {**FILES, **{f"attachments/{i}.pdf": b"%PDF-1" for i in ids}}
+    del files["attachments/slides.pdf"]
+    lecture = {**MANIFEST["lectures"][0], "attachments": ids}
+
+    report = check(pack(changed(lectures=[lecture], attachments=attachments), files=files))
+
+    assert "too_many_attachments" in codes(report)
+
+
+def test_an_attachment_no_lecture_uses_is_refused():
+    manifest = changed(lectures=[{k: v for k, v in MANIFEST["lectures"][0].items() if k != "attachments"}])
+
+    assert "attachment_unused" in codes(check(pack(manifest)))

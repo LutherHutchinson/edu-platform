@@ -183,24 +183,6 @@ def test_an_unknown_course_is_not_found():
     assert counts() == (0,) * 8
 
 
-def test_attachments_are_refused_before_any_write():
-    raw = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(package())) as src, zipfile.ZipFile(raw, "w") as out:
-        manifest = yaml.safe_load(src.read("manifest.yaml"))
-        manifest["attachments"] = [{"id": "slides", "name": "slides.pdf", "file": "attachments/slides.pdf"}]
-        out.writestr("manifest.yaml", yaml.safe_dump(manifest))
-        for name in src.namelist():
-            if name != "manifest.yaml":
-                out.writestr(name, src.read(name))
-        out.writestr("attachments/slides.pdf", b"%PDF")
-
-    with pytest.raises(PackageRejected) as err:
-        publish(author(), make_course(), raw.getvalue())
-
-    assert {e.code for e in err.value.report.errors} == {"attachments_unsupported"}
-    assert counts() == (0,) * 8
-
-
 def test_the_engine_version_comes_from_the_server():
     publish(author(), make_course(), package())
 
@@ -251,8 +233,6 @@ def test_what_the_owners_would_refuse_is_named_by_the_package_check(over):
 
 
 def test_a_template_title_over_the_owner_limit_is_named_by_the_package_check():
-    import io
-    import zipfile
 
     raw = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(package())) as src, zipfile.ZipFile(raw, "w") as out:
