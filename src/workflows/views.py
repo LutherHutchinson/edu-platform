@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from modules.environments.contracts import POSTGRESQL
 from modules.identity import queries as accounts
 from shared.errors import AppError
-from workflows import assigning, authoring, password_reset, review, sandbox, schedule, student, templating
+from workflows import assigning, authoring, packaging, password_reset, review, sandbox, schedule, student, templating
 from workflows import materials as access
 from workflows import practice as practices
 
@@ -503,6 +503,31 @@ def materials(request):
 @require_GET
 def materials_course(request, course):
     return _student_page(request, "workflows/materials_course.html", lambda actor: authoring.course_page(actor, course))
+
+
+@require_http_methods(["GET", "POST"])
+def materials_package(request, course):
+    status, extra = 200, {}
+    try:
+        actor = replace(accounts.get_actor(request.session), client_addr=request.META.get("REMOTE_ADDR"))
+        page = packaging.page(actor, course)
+        if request.method == "POST":
+            data = packaging.read(request.FILES.get("package"))
+            if data is None:
+                extra, status = {"error": "Выберите файл пакета."}, 422
+            else:
+                try:
+                    number, known = packaging.publish(actor, course, data)
+                    mark = "exists" if known else "published"
+                    return redirect(f"{reverse('workflows:materials_package', args=[course])}?{mark}={number}")
+                except packaging.PackageRejected as err:
+                    extra, status = packaging.report(err), 422
+                except packaging.Conflict:
+                    extra, status = {"error": "Номер релиза должен быть выше последнего опубликованного."}, 409
+        page |= {"published": request.GET.get("published", ""), "exists": request.GET.get("exists", "")}
+    except AppError as err:
+        return _refusal(err)
+    return render(request, "workflows/package_form.html", page | extra, status=status)
 
 
 @require_GET

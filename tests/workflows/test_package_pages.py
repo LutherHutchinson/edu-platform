@@ -80,7 +80,7 @@ def test_a_capped_report_says_that_not_all_errors_are_shown(client, course, monk
 
     text = send(client, course, package(extra=extra)).content.decode()
 
-    assert "показаны не все" in text
+    assert "Показаны не все" in text
 
 
 def test_a_release_number_not_above_the_last_is_a_conflict_with_a_clear_text(client, course):
@@ -88,7 +88,7 @@ def test_a_release_number_not_above_the_last_is_a_conflict_with_a_clear_text(cli
 
     done = send(client, course, package(release=2, text="# Other\n"))
 
-    assert done.status_code == 409 and "номер релиза" in done.content.decode()
+    assert done.status_code == 409 and "Номер релиза" in done.content.decode()
     assert ContentRelease.objects.count() == 1
 
 
