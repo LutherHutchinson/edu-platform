@@ -397,3 +397,16 @@ def test_outsiders_cannot_give_the_first_grade():
     assert post(signed_in(env.teacher, mfa=False), url, first()).status_code == 403
     assert post(signed_in(other_group), url, first()).status_code == 404
     assert grades.get_result(env.teacher, sub.uuid) is None
+
+
+def test_a_version_mismatch_is_explained_to_the_teacher_without_the_internal_kind():
+    env = attempt_setup()
+    published(env)
+    sub = sent(env)
+    run = assessment.start_run(service(), sub.uuid)
+    assessment.record_failure(service(), run.uuid, "engine_version_mismatch")
+
+    html = page(env, sub)
+
+    assert "Технический сбой проверки" in html and "версия СУБД" in html
+    assert "engine_version_mismatch" not in html and "Оценки пока нет" in html

@@ -325,3 +325,15 @@ def test_many_equal_criteria_all_passed_give_exactly_the_maximum(count):
     got = commands.record_result(service(), run.uuid, done)
 
     assert (got.raw_score, got.final_score) == (D("10"), D("10.00"))
+
+
+def test_the_result_of_a_failed_run_carries_its_failure_kind_and_a_completed_one_none():
+    env, sub, run = started()
+    commands.record_failure(service(), run.uuid, "engine_version_mismatch")
+
+    assert queries.get_result(env.student, sub.uuid).failure_kind == "engine_version_mismatch"
+
+    second = commands.start_run(env.teacher, sub.uuid)
+    commands.record_result(service(), second.uuid, outcomes())
+
+    assert queries.get_result(env.student, sub.uuid).failure_kind == ""

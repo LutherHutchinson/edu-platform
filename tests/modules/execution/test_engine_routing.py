@@ -26,6 +26,7 @@ def test_the_table_holds_exactly_the_known_pairs():
         (CHECK, POSTGRESQL, "CHECK_RUNNER_URL", "CHECK_RUNNER_CAPABILITY_KEY"),
         (PRACTICE, SQLITE, "SQLITE_RUNNER_URL", "SQLITE_RUNNER_CAPABILITY_KEY"),
         (SANDBOX, SQLITE, "SQLITE_RUNNER_URL", "SQLITE_RUNNER_CAPABILITY_KEY"),
+        (CHECK, SQLITE, "SQLITE_RUNNER_URL", "SQLITE_RUNNER_CAPABILITY_KEY"),
     ],
 )
 def test_each_pair_goes_to_its_own_runner(kind, engine, url_setting, key_setting):
@@ -56,8 +57,10 @@ def test_the_runners_have_different_keys():
         (PRACTICE, SQLITE, None),
         (PRACTICE, POSTGRESQL, SQLITE_VERSION),
         (PRACTICE, POSTGRESQL, "17"),
-        (CHECK, SQLITE, SQLITE_VERSION),
+        (CHECK, SQLITE, "3.0.0"),
+        (CHECK, SQLITE, None),
         ("unknown", POSTGRESQL, "18"),
+        ("unknown", SQLITE, SQLITE_VERSION),
     ],
 )
 def test_an_unknown_pair_is_refused(kind, engine, version):
@@ -89,7 +92,7 @@ def spy(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "engine, version, kind", [("mysql", "8", PRACTICE), (SQLITE, "3.0.0", PRACTICE), (SQLITE, SQLITE_VERSION, CHECK)]
+    "engine, version, kind", [("mysql", "8", PRACTICE), (SQLITE, "3.0.0", PRACTICE), (SQLITE, "3.0.0", CHECK)]
 )
 def test_a_refused_pair_never_reaches_a_runner_and_is_recorded(spy, engine, version, kind):
     class Job:

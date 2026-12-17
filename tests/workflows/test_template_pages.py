@@ -85,3 +85,14 @@ def test_the_same_script_again_says_the_template_exists(author):
     assert done["Location"] == f"{LIST}?exists=1"
     page = get(author, done["Location"]).content.decode()
     assert "уже есть" in page and "идёт пробная сборка" not in page
+
+
+def test_a_sqlite_template_can_be_created_through_the_browser_form(author):
+    form_html = get(author, NEW).content.decode()
+    assert 'name="engine"' in form_html and 'value="sqlite"' in form_html
+
+    done = post(author, NEW, form(engine="sqlite"))
+
+    assert done.status_code == 302 and done["Location"] == f"{LIST}?saved=1"
+    tpl = EnvironmentTemplate.objects.get()
+    assert tpl.engine == "sqlite"

@@ -8,10 +8,19 @@ from django.utils import timezone
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
-from modules.environments import snapshots
-from modules.environments.contracts import ABANDONED, POSTGRESQL, PRACTICE, PREPARING, SNAPSHOT_FAILED, SQLITE
+from modules.environments import commands, snapshots
+from modules.environments.contracts import (
+    ABANDONED,
+    ARCHIVED,
+    CHECK,
+    POSTGRESQL,
+    PRACTICE,
+    PREPARING,
+    SNAPSHOT_FAILED,
+    SQLITE,
+)
 from modules.environments.models import Environment, Snapshot
-from shared.actor import ActorContext
+from shared.actor import ActorContext, Role
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +37,15 @@ def cleanup():
     dead = Snapshot.objects.filter(status__in=(SNAPSHOT_FAILED, ABANDONED))
     for engine in (POSTGRESQL, SQLITE):
         _drop_leftovers(dead.filter(environment__engine=engine), engine)
+    check_cutoff = timezone.now() - timedelta(seconds=limits.get("check_abandon_s", 1800))
+    stale_checks = (
+        Environment.objects.select_related("workspace")
+        .filter(workspace__kind=CHECK, updated_at__lt=check_cutoff)
+        .exclude(status=ARCHIVED)
+    )
+    for env in stale_checks:
+        svc = ActorContext(user_uuid=env.workspace.owner_id, correlation_id=uuid4(), roles=(Role("service"),))
+        _safely(env.uuid, commands.drop_check_copy, svc, env.uuid)
 
 
 def _drop_leftovers(dead, engine):

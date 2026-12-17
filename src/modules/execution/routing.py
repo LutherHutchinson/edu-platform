@@ -16,7 +16,7 @@ def resolve(kind, engine, version):
         return settings.CHECK_RUNNER_URL, settings.CHECK_RUNNER_CAPABILITY_KEY
     if engine == POSTGRESQL and kind in (PRACTICE, SANDBOX):
         return settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY
-    # проверочные копии SQLite появятся вместе с оцениванием (срез 4)
-    if engine == SQLITE and kind in (PRACTICE, SANDBOX):
+    # у SQLite проверочная копия это такой же файл на том же runner, отдельного кластера нет
+    if engine == SQLITE and kind in (PRACTICE, SANDBOX, CHECK):
         return settings.SQLITE_RUNNER_URL, settings.SQLITE_RUNNER_CAPABILITY_KEY
     raise EngineRefused("engine is not allowed for this environment")

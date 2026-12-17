@@ -369,6 +369,9 @@ def check_copy(actor, snapshot):
     """Пока блок открыт, копия кластера проверок не подменяется; True, если снимок в ней целиком.
     Иначе просит новую копию, и вызывающий повторяет после паузы."""
     snap = _checkable(actor, snapshot)
+    if snap.environment.engine == SQLITE:
+        yield True
+        return
     with check_cluster.held() as began:
         # updated_at ставится после всех передач прав: копия, начатая раньше, могла взять половину снимка
         ready = bool(began and began > snap.updated_at)

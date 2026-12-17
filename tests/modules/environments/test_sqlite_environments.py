@@ -239,3 +239,89 @@ def test_a_check_copy_of_a_sqlite_template_is_refused(runner):
 
     with pytest.raises(ValidationError):
         commands.ensure(who, user.uuid, offering(), "check", uuid4(), template().uuid)
+
+
+def ready_snapshot(who, ref):
+    token = uuid4()
+    commands.freeze(who, ref.uuid, 1, token)
+    commands.begin_snapshot(who, ref.uuid, token)
+    worker.execute(Operation.objects.filter(kind="environments.snapshot").latest("created_at").uuid)
+    commands.unfreeze(who, ref.uuid, token)
+    return Snapshot.objects.get().uuid
+
+
+def test_a_check_copy_of_a_sqlite_snapshot_is_built_apart_from_the_student_file(runner):
+    who, ref = ready_env()
+    orig = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid)
+    snap = ready_snapshot(who, ref)
+
+    box = commands.create_check_copy(who, snap, uuid4())
+    copy = provision(box)
+
+    assert box.engine == SQLITE and box.kind == "check"
+    assert copy.db_name != orig.db_name and read(runner, copy) == [(1, "north")]
+    conn = sqlite3.connect(runner.path(copy.db_name, copy.number))
+    conn.execute("INSERT INTO field VALUES (2, 'south')")
+    conn.commit()
+    conn.close()
+    assert read(runner, orig) == [(1, "north")]
+
+
+def test_the_check_copy_of_a_sqlite_snapshot_is_dropped_by_the_service(runner):
+    from shared.actor import ActorContext, Role
+
+    who, ref = ready_env()
+    box = commands.create_check_copy(who, ready_snapshot(who, ref), uuid4())
+    copy = provision(box)
+    service = ActorContext(user_uuid=who.user_uuid, correlation_id=uuid4(), roles=(Role("service"),))
+
+    commands.drop_check_copy(service, box.uuid)
+    worker.execute(Operation.objects.get(kind="environments.drop", idempotency_key=f"drop:{copy.uuid}").uuid)
+
+    assert not runner.ready(copy.db_name, copy.number)
+
+
+def test_a_check_copy_keeps_the_engine_of_the_snapshot(runner):
+    who, ref = ready_env()
+
+    box = commands.create_check_copy(who, ready_snapshot(who, ref), uuid4())
+
+    assert (box.engine, box.engine_version) == (SQLITE, ENGINE_VERSIONS[SQLITE])
+
+
+def test_check_copy_context_manager_is_ready_at_once_for_sqlite_without_postgres_check_cluster(runner, monkeypatch):
+    from modules.environments import check_cluster
+
+    monkeypatch.setattr(
+        check_cluster, "held", lambda: (_ for _ in ()).throw(AssertionError("check_cluster must not be touched"))
+    )
+    who, ref = ready_env()
+    snap = ready_snapshot(who, ref)
+
+    with commands.check_copy(who, snap) as is_ready:
+        assert is_ready is True
+
+
+def test_cleanup_archives_and_drops_abandoned_sqlite_check_copies_but_keeps_fresh_ones(runner):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.environments.models import Environment
+
+    who, ref = ready_env()
+    snap = ready_snapshot(who, ref)
+    stale = commands.create_check_copy(who, snap, uuid4())
+    fresh = commands.create_check_copy(who, snap, uuid4())
+    stale_gen = provision(stale)
+    fresh_gen = provision(fresh)
+    Environment.objects.filter(uuid=stale.uuid).update(updated_at=timezone.now() - timedelta(hours=1))
+
+    maintenance.cleanup()
+    for op in Operation.objects.filter(kind="environments.drop", status="queued"):
+        worker.execute(op.uuid)
+
+    assert Environment.objects.get(uuid=stale.uuid).status == "archived"
+    assert not runner.ready(stale_gen.db_name, stale_gen.number)
+    assert Environment.objects.get(uuid=fresh.uuid).status == "ready"
+    assert runner.ready(fresh_gen.db_name, fresh_gen.number)

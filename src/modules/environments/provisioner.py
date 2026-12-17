@@ -279,8 +279,8 @@ def for_kind(kind, engine=POSTGRESQL, number=None):
     """Кластер, в котором живут среды этого вида и движка; SQLite привязывается к номеру поколения."""
     if engine == POSTGRESQL:
         return check_provisioner if kind == CHECK else provisioner
-    if engine == SQLITE and kind != CHECK:
-        if not isinstance(number, int) or number < 1:
+    if engine == SQLITE:
+        if type(number) is not int or number < 1:
             raise ValueError("sqlite cluster needs a generation number")
         return SqliteCluster(
             settings.SQLITE_RUNNER_URL,

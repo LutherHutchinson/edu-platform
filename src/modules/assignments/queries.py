@@ -315,6 +315,8 @@ def get_grading_terms(actor, submission):
         row.enrollment,
         attempt.user_id,
         _snapshot_of(row),
+        row.engine,
+        row.engine_version,
     )
 
 

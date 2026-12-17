@@ -72,6 +72,7 @@ class ResultRef:
     status: str | None
     criteria: tuple[CriterionResultRef, ...]
     grade: GradeRef | None
+    failure_kind: str = ""
 
 
 @dataclass(frozen=True)

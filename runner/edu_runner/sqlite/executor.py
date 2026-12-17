@@ -71,6 +71,8 @@ class SqliteExecutor:
 
     def start(self, req):
         limits = {k: min(v, self._ceilings.get(k, v)) for k, v in req["limits"].items()}
+        if "max_db_bytes" not in limits and "max_db_bytes" in self._ceilings:
+            limits["max_db_bytes"] = self._ceilings["max_db_bytes"]
         run = _Run({**req, "limits": limits})
         with self._lock:
             if self._is_frozen((req["db_name"], req["generation"])):
