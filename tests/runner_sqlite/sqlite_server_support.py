@@ -11,10 +11,12 @@ from uuid import uuid4
 
 import pytest
 
-from edu_runner.capability import AUDIENCE, sign
+from edu_runner.capability import ADMIN_AUDIENCE, AUDIENCE, sign
 from edu_runner.registry import Registry
 from edu_runner.server import make_server
+from edu_runner.sqlite.admin import Admin
 from edu_runner.sqlite.executor import SqliteExecutor
+from edu_runner.sqlite.store import Store
 
 KEY = b"k" * 32
 DB = "env_0123456789abcdef"
@@ -31,7 +33,16 @@ class Service:
         self.executor = SqliteExecutor(
             self.registry, self.root, VERSION, ceilings=over.pop("ceilings", CEILINGS), **over
         )
-        self.server = make_server(("127.0.0.1", 0), KEY, self.registry, self.executor, engine="sqlite", version=VERSION)
+        self.store = Store(self.root)
+        self.server = make_server(
+            ("127.0.0.1", 0),
+            KEY,
+            self.registry,
+            self.executor,
+            engine="sqlite",
+            version=VERSION,
+            admin=Admin(self.store, self.executor),
+        )
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -96,3 +107,14 @@ def execute(svc, sql, eid=None, db=DB, generation=1, **over):
     return eid, call(
         svc.url, "POST", "/v1/executions", token, body(eid, sql=sql, db_name=db, generation=generation, **over)
     )
+
+
+def admin_cap(op, ttl=30, key=KEY, **claims):
+    return sign({"aud": ADMIN_AUDIENCE, "op": op, "expires_at": time.time() + ttl, **claims}, key)
+
+
+def admin(svc, op, token_op=None, **fields):
+    """Административный вызов; capability выдаётся ровно на переданные db_name, generation, snapshot."""
+    bound = {k: fields[k] for k in ("db_name", "generation", "snapshot") if k in fields}
+    token = admin_cap(token_op or op, **bound)
+    return call(svc.url, "POST", "/v1/admin", token, {"op": op, **fields})

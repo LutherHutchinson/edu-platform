@@ -3,8 +3,9 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID
 
-from edu_runner.capability import Rejected, verify
+from edu_runner.capability import ADMIN_AUDIENCE, Rejected, verify
 from edu_runner.sessions import Full, SessionError, Stale, Unavailable
+from edu_runner.sqlite import admin as sqlite_admin
 
 ENGINES = ("postgresql", "sqlite")
 MAX_BODY = 1_000_000
@@ -23,7 +24,7 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 256
 
 
-def make_server(addr, key, registry, executor, timeout=30, engine="postgresql", version=None):
+def make_server(addr, key, registry, executor, timeout=30, engine="postgresql", version=None, admin=None):
     """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL.
 
     Экземпляр обслуживает один движок; версию сверяют, если она известна экземпляру.
@@ -31,7 +32,7 @@ def make_server(addr, key, registry, executor, timeout=30, engine="postgresql", 
     server = _Server(addr, type("Handler", (_Handler,), {"timeout": timeout}))
     server.daemon_threads = True
     server.key, server.registry, server.executor = key, registry, executor
-    server.engine, server.version = engine, version
+    server.engine, server.version, server.admin = engine, version, admin
     return server
 
 
@@ -40,6 +41,8 @@ class _Handler(BaseHTTPRequestHandler):
         found = PATH.fullmatch(self.path)
         if found and found.group(2):
             return self._cancel(found.group(1))
+        if self.path == "/v1/admin" and self.server.admin is not None:
+            return self._admin()
         if self.path not in ("/v1/executions", "/v1/sessions") or self._no_sessions(self.path):
             return self._reply(404, {"error": "not_found"})
         claims = self._claims()
@@ -58,6 +61,20 @@ class _Handler(BaseHTTPRequestHandler):
         if refusal := self._engine_refusal(req):
             return self._reply(409, {"error": refusal})
         self._submit(req)
+
+    def _admin(self):
+        claims = self._claims(ADMIN_AUDIENCE)
+        if claims is None:
+            return
+        raw = self._body()
+        if raw is None:
+            return
+        fields = sqlite_admin.parse(raw)
+        if fields is None:
+            return self._reply(400, {"error": "invalid_request"})
+        if not sqlite_admin.matches(claims, fields):
+            return self._reply(403, {"error": "capability_mismatch"})
+        self._reply(*self.server.admin.run(fields))
 
     def _no_sessions(self, path):
         # сессия это долгоживущее соединение с открытой транзакцией; у SQLite её нет
@@ -200,10 +217,11 @@ class _Handler(BaseHTTPRequestHandler):
             state.update(self.server.executor.result(rec.execution_id) or {})
         return state
 
-    def _claims(self):
+    def _claims(self, audience=None):
         auth = self.headers.get("Authorization", "")
         try:
-            return verify(auth.removeprefix("Bearer "), self.server.key)
+            token = auth.removeprefix("Bearer ")
+            return verify(token, self.server.key, audience) if audience else verify(token, self.server.key)
         except Rejected:
             self._reply(401, {"error": "invalid_capability"})
 
