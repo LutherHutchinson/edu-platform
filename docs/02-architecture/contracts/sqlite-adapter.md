@@ -33,7 +33,13 @@
 | `profile` | идентификатор профиля границы (набор белых списков и `setconfig`) |
 | `limits` | `timeout_ms`, `max_rows`, `max_bytes`, `max_db_bytes`, память процесса |
 
-Схема JSON для этих полей не добавлена: по паспорту схемы не менялись, это решает WORK-M1B-002.
+Поля `engine` и `engine_version` запроса к runner входят в [схему](schemas/runner-request.schema.json): допустимы `postgresql` и `sqlite`, для `sqlite` режим только `statement`. Остальные поля этой таблицы относятся к доказательству проверки и в запрос не входят.
+
+### Маршрутизация (срез 2 WORK-M1B-002)
+- Пара `(engine, engine_version)` берётся из записи среды и должна быть в таблице `ENGINE_VERSIONS` (`modules/environments/contracts.py`); шлюз выбирает runner по паре, студент движок не передаёт.
+- SQLite обслуживает отдельный экземпляр runner (`RUNNER_ENGINE=sqlite`, сервис `runner-sqlite`), без кластера и со своим ключом capability. Он принимает только `sqlite` и версию своей сборки; чужая пара получает 409 `engine_mismatch` до записи в реестр. `session` получает 409 `session_unsupported`, маршруты `/v1/sessions` отвечают 404.
+- Проверочные копии SQLite (`check`) шлюз отклоняет до среза 4, шаблоны и среды SQLite не создаются до среза 3.
+- Статусы адаптера отображаются в статусы runner: `ok` в `succeeded`; `sql_error` в `sql_error`; `limit` в `sql_error` с кодом `limit`; `timeout` и `cancelled` в `cancelled` с кодом `timeout` и `cancelled`; `infra_error` до старта процесса в `infra_error`, а сбой после старта (убитый процесс, срок родителя, плохой ответ) в `unknown`, потому что SQL мог исполниться.
 
 ## Результат
 Статусы: `ok`, `sql_error`, `limit`, `timeout`, `cancelled`, `infra_error`.

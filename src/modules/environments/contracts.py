@@ -28,8 +28,11 @@ SNAPSHOT_STATUSES = (PREPARING, SNAPSHOT_READY, SNAPSHOT_FAILED, ABANDONED)
 
 
 POSTGRESQL = "postgresql"
-# версию учебной СУБД задаёт платформа, она совпадает с образом learning-db
-ENGINE_VERSIONS = {POSTGRESQL: "18"}
+SQLITE = "sqlite"
+# версию учебной СУБД задаёт платформа: PostgreSQL совпадает с образом learning-db, SQLite с образом runner
+ENGINE_VERSIONS = {POSTGRESQL: "18", SQLITE: "3.46.1"}
+# среды SQLite создаёт срез 3 WORK-M1B-002; до него шаблон и среда с этим движком не принимаются
+PROVISIONED_ENGINES = (POSTGRESQL,)
 TITLE_LIMIT = 100
 SCRIPT_LIMIT = 100_000
 ERROR_LIMIT = 500

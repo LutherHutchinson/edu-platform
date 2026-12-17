@@ -27,7 +27,10 @@
       "minimum": 1
     },
     "engine": {
-      "const": "postgresql"
+      "enum": [
+        "postgresql",
+        "sqlite"
+      ]
     },
     "engine_version": {
       "type": "string"
@@ -78,16 +81,36 @@
       "minimum": 0
     }
   },
-  "if": {
-    "properties": {
-      "mode": {
-        "const": "session"
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "session"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "session_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "engine": {
+            "const": "sqlite"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mode": {
+            "const": "statement"
+          }
+        }
       }
     }
-  },
-  "then": {
-    "required": [
-      "session_id"
-    ]
-  }
+  ]
 }

@@ -213,6 +213,9 @@ RUNNER_CAPABILITY_KEY = secret("RUNNER_CAPABILITY_KEY")
 # второй runner смотрит только в кластер проверок, ключ свой: токен студенческого к нему не подходит
 CHECK_RUNNER_URL = os.environ.get("CHECK_RUNNER_URL", "http://127.0.0.1:55431")
 CHECK_RUNNER_CAPABILITY_KEY = secret("CHECK_RUNNER_CAPABILITY_KEY")
+# runner SQLite без кластера и с собственным ключом
+SQLITE_RUNNER_URL = os.environ.get("SQLITE_RUNNER_URL", "http://127.0.0.1:55432")
+SQLITE_RUNNER_CAPABILITY_KEY = secret("SQLITE_RUNNER_CAPABILITY_KEY")
 # значения консервативные и не продуктовые, итоговые числа определяет OQ-W17
 EXECUTION = {
     "wait_ms": int(os.environ.get("EXECUTION_WAIT_MS", "2000")),

@@ -23,6 +23,7 @@ from modules.environments.contracts import (
     FAILED,
     KINDS,
     PRACTICE,
+    PROVISIONED_ENGINES,
     READY,
     RESETTING,
     SANDBOX,
@@ -119,7 +120,7 @@ def _require_author(actor):
 def _check_template_input(title, engine, script):
     if not 0 < len(title) <= TITLE_LIMIT or not _is_text(title):
         raise ValidationError("название: от 1 до 100 символов")
-    if engine not in ENGINE_VERSIONS:
+    if engine not in PROVISIONED_ENGINES:
         raise ValidationError("этот движок не поддерживается")
     if not script.strip() or len(script) > SCRIPT_LIMIT or not _is_text(script):
         raise ValidationError("скрипт: непустой текст до 100 000 символов")

@@ -6,6 +6,7 @@ from uuid import UUID
 from edu_runner.capability import Rejected, verify
 from edu_runner.sessions import Full, SessionError, Stale, Unavailable
 
+ENGINES = ("postgresql", "sqlite")
 MAX_BODY = 1_000_000
 MAX_DRAIN = 10_000_000
 DB_NAME = re.compile(r"env_[0-9a-f]{16}")
@@ -22,11 +23,15 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 256
 
 
-def make_server(addr, key, registry, executor, timeout=30):
-    """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL."""
+def make_server(addr, key, registry, executor, timeout=30, engine="postgresql", version=None):
+    """Допуск и учёт запусков здесь; executor (start, wait, result) исполняет SQL.
+
+    Экземпляр обслуживает один движок; версию сверяют, если она известна экземпляру.
+    """
     server = _Server(addr, type("Handler", (_Handler,), {"timeout": timeout}))
     server.daemon_threads = True
     server.key, server.registry, server.executor = key, registry, executor
+    server.engine, server.version = engine, version
     return server
 
 
@@ -35,7 +40,7 @@ class _Handler(BaseHTTPRequestHandler):
         found = PATH.fullmatch(self.path)
         if found and found.group(2):
             return self._cancel(found.group(1))
-        if self.path not in ("/v1/executions", "/v1/sessions"):
+        if self.path not in ("/v1/executions", "/v1/sessions") or self._no_sessions(self.path):
             return self._reply(404, {"error": "not_found"})
         claims = self._claims()
         if claims is None:
@@ -50,11 +55,25 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(400, {"error": "invalid_request"})
         if not _matches(claims, req, "execution_id"):
             return self._reply(403, {"error": "capability_mismatch"})
+        if refusal := self._engine_refusal(req):
+            return self._reply(409, {"error": refusal})
         self._submit(req)
+
+    def _no_sessions(self, path):
+        # сессия это долгоживущее соединение с открытой транзакцией; у SQLite её нет
+        return self.server.engine != "postgresql" and "/sessions" in path
+
+    def _engine_refusal(self, req):
+        """Чужой движок или версия отклоняются до записи в реестр."""
+        if req["engine"] != self.server.engine or self.server.version not in (None, req["engine_version"]):
+            return "engine_mismatch"
+        if req["mode"] == "session" and self.server.engine != "postgresql":
+            return "session_unsupported"
+        return None
 
     def do_DELETE(self):
         found = SESSION.fullmatch(self.path)
-        if not found:
+        if not found or self._no_sessions(self.path):
             return self._reply(404, {"error": "not_found"})
         claims = self._claims()
         if claims is None:
@@ -234,7 +253,7 @@ def _parse(raw):
             _canonical(data["execution_id"])
             and DB_NAME.fullmatch(data["db_name"])
             and _int(data["generation"], 1)
-            and data["engine"] == "postgresql"
+            and data["engine"] in ENGINES
             and isinstance(data["engine_version"], str)
             and data["mode"] in ("statement", "session")
             and isinstance(data["sql"], str)

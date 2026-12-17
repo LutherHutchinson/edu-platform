@@ -63,6 +63,8 @@ docker compose --env-file .env -f deploy/compose.yaml exec learning-db /docker-e
 - `CHECK_RUNNER_PASSWORD`: пароль `runner_control` в копии; `check-db.sh` ставит его вместо учебного, поэтому студенческий runner в `check-db` не входит
 - `CHECK_RUNNER_CAPABILITY_KEY`: ключ подписи capability для `check-runner`, отдельный от `RUNNER_CAPABILITY_KEY`
 - `CHECK_RUNNER_URL`, `CHECK_RUNNER_PORT` (необязательные, `http://127.0.0.1:55431` и `55431`): адрес для платформы и порт прокси
+- `SQLITE_RUNNER_CAPABILITY_KEY`: ключ подписи capability для `runner-sqlite`, отдельный от ключей двух остальных runner; обязателен.
+- `SQLITE_RUNNER_URL`, `SQLITE_RUNNER_PORT` (необязательные, `http://127.0.0.1:55432` и `55432`): адрес и опубликованный порт `runner-sqlite-gate`.
 - `LEARNING_REPLICATION_PASSWORD`: пароль роли `replicator`, которой `check-db` читает учебный кластер; обязательна для compose
 - `CHECK_COPY_MIN_INTERVAL` (необязательная, 300): минимум секунд между копиями; тестам нужно не больше 30, в CI стоит 10. Значение читают и compose, и тесты
 - `CHECK_DB_HOST`, `CHECK_DB_PORT` (необязательные, `127.0.0.1` и `55421`): адрес для платформы
