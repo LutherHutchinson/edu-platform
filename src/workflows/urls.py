@@ -39,6 +39,9 @@ urlpatterns = [
     path("reference/<uuid:article>", views.article, name="article"),
     path("my/courses", views.courses, name="courses"),
     path("my/courses/<uuid:offering>", views.course, name="course"),
+    path("my/courses/<uuid:offering>/sandbox", views.sandbox_page, name="sandbox"),
+    path("my/courses/<uuid:offering>/sandbox/run", views.sandbox_run, name="sandbox_run"),
+    path("my/courses/<uuid:offering>/sandbox/result/<uuid:execution>", views.sandbox_result, name="sandbox_result"),
     path("my/courses/<uuid:offering>/lectures/<uuid:lecture>", views.lecture, name="lecture"),
     path(
         "my/courses/<uuid:offering>/lectures/<uuid:lecture>/files/<uuid:file>",
