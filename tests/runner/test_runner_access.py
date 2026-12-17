@@ -161,7 +161,6 @@ def test_binding_survives_restart(serve, registry_path, calls):
         {"db_name": "postgres"},
         {"db_name": "env_0123456789ABCDEF"},
         {"generation": 0},
-        {"engine": "sqlite"},
         {"mode": "other"},
         {"sql": ""},
         {"mode": "session"},
@@ -179,6 +178,15 @@ def test_invalid_body_is_refused(url, calls, over):
     status, data = post(url, eid, cap(eid, **claims), **over)
 
     assert (status, data) == (400, {"error": "invalid_request"})
+    assert calls.ids == []
+
+
+def test_a_foreign_engine_is_refused_as_a_mismatch(url, calls):
+    eid = str(uuid4())
+
+    status, data = post(url, eid, cap(eid), engine="sqlite")
+
+    assert (status, data) == (409, {"error": "engine_mismatch"})
     assert calls.ids == []
 
 
