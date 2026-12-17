@@ -1,0 +1,57 @@
+{% extends "courses/base.html" %}
+{% block title %}Курсовые проекты{% endblock %}
+{% block heading %}Курсовые проекты{% endblock %}
+{% block content %}
+<p><a class="quiet" href="{% url 'courses:offering' offering.uuid %}">К потоку</a></p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section class="panel">
+  <header class="panel-head"><h2>Темы потока</h2></header>
+  <div class="panel-body">
+    <ul>{% for t in topics %}<li>{{ t.title }}</li>{% empty %}<li class="hint">Тем пока нет</li>{% endfor %}</ul>
+    <form method="post" action="{% url 'workflows:teaching_topic_add' offering.uuid %}" class="actions">
+      {% csrf_token %}
+      <label for="title">Новая тема</label>
+      <input id="title" name="title" maxlength="200" value="{{ form.title }}">
+      <button type="submit" class="soft">Добавить тему</button>
+    </form>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Этапы потока</h2></header>
+  <div class="panel-body">
+    <ul>{% for s in stages %}<li>{{ s.position }}. {{ s.title }}{% if s.due_at %} · срок {{ s.due_at|date:"j E Y, H:i T" }}{% endif %}</li>{% empty %}<li class="hint">Этапов пока нет</li>{% endfor %}</ul>
+    <form method="post" action="{% url 'workflows:teaching_stage_add' offering.uuid %}" class="actions">
+      {% csrf_token %}
+      <label for="position">Порядок</label>
+      <input id="position" name="position" inputmode="numeric" maxlength="3" value="{{ form.position }}">
+      <label for="stage-title">Название</label>
+      <input id="stage-title" name="title" maxlength="200" value="{% if form.position %}{{ form.title }}{% endif %}">
+      <label for="due_at">Срок</label>
+      <input id="due_at" name="due_at" type="datetime-local" value="{{ form.due_at }}">
+      <button type="submit" class="soft">Добавить этап</button>
+    </form>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Проекты студентов</h2></header>
+  <div class="panel-body">
+    {% if rows %}
+      <table class="review">
+        <thead><tr><th>Студент</th><th>Тема</th><th>Контекст</th><th></th></tr></thead>
+        <tbody>
+          {% for project, name, topic, context in rows %}
+            <tr>
+              <td>{{ name }}</td>
+              <td>{{ topic|default:"не выбрана" }}{% if project.topic and not project.topic_confirmed %} (ждёт подтверждения){% endif %}</td>
+              <td>{{ context|default:"не назначен" }}</td>
+              <td class="short"><a class="quiet" href="{% url 'workflows:teaching_project' offering.uuid project.uuid %}">Открыть</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="lead">Проектов пока нет</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

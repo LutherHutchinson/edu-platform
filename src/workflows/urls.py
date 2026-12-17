@@ -1,5 +1,6 @@
 from django.urls import path
 
+from workflows import project_views as pv
 from workflows import views
 
 app_name = "workflows"
@@ -20,6 +21,21 @@ urlpatterns = [
     path("teaching/<uuid:offering>/schedule/availability", views.schedule_availability, name="schedule_availability"),
     path("teaching/<uuid:offering>/schedule/deadline", views.schedule_deadline, name="schedule_deadline"),
     path("teaching/<uuid:offering>/schedule/late-policy", views.schedule_late_policy, name="schedule_late_policy"),
+    path("teaching/<uuid:offering>/projects", pv.teaching_projects, name="teaching_projects"),
+    path("teaching/<uuid:offering>/projects/topics", pv.teaching_topic_add, name="teaching_topic_add"),
+    path("teaching/<uuid:offering>/projects/stages", pv.teaching_stage_add, name="teaching_stage_add"),
+    path("teaching/<uuid:offering>/projects/<uuid:project>", pv.teaching_project, name="teaching_project"),
+    path(
+        "teaching/<uuid:offering>/projects/<uuid:project>/confirm",
+        pv.teaching_topic_confirm,
+        name="teaching_topic_confirm",
+    ),
+    path("teaching/<uuid:offering>/projects/<uuid:project>/context", pv.teaching_context, name="teaching_context"),
+    path(
+        "teaching/<uuid:offering>/projects/<uuid:project>/stages/<uuid:stage>/close",
+        pv.teaching_stage_close,
+        name="teaching_stage_close",
+    ),
     path("materials", views.materials, name="materials"),
     path("materials/courses/<uuid:course>", views.materials_course, name="materials_course"),
     path("materials/courses/<uuid:course>/package", views.materials_package, name="materials_package"),
@@ -40,6 +56,17 @@ urlpatterns = [
     path("reference/<uuid:article>", views.article, name="article"),
     path("my/courses", views.courses, name="courses"),
     path("my/courses/<uuid:offering>", views.course, name="course"),
+    path("my/courses/<uuid:offering>/project", pv.project, name="project"),
+    path("my/courses/<uuid:offering>/project/open", pv.project_open, name="project_open"),
+    path("my/courses/<uuid:offering>/project/topic", pv.project_topic, name="project_topic"),
+    path("my/courses/<uuid:offering>/project/environment", pv.project_environment, name="project_environment"),
+    path("my/courses/<uuid:offering>/project/checkpoints", pv.project_checkpoint, name="project_checkpoint"),
+    path(
+        "my/courses/<uuid:offering>/project/checkpoints/<uuid:checkpoint>/restore",
+        pv.project_restore,
+        name="project_restore",
+    ),
+    path("my/courses/<uuid:offering>/project/stages/<uuid:stage>/submit", pv.project_submit, name="project_submit"),
     path("my/courses/<uuid:offering>/sandbox", views.sandbox_page, name="sandbox"),
     path("my/courses/<uuid:offering>/sandbox/state", views.sandbox_state, name="sandbox_state"),
     path("my/courses/<uuid:offering>/sandbox/run", views.sandbox_run, name="sandbox_run"),

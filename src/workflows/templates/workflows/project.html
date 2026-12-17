@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Курсовой проект{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:course' offering.uuid %}">← К курсу</a></p>{% endblock %}
+{% block heading %}Курсовой проект{% endblock %}
+{% block content %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if not project %}
+  <section class="panel">
+    <div class="panel-body">
+      <p class="lead">Проект ещё не начат. У каждого студента один проект на поток.</p>
+      <form method="post" action="{% url 'workflows:project_open' offering.uuid %}" class="actions">
+        {% csrf_token %}
+        <button type="submit" class="soft">Начать проект</button>
+      </form>
+    </div>
+  </section>
+{% else %}
+  <div class="columns">
+    <div class="stack-column">
+      <section class="panel">
+        <header class="panel-head"><h2>Тема и контекст</h2></header>
+        <div class="panel-body">
+          <p>Тема: <strong>{{ topic_title|default:"не выбрана" }}</strong>
+            {% if project.topic_confirmed %}<span class="badge mute">Подтверждена преподавателем</span>{% elif project.topic %}<span class="badge mute">Ждёт подтверждения</span>{% endif %}</p>
+          <p>Контекст: <strong>{{ context_title|default:"назначит преподаватель" }}</strong></p>
+          {% if not project.topic_confirmed %}
+            {% if topics %}
+              <form method="post" action="{% url 'workflows:project_topic' offering.uuid %}" class="actions">
+                {% csrf_token %}
+                <label for="topic">Тема проекта</label>
+                <select id="topic" name="topic">
+                  {% for t in topics %}<option value="{{ t.uuid }}"{% if t.uuid == project.topic %} selected{% endif %}>{{ t.title }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="soft">Выбрать тему</button>
+              </form>
+            {% else %}
+              <p class="hint">Преподаватель ещё не добавил темы.</p>
+            {% endif %}
+          {% endif %}
+        </div>
+      </section>
+      <section class="panel">
+        <header class="panel-head"><h2>База проекта</h2></header>
+        <div class="panel-body">
+          <p>PostgreSQL 18. Движок и версия закреплены, выбрать другие нельзя.</p>
+          {% if base %}
+            <p>Состояние: <strong>{{ base }}</strong>. Страница сама не обновляется, обновите её вручную.</p>
+          {% else %}
+            <form method="post" action="{% url 'workflows:project_environment' offering.uuid %}" class="actions">
+              {% csrf_token %}
+              <button type="submit" class="soft">Открыть базу проекта</button>
+            </form>
+          {% endif %}
+        </div>
+      </section>
+      <section class="panel">
+        <header class="panel-head"><h2>Контрольные точки</h2></header>
+        <div class="panel-body">
+          {% if base %}
+            <form method="post" action="{% url 'workflows:project_checkpoint' offering.uuid %}" class="actions">
+              {% csrf_token %}
+              <label for="label">Подпись</label>
+              <input id="label" name="label" maxlength="100" value="{{ form.label }}">
+              <button type="submit" class="soft">Создать точку</button>
+            </form>
+            <p class="hint">Пока создаётся точка, база недоступна. Не больше 10 точек на проект.</p>
+          {% endif %}
+          {% for point in checkpoints %}
+            <form method="post" action="{% url 'workflows:project_restore' offering.uuid point.uuid %}" class="actions">
+              {% csrf_token %}
+              <span>{{ point.label }} · {{ point.created_at|date:"j E Y, H:i" }}</span>
+              <button type="submit" class="quiet">Восстановить</button>
+            </form>
+          {% empty %}
+            <p class="hint">Точек пока нет.</p>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+    <section class="panel">
+      <header class="panel-head"><h2>Этапы</h2></header>
+      <div class="panel-body">
+        {% for row in stages %}
+          <h3>{{ row.stage.position }}. {{ row.stage.title }}</h3>
+          <p class="hint">{% if row.stage.due_at %}Срок: {{ row.stage.due_at|date:"j E Y, H:i T" }}{% else %}Срок не задан{% endif %}</p>
+          {% if row.submission %}
+            <p><span class="badge mute">Сдан</span> {{ row.submission.created_at|date:"j E Y, H:i" }}</p>
+            {% if row.submission.note %}<p>{{ row.submission.note|linebreaksbr }}</p>{% endif %}
+          {% endif %}
+          {% if row.closed %}
+            <p><span class="badge mute">Закрыт преподавателем</span></p>
+          {% elif not row.submission %}
+            {% if base %}
+              <form method="post" action="{% url 'workflows:project_submit' offering.uuid row.stage.uuid %}" class="editor">
+                {% csrf_token %}
+                <label for="note-{{ row.stage.uuid }}">Заметка к сдаче</label>
+                <textarea id="note-{{ row.stage.uuid }}" name="note" rows="3" maxlength="2000">{% if form.stage == row.stage.uuid|stringformat:"s" %}{{ form.note }}{% endif %}</textarea>
+                <p class="hint">Вместе с заметкой сохраняется снимок базы проекта; база на это время недоступна. Файлы к сдаче пока не принимаются.</p>
+                <button type="submit" class="soft">Сдать этап</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        {% empty %}
+          <p class="hint">Преподаватель ещё не добавил этапы.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+{% endif %}
+{% endblock %}

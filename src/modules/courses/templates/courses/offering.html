@@ -6,6 +6,7 @@
   <a class="quiet" href="{% url 'courses:teaching' %}">Мои потоки</a>
   <a class="quiet" href="{% url 'workflows:review_list' offering.uuid %}">Отправленные работы</a>
   <a class="quiet" href="{% url 'workflows:teaching_schedule' offering.uuid %}">Доступ и сроки</a>
+  <a class="quiet" href="{% url 'workflows:teaching_projects' offering.uuid %}">Курсовые проекты</a>
 </p>
 {% if invite %}
   <p role="status">Новый код: <strong>{{ invite.code }}</strong>. Сохраните его: повторно он не показывается.</p>
