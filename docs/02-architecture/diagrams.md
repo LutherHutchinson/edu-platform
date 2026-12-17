@@ -65,6 +65,7 @@ flowchart LR
  content_management --> competencies
  content_management --> attestation
  content_management --> notebooks
+ content_management --> environments
  content_management --> storage
  content_management --> operations
  content_management --> audit

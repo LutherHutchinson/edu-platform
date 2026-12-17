@@ -292,7 +292,7 @@ def test_an_empty_package_is_refused():
     assert "empty_package" in codes(check(pack(manifest, files={})))
 
 
-@pytest.mark.parametrize("bad", ["Intro", "", "-x", "a b", "a/b", "x" * 65, 5, None])
+@pytest.mark.parametrize("bad", ["Intro", "", "-x", "a b", "a/b", "x" * 64, 5, None])
 def test_an_id_must_match_the_format(bad):
     manifest = changed(articles=[{"id": bad, "title": "t", "file": "articles/glossary.md"}])
 

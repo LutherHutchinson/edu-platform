@@ -58,6 +58,7 @@ sync:
   - competencies
   - attestation
   - notebooks
+  - environments
   - storage
   - operations
   - audit

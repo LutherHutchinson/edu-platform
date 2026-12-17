@@ -13,7 +13,7 @@ import yaml
 from modules.content_management.contracts import KINDS, SCHEMA, PackageError
 
 MANIFEST = "manifest.yaml"
-ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
 
 class _Control:
@@ -341,7 +341,7 @@ class _Check:
         if "id" not in item:
             return
         if type(value) is not str or not ID.fullmatch(value):
-            self.err(f"{where}.id", "bad_id", "идентификатор: строчные латинские буквы, цифры и дефис, до 64 знаков")
+            self.err(f"{where}.id", "bad_id", "идентификатор: строчные латинские буквы, цифры и дефис, до 63 знаков")
         elif value in self.ids[kind]:
             self.err(f"{where}.id", "duplicate_id", "повтор идентификатора")
         else:
