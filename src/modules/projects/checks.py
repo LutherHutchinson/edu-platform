@@ -2,7 +2,7 @@ import unicodedata
 from datetime import datetime
 from uuid import UUID
 
-from modules.projects.contracts import MAX_POSITION
+from modules.projects.contracts import DUE_MAX, DUE_MIN, MAX_POSITION
 from modules.projects.exceptions import ValidationError
 
 # буквы и знаки, которые рисуются пустыми: название из них выглядит как пустое
@@ -44,4 +44,6 @@ def position(value):
 def due(value):
     if value is not None and (not isinstance(value, datetime) or value.tzinfo is None):
         raise ValidationError("срок этапа: дата и время с часовым поясом")
+    if value is not None and not DUE_MIN <= value <= DUE_MAX:
+        raise ValidationError("срок этапа: между 2000 и 2100 годом")
     return value

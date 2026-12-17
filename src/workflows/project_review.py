@@ -17,11 +17,18 @@ def list_page(actor, offering):
     return {"offering": ref, "topics": topics, "stages": queries.list_stages(actor, offering), "rows": rows}
 
 
-def project_page(actor, offering, project):
-    ref = _offering(actor, offering)
+def require_project(actor, offering, project):
+    """Проект из области преподавателя и именно этого потока; иначе один отказ."""
+    _offering(actor, offering)
     found = next((p for p in queries.offering_projects(actor, offering) if p.uuid == project), None)
     if found is None:
         raise NotFound("project is not available")
+    return found
+
+
+def project_page(actor, offering, project):
+    ref = _offering(actor, offering)
+    found = require_project(actor, offering, project)
     topics = queries.list_topics(actor, offering)
     submissions = {s.stage: s for s in queries.list_submissions(actor, project)}
     closed = {c.stage for c in queries.list_closures(actor, project)}

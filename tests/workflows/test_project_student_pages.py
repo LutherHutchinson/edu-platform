@@ -63,9 +63,15 @@ def test_a_stranger_a_teacher_and_a_withdrawn_student_are_refused():
     offering, teacher, student = setup()
     withdrawn = enroll(offering, teacher)
     Enrollment.objects.filter(user_id=withdrawn.user_uuid).update(status="withdrawn")
-    for who in (actor(user=make_user().uuid), make_student(), teacher, withdrawn):
+    for who, read in (
+        (actor(user=make_user().uuid), 404),
+        (teacher, 403),
+        (make_student(), 404),
+        (withdrawn, 404),
+    ):
         client = signed_in(who)
-        assert get(client, base(offering)).status_code == 404
+        assert get(client, base(offering)).status_code == read
+        # действие не отличает не студента от не записанного: оба получают 404
         assert post(client, base(offering) + "/open").status_code == 404
     assert Project.objects.count() == 0
 
@@ -235,11 +241,11 @@ def test_a_submission_and_a_closed_stage_through_the_page():
     assert "&lt;i&gt;готово" in html and "Закрыт" in html
 
 
-def test_a_submission_without_an_environment_is_a_conflict_message_not_a_crash():
+def test_a_submission_without_an_environment_is_refused_not_a_crash():
     offering, teacher, student, _ = opened()
     stage = commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
 
     resp = post(signed_in(student), base(offering) + f"/stages/{stage.uuid}/submit", {"note": "x"})
 
-    assert resp.status_code == 409
+    assert resp.status_code == 404
     assert StageSubmission.objects.count() == 0

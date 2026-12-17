@@ -42,7 +42,7 @@
       <section class="panel">
         <header class="panel-head"><h2>База проекта</h2></header>
         <div class="panel-body">
-          <p>PostgreSQL 18. Движок и версия закреплены, выбрать другие нельзя.</p>
+          <p>PostgreSQL{% if base_version %} {{ base_version }}{% endif %}. Движок и версия закреплены, выбрать другие нельзя.</p>
           {% if base %}
             <p>Состояние: <strong>{{ base }}</strong>. Страница сама не обновляется, обновите её вручную.</p>
           {% else %}
@@ -56,7 +56,7 @@
       <section class="panel">
         <header class="panel-head"><h2>Контрольные точки</h2></header>
         <div class="panel-body">
-          {% if base %}
+          {% if base_ready %}
             <form method="post" action="{% url 'workflows:project_checkpoint' offering.uuid %}" class="actions">
               {% csrf_token %}
               <label for="label">Подпись</label>
@@ -90,7 +90,7 @@
           {% if row.closed %}
             <p><span class="badge mute">Закрыт преподавателем</span></p>
           {% elif not row.submission %}
-            {% if base %}
+            {% if base_ready %}
               <form method="post" action="{% url 'workflows:project_submit' offering.uuid row.stage.uuid %}" class="editor">
                 {% csrf_token %}
                 <label for="note-{{ row.stage.uuid }}">Заметка к сдаче</label>

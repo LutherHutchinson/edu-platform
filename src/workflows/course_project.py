@@ -25,6 +25,8 @@ def page(actor, offering):
         "topic_title": next((t.title for t in topics if t.uuid == project.topic), None),
         "context_title": CONTEXT_TITLES.get(project.context),
         "base": BASE_TITLES.get(env.status, "Недоступна") if env else None,
+        "base_ready": bool(env) and env.status == READY and not env.frozen,
+        "base_version": f"{env.engine_version}" if env else None,
         "stages": [
             {"stage": s, "submission": submissions.get(s.uuid), "closed": s.uuid in closed}
             for s in queries.list_stages(actor, offering)

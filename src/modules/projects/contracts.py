@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 APK = "apk"
@@ -10,6 +10,9 @@ TITLE_LIMIT = 200
 REASON_LIMIT = 500
 MAX_POSITION = 100
 LABEL_LIMIT = 100
+# срок вне этих границ ломает вывод дат и выбор из БД
+DUE_MIN = datetime(2000, 1, 1, tzinfo=UTC)
+DUE_MAX = datetime(2100, 1, 1, tzinfo=UTC)
 NOTE_LIMIT = 2000
 # каждая точка это полная копия базы проекта
 CHECKPOINT_LIMIT = 10

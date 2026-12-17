@@ -11,7 +11,7 @@
     <form method="post" action="{% url 'workflows:teaching_topic_add' offering.uuid %}" class="actions">
       {% csrf_token %}
       <label for="title">Новая тема</label>
-      <input id="title" name="title" maxlength="200" value="{{ form.title }}">
+      <input id="title" name="title" maxlength="200" value="{{ form.topic_title }}">
       <button type="submit" class="soft">Добавить тему</button>
     </form>
   </div>
@@ -25,7 +25,7 @@
       <label for="position">Порядок</label>
       <input id="position" name="position" inputmode="numeric" maxlength="3" value="{{ form.position }}">
       <label for="stage-title">Название</label>
-      <input id="stage-title" name="title" maxlength="200" value="{% if form.position %}{{ form.title }}{% endif %}">
+      <input id="stage-title" name="title" maxlength="200" value="{{ form.stage_title }}">
       <label for="due_at">Срок</label>
       <input id="due_at" name="due_at" type="datetime-local" value="{{ form.due_at }}">
       <button type="submit" class="soft">Добавить этап</button>
