@@ -326,3 +326,21 @@ def test_a_shared_article_gets_a_version_from_a_release_of_another_course():
 
     assert ReferenceArticle.objects.count() == 1 and ReferenceArticle.objects.get().current_version == 2
     assert Lecture.objects.count() == 2
+
+
+def test_a_sqlite_template_and_assignment_get_the_pinned_sqlite_version():
+    raw = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package())) as src, zipfile.ZipFile(raw, "w") as out:
+        manifest = yaml.safe_load(src.read("manifest.yaml"))
+        manifest["templates"][0]["engine"] = "sqlite"
+        manifest["assignments"][0]["engine"] = "sqlite"
+        out.writestr("manifest.yaml", yaml.safe_dump(manifest, allow_unicode=True))
+        for name in src.namelist():
+            if name != "manifest.yaml":
+                out.writestr(name, src.read(name))
+
+    publish(author(), make_course(), raw.getvalue())
+
+    version = AssignmentVersion.objects.get()
+    assert (version.engine, version.engine_version) == ("sqlite", "3.46.1")
+    assert EnvironmentTemplate.objects.get().engine == "sqlite"
