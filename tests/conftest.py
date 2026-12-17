@@ -126,6 +126,7 @@ def clear_environments():
                 "snapshot",
                 "environment",
                 "workspace",
+                "templatecheck",
                 "environmenttemplate",
             ):
                 cur.execute(f"DELETE FROM environments_{table}")

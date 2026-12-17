@@ -114,6 +114,15 @@ def check(data, limits, engines):
     return errs.items, release, counts
 
 
+def load(data, limits):
+    """Манифест и тексты файлов уже проверенного пакета; для непроверенного не вызывать."""
+    errs = Errors(limits.MAX_ERRORS)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        entries = _read(zf, limits, errs)
+    manifest = _parse(entries[MANIFEST], errs)
+    return manifest, {k: v.decode() for k, v in entries.items() if not isinstance(v, int)}
+
+
 def _entry_count(data):
     """Число записей из конца архива: каталог не читается, пока число не проверено."""
     at = data.rfind(b"PK\x05\x06", max(len(data) - 65557, 0))

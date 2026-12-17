@@ -1,0 +1,100 @@
+import hashlib
+from dataclasses import replace
+from decimal import Decimal
+
+from django.db import connection, transaction
+
+from modules.assignments import commands as assignments
+from modules.assignments import queries as assignment_queries
+from modules.audit import commands as audit
+from modules.audit.contracts import CONTENT_RELEASE, COURSE, ObjectRef
+from modules.content_management import contracts, package, queries
+from modules.content_management.contracts import PackageError
+from modules.content_management.exceptions import Conflict, PackageRejected
+from modules.content_management.models import ContentRelease
+from modules.courses import queries as courses
+from modules.environments import commands as environments
+from modules.knowledge import commands as knowledge
+
+
+def publish_package(actor, course, data, engines):
+    """Релиз пакета одной транзакцией; активным становится последним шагом."""
+    courses.get_course(actor, course)
+    report = _checked(actor, course, data, engines)
+    with transaction.atomic():
+        _lock(course)
+        known = ContentRelease.objects.filter(course_uuid=course, sha256=report.sha256).first()
+        if known is not None:
+            return known.to_ref()
+        top = ContentRelease.objects.filter(course_uuid=course).order_by("-number").values_list("number", flat=True)
+        if report.release <= (top.first() or 0):
+            raise Conflict("release number must be above the last one")
+        manifest, texts = package.load(data, contracts)
+        items = _publish_items(actor, course, manifest, texts)
+        row = ContentRelease.objects.create(
+            course_uuid=course, number=report.release, sha256=report.sha256, author_uuid=actor.user_uuid, items=items
+        )
+        _activate(row)
+        counts = {k: v for k, v in report.counts.items() if k != "attachments"}
+        event = {"course_uuid": str(course), "number": row.number, "sha256": row.sha256, "items": counts}
+        audit.record(
+            actor, "content_release.published", ObjectRef(CONTENT_RELEASE, row.uuid), "публикация пакета", event
+        )
+    return row.to_ref()
+
+
+def _checked(actor, course, data, engines):
+    report = queries.validate_package(actor, data, engines)
+    if report.ok and report.counts.get("attachments"):
+        # вложения подключаются отдельным срезом
+        error = PackageError("manifest.yaml:attachments", "attachments_unsupported", "вложения пока не публикуются")
+        report = replace(report, ok=False, errors=(error,))
+    if report.ok:
+        return report
+    with transaction.atomic():
+        data = {"errors": len(report.errors), "sha256": report.sha256}
+        audit.record(actor, "content_package.rejected", ObjectRef(COURSE, course), "пакет не прошёл проверку", data)
+    raise PackageRejected(report)
+
+
+def _lock(course):
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"content_management.course:{course}"])
+
+
+def _activate(row):
+    ContentRelease.objects.filter(course_uuid=row.course_uuid, active=True).update(active=False)
+    row.active = True
+    row.save(update_fields=["active"])
+
+
+def _publish_items(actor, course, manifest, texts):
+    items = []
+    templates = {}
+    for item in manifest.get("templates", []):
+        ref = environments.create_template(actor, item["title"], item["engine"], texts[item["file"]])
+        templates[item["id"]] = ref
+        items.append({"kind": "template", "id": item["id"], "uuid": str(ref.uuid)})
+    for item in manifest.get("lectures", []):
+        md = texts[item["file"]]
+        ref = knowledge.load_lecture(actor, course, item["id"], md, [], _sha(md))
+        items.append({"kind": "lecture", "id": item["id"], "uuid": str(ref.uuid), "number": ref.number})
+    for item in manifest.get("articles", []):
+        md = texts[item["file"]]
+        ref = knowledge.load_article(actor, item["id"], md, _sha(md))
+        items.append({"kind": "article", "id": item["id"], "uuid": str(ref.uuid), "number": ref.number})
+    existing = {a.slug: a.uuid for a in assignment_queries.list_assignments(actor, course)}
+    for item in manifest.get("assignments", []):
+        uuid = (
+            existing.get(item["id"])
+            or assignments.create_assignment(actor, course, None, None, item["id"], "graded").uuid
+        )
+        tpl = templates[item["template"]]
+        score, tries = Decimal(item["max_score"]), item["max_attempts"]
+        ref = assignments.publish_version(actor, uuid, texts[item["statement"]], item["engine"], tpl.uuid, score, tries)
+        items.append({"kind": "assignment", "id": item["id"], "uuid": str(uuid), "number": ref.number})
+    return items
+
+
+def _sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()

@@ -1,9 +1,9 @@
 import pytest
 from concurrency import together
 from content_support import author, engines, make_course, package
-from modules.content_management.models import ContentRelease
 
 from modules.content_management import commands
+from modules.content_management.models import ContentRelease
 from modules.knowledge.models import Lecture
 
 pytestmark = pytest.mark.usefixtures("committed")

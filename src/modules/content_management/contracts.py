@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from uuid import UUID
 
 SCHEMA = 1
 # лимиты читаются из модуля при каждой проверке, чтобы тесты могли их снижать
@@ -31,3 +32,12 @@ class PackageReport:
     release: int | None
     counts: dict
     sha256: str
+
+
+@dataclass(frozen=True)
+class ReleaseRef:
+    uuid: UUID
+    course: UUID
+    number: int
+    sha256: str
+    active: bool

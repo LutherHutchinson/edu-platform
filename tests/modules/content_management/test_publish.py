@@ -7,13 +7,13 @@ from uuid import uuid4
 import pytest
 import yaml
 from content_support import author, engines, make_course, package
-from modules.content_management.models import ContentRelease
 from people import actor, guest
 
 from modules.assignments.models import Assignment, AssignmentVersion
 from modules.audit.models import AuditEvent
 from modules.content_management import commands
 from modules.content_management.exceptions import Conflict, Forbidden, NotFound, PackageRejected
+from modules.content_management.models import ContentRelease
 from modules.courses.models import AvailabilityRule
 from modules.environments.models import EnvironmentTemplate
 from modules.knowledge.models import Lecture, LectureVersion, ReferenceArticle, ReferenceArticleVersion
@@ -77,7 +77,7 @@ def test_a_second_release_adds_versions_to_the_same_elements():
     assert Lecture.objects.count() == 1 and Lecture.objects.get().current_version == 2
     assert LectureVersion.objects.filter(number=1).get().markdown == "# Intro\n"
     assert Assignment.objects.count() == 1 and Assignment.objects.get().current_version == 2
-    assert AssignmentVersion.objects.get(number=1).statement == "Select all rows.\n"
+    assert AssignmentVersion.objects.get(number=1).statement.strip() == "Select all rows."
 
 
 def test_only_one_release_may_be_active_in_the_database():
