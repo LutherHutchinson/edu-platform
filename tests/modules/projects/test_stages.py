@@ -223,9 +223,9 @@ def test_the_records_only_grow_and_are_audited():
 def test_exactly_the_limit_and_a_tab_are_accepted():
     _, _, student, project, stage = ready()
 
-    sub = commands.submit_stage(student, project.uuid, stage.uuid, "\tтаб\n" + "x" * 1990)
+    sub = commands.submit_stage(student, project.uuid, stage.uuid, "a\tтаб\n" + "x" * 1990)
 
-    assert len(sub.note) <= 2000 and sub.note.startswith("таб")
+    assert len(sub.note) <= 2000 and "\t" in sub.note
 
 
 def test_a_repeat_returns_the_same_submission_even_when_the_environment_is_not_ready():

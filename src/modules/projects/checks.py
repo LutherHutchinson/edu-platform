@@ -24,7 +24,7 @@ def note(value, limit):
     if not isinstance(value, str):
         raise ValidationError("заметка: текст")
     value = unicodedata.normalize("NFC", value).replace("\r\n", "\n").strip()
-    if len(value) > limit or not value.replace("\n", "").isprintable():
+    if len(value) > limit or not value.replace("\n", "").replace("\t", "").isprintable():
         raise ValidationError(f"заметка: до {limit} печатных знаков")
     return value
 

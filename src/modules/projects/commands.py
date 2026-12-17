@@ -190,6 +190,11 @@ def submit_stage(actor, project, stage, note):
     stage_row = ProjectStage.objects.filter(uuid=stage, offering_uuid=row.offering_uuid).first()
     if stage_row is None:
         raise NotFound("stage is not available")
+    # повтор и закрытый этап отвечают без заморозки: база студента не простаивает зря
+    done = _submission(row, stage_row)
+    if done is not None:
+        return done.to_ref()
+    _require_open(row, stage_row)
     token = uuid4()
     try:
         environments.freeze(actor, env.uuid, env.generation, token)
@@ -197,15 +202,19 @@ def submit_stage(actor, project, stage, note):
         done = _submission(row, stage_row)
         if done is not None:
             return done.to_ref()
-        _require_open(row, stage_row)
         snap = environments.snapshot(actor, env.uuid, token)
         with transaction.atomic():
             Project.objects.select_for_update().get(pk=row.pk)
             _require_open(row, stage_row)
-            sub = StageSubmission.objects.create(
-                project=row, stage=stage_row, snapshot_uuid=snap.uuid, generation=snap.generation, size=snap.size,
-                note=note, actor_uuid=actor.user_uuid,
-            )  # fmt: skip
+            try:
+                with transaction.atomic():
+                    sub = StageSubmission.objects.create(
+                        project=row, stage=stage_row, snapshot_uuid=snap.uuid, generation=snap.generation,
+                        size=snap.size, note=note, actor_uuid=actor.user_uuid,
+                    )  # fmt: skip
+            except IntegrityError:
+                # заморозка протухла и вторая вкладка успела раньше
+                return _submission(row, stage_row).to_ref()
             data = {"stage_uuid": str(stage_row.uuid), "generation": snap.generation}
             audit.record(actor, "project.stage_submitted", ObjectRef(PROJECT, row.uuid), "сдача этапа", data)
     finally:
