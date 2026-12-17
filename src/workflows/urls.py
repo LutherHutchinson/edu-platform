@@ -22,6 +22,7 @@ urlpatterns = [
     path("teaching/<uuid:offering>/schedule/late-policy", views.schedule_late_policy, name="schedule_late_policy"),
     path("materials", views.materials, name="materials"),
     path("materials/courses/<uuid:course>", views.materials_course, name="materials_course"),
+    path("materials/courses/<uuid:course>/package", views.materials_package, name="materials_package"),
     path("materials/courses/<uuid:course>/lectures/new", views.new_lecture, name="new_lecture"),
     path("materials/lectures/<uuid:lecture>", views.edit_lecture, name="edit_lecture"),
     path("materials/courses/<uuid:course>/assignments", views.materials_assignments, name="materials_assignments"),

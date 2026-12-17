@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Пакет контента{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:materials_course' course.uuid %}">← {{ course.title }}</a></p>{% endblock %}
+{% block heading %}Пакет контента{% endblock %}
+{% block alerts %}
+{% if published %}<p role="status">Релиз {{ published }} опубликован. Студентам он станет виден, когда преподаватель откроет материалы группе.</p>{% endif %}
+{% if exists %}<p role="status">Этот пакет уже опубликован как релиз {{ exists }}, новых версий не создано.</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="stack">
+{% if errors %}
+<section class="panel" role="alert">
+  <h2>Пакет не принят: {{ errors|length }}</h2>
+  <ul class="items">
+    {% for e in errors %}
+      <li><code>{{ e.path }}</code> <b>{{ e.code }}</b><small>{{ e.message }}</small></li>
+    {% endfor %}
+  </ul>
+  {% if capped %}<p>Показаны не все ошибки: исправьте эти и загрузите пакет снова.</p>{% endif %}
+</section>
+{% endif %}
+<form class="stack authoring" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <label>Файл пакета (zip с manifest.yaml) <input type="file" name="package" accept=".zip,application/zip" required></label>
+  <p>Пакет проверяется целиком. Если в нём есть ошибка, ничего не публикуется.</p>
+  <div class="actions"><button type="submit">Проверить и опубликовать</button></div>
+</form>
+<section class="panel">
+  <h2>Активный релиз: {% if active %}{{ active.number }}{% else %}нет{% endif %}</h2>
+  <ul class="items">
+    {% for r in releases %}
+      <li><b>Релиз {{ r.number }}</b>{% if r.active %} <small>активный</small>{% endif %}</li>
+    {% empty %}
+      <li>Релизов пока нет</li>
+    {% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

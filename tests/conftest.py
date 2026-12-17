@@ -111,6 +111,12 @@ def clear_assignments():
                 cur.execute(f"DELETE FROM assignments_{table}")
 
 
+def clear_content():
+    with connection.cursor() as cur:
+        if "content_management_contentrelease" in connection.introspection.table_names(cur):
+            cur.execute("DELETE FROM content_management_contentrelease")
+
+
 def clear_environments():
     with connection.cursor() as cur:
         if "environments_environment" in connection.introspection.table_names(cur):
@@ -120,6 +126,7 @@ def clear_environments():
                 "snapshot",
                 "environment",
                 "workspace",
+                "templatecheck",
                 "environmenttemplate",
             ):
                 cur.execute(f"DELETE FROM environments_{table}")
@@ -147,6 +154,7 @@ def committed(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"].startswith("test_"), "committed requires the test database"
         yield
         clear_audit()
+        clear_content()
         clear_assessment()
         clear_assignments()
         clear_knowledge()

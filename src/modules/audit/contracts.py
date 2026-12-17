@@ -18,6 +18,8 @@ LECTURE = "lecture"
 ARTICLE = "article"
 ENVIRONMENT_TEMPLATE = "environment_template"
 FILE = "file"
+COURSE = "course"
+CONTENT_RELEASE = "content_release"
 
 
 @dataclass(frozen=True)

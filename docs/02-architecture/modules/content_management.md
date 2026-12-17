@@ -9,7 +9,7 @@
 ContentRelease
 
 ## Синхронные зависимости
-courses, knowledge, assignments, projects, assessment, competencies, attestation, notebooks, storage, operations, audit, identity
+courses, knowledge, assignments, projects, assessment, competencies, attestation, notebooks, environments, storage, operations, audit, identity
 
 ## Границы
 Публичные DTO и команды/запросы; чужие ORM-модели не изменять. Межмодульные процессы координируются workflows. FK и события требуют отдельных реестров.
