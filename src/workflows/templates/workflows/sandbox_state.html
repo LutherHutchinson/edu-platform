@@ -1,0 +1,4 @@
+<div hx-get="{% url 'workflows:sandbox_state' offering %}?engine={{ engine }}" hx-trigger="every 2s" hx-swap="outerHTML">
+  <p role="status">Готовим учебную базу, это займёт немного времени</p>
+  <noscript><p>Обновите страницу через несколько секунд.</p></noscript>
+</div>

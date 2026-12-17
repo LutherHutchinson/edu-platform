@@ -5,6 +5,7 @@
 |---|---|---|---|---|
 | ensure(owner, offering, kind, scope, template) | модули | одна Workspace и Environment на ключ; provisioning асинхронный | conflict, unavailable | AC-006-01, 02, 08, 10, 12 |
 | open_sandbox(offering, engine) | студент через workflow | песочница владельца на выбранной СУБД; шаблон и версию выбирает сервер, повтор возвращает ту же среду; доступ к курсу проверяет workflow | validation, unavailable | WORK-FR-027 |
+| find_sandbox(offering, engine) | студент через workflow | своя песочница выбранной СУБД или пусто; ничего не создаёт и не отмечает активность | forbidden | WORK-FR-027 |
 | reset(environment, expected_generation, source) | владелец через workflow | новое поколение, старое отсекается; source: шаблон или снимок последней отправки серии, выбирает workflow | version_conflict, conflict | AC-006-03, 07, 11, 16 |
 | get_template(template) | роль content с MFA, admin с MFA | движок и версия шаблона, без init_script | forbidden, not_found | AC-010-11 |
 | create_template(title, engine, init_script) | content с MFA | новый неизменяемый шаблон, версию движка задаёт платформа, проверка ставится в очередь; повтор с тем же движком и скриптом возвращает тот же шаблон; аудит; TemplateRef | forbidden, validation | AC-004-05 |
