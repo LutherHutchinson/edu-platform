@@ -27,6 +27,8 @@ from modules.environments.contracts import (
     READY,
     RESETTING,
     SANDBOX,
+    SANDBOX_SCRIPT,
+    SANDBOX_TITLE,
     SCRIPT_LIMIT,
     SNAPSHOT,
     SNAPSHOT_READY,
@@ -147,13 +149,39 @@ def ensure(actor, owner, offering, kind, scope, template):
         raise NotFound("template is not available")
     if tpl.engine == SQLITE and kind == CHECK:
         raise ValidationError("проверочные копии этого движка пока не поддерживаются")
+    # у песочницы ключ включает движок шаблона, у остальных видов движок задаёт сама среда
+    engine = tpl.engine if kind == SANDBOX else None
     with transaction.atomic():
         ws, created = Workspace.objects.get_or_create(
-            owner_id=owner, offering_uuid=offering, kind=kind, scope_uuid=scope
+            owner_id=owner, offering_uuid=offering, kind=kind, scope_uuid=scope, engine=engine
         )
         if created:
             return _create(actor, ws, tpl).to_ref()
         return resume(actor, ws.environment.uuid)
+
+
+def open_sandbox(actor, offering, engine):
+    """Песочница студента на выбранной СУБД; шаблон и версию выбирает сервер, а не студент."""
+    if type(engine) is not str or engine not in PROVISIONED_ENGINES:
+        raise ValidationError("этот движок не поддерживается")
+    return ensure(actor, actor.user_uuid, offering, SANDBOX, None, _sandbox_template(engine).uuid)
+
+
+def _sandbox_template(engine):
+    """Системный пустой шаблон закреплённой версии: один на движок, создаётся при первом обращении."""
+    version = ENGINE_VERSIONS[engine]
+    found = EnvironmentTemplate.objects.filter(
+        engine=engine, engine_version=version, init_script=SANDBOX_SCRIPT, title=SANDBOX_TITLE
+    ).first()
+    if found:
+        return found
+    return EnvironmentTemplate.objects.create(
+        engine=engine,
+        engine_version=version,
+        init_script=SANDBOX_SCRIPT,
+        checksum=_digest(SANDBOX_SCRIPT),
+        title=SANDBOX_TITLE,
+    )
 
 
 def _create(actor, ws, tpl):
