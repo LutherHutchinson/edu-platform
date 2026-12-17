@@ -5,6 +5,7 @@ from uuid import uuid4
 from modules.courses import queries as courses
 from modules.courses.exceptions import NotFound
 from modules.environments import commands as env_commands
+from modules.environments import queries as env_queries
 from modules.environments.contracts import (
     ENGINE_VERSIONS,
     POSTGRESQL,
@@ -38,6 +39,14 @@ def page(actor, offering, engine):
     }
 
 
+def database_state(actor, offering, engine):
+    """Только чтение: опрос не отмечает активность и не создаёт песочницу."""
+    _enrolled(actor, offering)
+    _check_engine(engine)
+    env = env_queries.find_sandbox(actor, offering, engine)
+    return _database(env.status) if env else "unavailable"
+
+
 def run_sql(actor, offering, engine, sql, key):
     env = _open(actor, offering, engine)
     if env.status != READY:
@@ -56,7 +65,14 @@ def table(ref):
 
 def _open(actor, offering, engine):
     _enrolled(actor, offering)
+    _check_engine(engine)
     return env_commands.open_sandbox(actor, offering, engine)
+
+
+def _check_engine(engine):
+    # вход проверяется раньше, чтобы неизвестный движок не опережал редирект на вход
+    if type(engine) is not str or engine not in PROVISIONED_ENGINES:
+        raise NotFound("not found")
 
 
 def _enrolled(actor, offering):

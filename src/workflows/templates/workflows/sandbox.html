@@ -35,10 +35,7 @@
           </form>
           <div id="result" aria-live="polite"></div>
         {% elif database == "preparing" %}
-          <div hx-get="{% url 'workflows:sandbox' offering %}?engine={{ engine }}" hx-trigger="every 2s" hx-select="#workspace" hx-target="#workspace" hx-swap="outerHTML">
-            <p role="status">Готовим учебную базу, это займёт немного времени</p>
-            <noscript><p>Обновите страницу через несколько секунд.</p></noscript>
-          </div>
+          {% include "workflows/sandbox_state.html" %}
         {% else %}
           <p role="alert">{{ title }} сейчас недоступна. Попробуйте позже или выберите другую СУБД.</p>
         {% endif %}

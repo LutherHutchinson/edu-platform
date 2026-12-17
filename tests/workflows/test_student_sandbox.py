@@ -8,9 +8,13 @@ from assignment_support import attempt_setup
 from runner_env import SCRIPT
 from web import get, post, signed_in
 
+from modules.courses.models import Enrollment
 from modules.environments.contracts import POSTGRESQL, READY, SANDBOX, SQLITE
 from modules.environments.models import Environment, EnvironmentGeneration, Workspace
 from modules.environments.provisioner import PostgresProvisioner
+from modules.execution.models import ExecutionJob
+from shared.errors import AppError
+from workflows import sandbox
 
 pytestmark = pytest.mark.django_db
 
@@ -44,7 +48,10 @@ def test_the_chosen_engine_opens_its_own_sandbox(stage):
     get(client, url(stage, engine="postgresql"))
     get(client, url(stage, engine="sqlite"))
 
-    assert sorted(sandboxes()) == [POSTGRESQL, SQLITE]
+    envs = Environment.objects.filter(workspace__kind=SANDBOX)
+    assert envs.count() == 2
+    assert {(e.workspace.engine, e.engine) for e in envs} == {(POSTGRESQL, POSTGRESQL), (SQLITE, SQLITE)}
+    assert len({e.uuid for e in envs}) == 2
 
 
 @pytest.mark.parametrize("engine", ["oracle", "SQLite", "", "sqlite ", "postgresql,sqlite"])
@@ -127,13 +134,14 @@ def test_a_sql_error_is_shown_as_an_error_of_the_query(stage, database, serve):
     assert "Ошибка в запросе" in html
 
 
-def test_run_in_a_sandbox_that_is_not_ready_says_so(stage):
+def test_run_in_a_sandbox_that_is_not_ready_says_so_and_runs_nothing(stage):
     client = signed_in(stage.student)
     get(client, url(stage))
 
     html = run(client, stage, "SELECT 1").content.decode()
 
-    assert "готов" in html.lower() or "недоступна" in html.lower()
+    assert "База песочницы ещё готовится или недоступна" in html
+    assert ExecutionJob.objects.count() == 0
 
 
 def test_run_rejects_an_unknown_engine(stage, database):
@@ -158,3 +166,113 @@ def test_the_course_page_leads_to_the_sandbox(stage):
     html = get(signed_in(stage.student), f"/my/courses/{stage.offering.uuid}").content.decode()
 
     assert f'action="{url(stage)}"' in html and "Песочница SQL" in html
+
+
+def test_an_unknown_engine_does_not_precede_the_sign_in_redirect(stage):
+    resp = get(signed_in(), url(stage, engine="oracle"))
+
+    assert resp.status_code == 302
+
+
+def test_the_engine_of_a_run_comes_from_the_form_not_the_query_string(stage, database, serve):
+    serve()
+    data = {"sql": "SELECT 1 AS one", "engine": POSTGRESQL, "key": str(uuid4())}
+
+    resp = post(database, url(stage, "/run", engine="oracle"), data)
+
+    assert resp.status_code == 200 and "one" in resp.content.decode()
+
+
+def test_a_run_without_a_csrf_token_is_refused(stage, database):
+    client = signed_in(stage.student, enforce_csrf_checks=True)
+    data = {"sql": "SELECT 1", "engine": POSTGRESQL, "key": str(uuid4())}
+
+    assert post(client, url(stage, "/run"), data).status_code == 403
+    assert ExecutionJob.objects.count() == 0
+
+
+def test_a_server_failure_is_not_blamed_on_the_query(stage, database, monkeypatch):
+    class Down(AppError):
+        code = "unavailable"
+
+    def fail(*args):
+        raise Down("down")
+
+    monkeypatch.setattr(sandbox, "run_sql", fail)
+
+    html = run(database, stage, "SELECT 1").content.decode()
+
+    assert "Это не ошибка в запросе" in html and "проверьте запрос" not in html
+
+
+def test_the_state_poll_of_a_preparing_sandbox_keeps_polling_and_writes_nothing(stage):
+    client = signed_in(stage.student)
+    get(client, url(stage))
+    before = Environment.objects.values_list("last_activity_at", "version").get()
+
+    resp = get(client, url(stage, "/state"))
+
+    assert resp.status_code == 200 and "Готовим" in resp.content.decode()
+    assert "HX-Refresh" not in resp.headers
+    assert Environment.objects.values_list("last_activity_at", "version").get() == before
+
+
+def test_the_state_poll_does_not_create_a_sandbox(stage):
+    resp = get(signed_in(stage.student), url(stage, "/state"))
+
+    assert resp.headers.get("HX-Refresh") == "true"
+    assert sandboxes() == []
+
+
+def test_the_state_poll_of_a_ready_sandbox_reloads_the_page(stage, database):
+    resp = get(database, url(stage, "/state"))
+
+    assert resp.headers.get("HX-Refresh") == "true"
+
+
+def test_the_state_poll_of_a_stranger_and_of_an_unknown_engine_is_not_found(stage):
+    other = attempt_setup()
+
+    assert get(signed_in(other.student), url(stage, "/state")).status_code == 404
+    assert get(signed_in(stage.student), url(stage, "/state", engine="oracle")).status_code == 404
+
+
+def test_the_state_poll_of_a_signed_out_visitor_redirects_through_htmx(stage):
+    resp = get(signed_in(), url(stage, "/state"))
+
+    assert resp.status_code == 204 and "HX-Redirect" in resp.headers
+
+
+def result_url(stage, job):
+    return url(stage, f"/result/{job.uuid}")
+
+
+def test_the_result_of_own_run_is_shown(stage, database, serve):
+    serve()
+    run(database, stage, "SELECT 7 AS seven")
+    job = ExecutionJob.objects.get()
+
+    html = get(database, result_url(stage, job)).content.decode()
+
+    assert "seven" in html and "7" in html
+
+
+def test_the_result_of_someone_elses_run_is_not_found(stage, database, serve):
+    serve()
+    run(database, stage, "SELECT 1")
+    job = ExecutionJob.objects.get()
+    other = attempt_setup()
+
+    assert get(signed_in(other.student), result_url(other, job)).status_code == 404
+
+
+def test_a_withdrawn_student_gets_nothing(stage, database, serve):
+    serve()
+    run(database, stage, "SELECT 1")
+    job = ExecutionJob.objects.get()
+    Enrollment.objects.filter(user_id=stage.student.user_uuid).update(status="withdrawn")
+
+    assert get(database, url(stage)).status_code == 404
+    assert get(database, url(stage, "/state")).status_code == 404
+    assert get(database, result_url(stage, job)).status_code == 404
+    assert run(database, stage, "SELECT 1").status_code == 404

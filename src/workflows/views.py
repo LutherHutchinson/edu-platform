@@ -11,7 +11,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from modules.environments.contracts import PROVISIONED_ENGINES
+from modules.environments.contracts import POSTGRESQL
 from modules.identity import queries as accounts
 from shared.errors import AppError
 from workflows import assigning, authoring, password_reset, review, sandbox, schedule, student, templating
@@ -62,6 +62,7 @@ SCHEDULE_FIELDS = (
     "mode", "percent_per_day", "max_penalty", "cap_percent",
 )  # fmt: skip
 SANDBOX_RESULT = "workflows/sandbox_result.html"
+SERVER_TROUBLE = "Учебный сервер сейчас не отвечает. Это не ошибка в запросе, попробуйте позже."
 BAD_REQUEST = "Не получилось выполнить действие, проверьте запрос"
 SESSION_GONE = "Сессия закрыта, незавершённая транзакция отменена. Запрос не выполнен."
 SESSION_REFUSALS = {
@@ -433,22 +434,30 @@ def _result_context(offering, assignment, ref):
     return context
 
 
-def _engine(request):
-    engine = request.GET.get("engine", request.POST.get("engine", "postgresql"))
-    if engine not in PROVISIONED_ENGINES:
-        raise Http404("unknown engine")
-    return engine
+@require_GET
+def sandbox_page(request, offering):
+    engine = request.GET.get("engine", POSTGRESQL)
+    return _student_page(request, "workflows/sandbox.html", lambda actor: sandbox.page(actor, offering, engine))
 
 
 @require_GET
-def sandbox_page(request, offering):
-    engine = _engine(request)
-    return _student_page(request, "workflows/sandbox.html", lambda actor: sandbox.page(actor, offering, engine))
+def sandbox_state(request, offering):
+    engine = request.GET.get("engine", POSTGRESQL)
+    try:
+        database = sandbox.database_state(accounts.get_actor(request.session), offering, engine)
+    except AppError as err:
+        if err.code == "unauthenticated":
+            return _sign_in_fragment()
+        raise Http404 from err
+    if database == "preparing":
+        return render(request, "workflows/sandbox_state.html", {"offering": offering, "engine": engine})
+    # готовую или недоступную базу страница показывает целиком
+    return HttpResponse(status=200, headers={"HX-Refresh": "true"})
 
 
 @require_POST
 def sandbox_run(request, offering):
-    engine = _engine(request)
+    engine = request.POST.get("engine", POSTGRESQL)
 
     def build(actor):
         sql, key = _sql(request), request.POST.get("key", "")
@@ -463,7 +472,9 @@ def sandbox_run(request, offering):
         except AppError as err:
             if err.code in ("unauthenticated", "forbidden", "not_found"):
                 raise
-            return context | {"error": RUN_REFUSALS.get(err.code, BAD_REQUEST)}
+            # ошибка ввода и сбой сервера звучат по-разному
+            fallback = BAD_REQUEST if err.code == "validation" else SERVER_TROUBLE
+            return context | {"error": RUN_REFUSALS.get(err.code, fallback)}
         return context | _sandbox_result(offering, ref)
 
     return _fragment(request, build, SANDBOX_RESULT)
