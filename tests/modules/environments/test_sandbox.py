@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from django.db import IntegrityError, transaction
 from env_support import make_template, offering, student
-from test_sqlite_environments import SCRIPT, provision, runner  # noqa: F401
+from test_sqlite_environments import provision, runner  # noqa: F401
 
 from modules.environments import commands, queries
 from modules.environments.contracts import ENGINE_VERSIONS, POSTGRESQL, SQLITE
@@ -87,15 +87,44 @@ def test_a_sandbox_choice_does_not_touch_the_practice_environment():
     assert queries.get(who, practice.uuid).engine == POSTGRESQL
 
 
-def test_only_the_owner_opens_a_sandbox():
+def test_a_missing_owner_is_refused_before_a_template_is_created():
     _, who = student()
-    _, stranger = student()
+
+    with pytest.raises(Forbidden):
+        commands.open_sandbox(type(who)(user_uuid=None, correlation_id=uuid4()), offering(), POSTGRESQL)
+
+    assert EnvironmentTemplate.objects.count() == 0 and Workspace.objects.count() == 0
+
+
+def test_the_public_ensure_does_not_open_a_sandbox_with_any_template():
+    user, who = student()
+
+    with pytest.raises(ValidationError):
+        commands.ensure(who, user.uuid, offering(), "sandbox", None, make_template().uuid)
+
+    assert Workspace.objects.count() == 0
+
+
+def test_an_existing_template_with_the_same_script_is_reused():
+    user, who = student()
+    existing = make_template("SELECT 1;")
 
     ref = commands.open_sandbox(who, offering(), POSTGRESQL)
 
-    assert ref.uuid
-    with pytest.raises(Forbidden):
-        commands.open_sandbox(type(who)(user_uuid=None, correlation_id=uuid4()), offering(), POSTGRESQL)
+    assert Environment.objects.get(uuid=ref.uuid).template_id == existing.pk
+    assert EnvironmentTemplate.objects.count() == 1
+
+
+def test_a_sqlite_sandbox_refuses_sessions(runner):  # noqa: F811
+    from modules.environments.exceptions import ValidationError as Refused
+    from modules.execution import commands as executions
+
+    user, who = student()
+    ref = commands.open_sandbox(who, offering(), SQLITE)
+    provision(ref)
+
+    with pytest.raises(Refused):
+        executions.open_session(who, ref.uuid, 1)
 
 
 def test_the_database_keeps_the_engine_consistent_with_the_kind():
@@ -120,4 +149,3 @@ def test_a_sqlite_sandbox_is_built_in_the_sqlite_runner(runner):  # noqa: F811
 
     assert queries.get(who, ref.uuid).status == "ready"
     assert runner.ready(gen.db_name, 1)
-    assert SCRIPT  # шаблон песочницы системный и пустой, скрипт автора здесь не участвует

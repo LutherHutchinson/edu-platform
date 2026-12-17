@@ -141,6 +141,13 @@ def _is_text(value):
 
 def ensure(actor, owner, offering, kind, scope, template):
     """Среда владельца по ключу: первая попытка создаёт её, повтор и гонка возвращают ту же."""
+    if kind == SANDBOX:
+        # шаблон песочницы выбирает сервер, поэтому с произвольным шаблоном её не открыть
+        raise ValidationError("песочницу открывает open_sandbox")
+    return _ensure(actor, owner, offering, kind, scope, template)
+
+
+def _ensure(actor, owner, offering, kind, scope, template):
     if actor.user_uuid is None or actor.user_uuid != owner:
         raise Forbidden("only the owner may open an environment")
     _check_scope(kind, scope)
@@ -162,25 +169,25 @@ def ensure(actor, owner, offering, kind, scope, template):
 
 def open_sandbox(actor, offering, engine):
     """Песочница студента на выбранной СУБД; шаблон и версию выбирает сервер, а не студент."""
+    if actor.user_uuid is None:
+        raise Forbidden("only the owner may open an environment")
     if type(engine) is not str or engine not in PROVISIONED_ENGINES:
         raise ValidationError("этот движок не поддерживается")
-    return ensure(actor, actor.user_uuid, offering, SANDBOX, None, _sandbox_template(engine).uuid)
+    with transaction.atomic():
+        tpl = _sandbox_template(engine)
+        return _ensure(actor, actor.user_uuid, offering, SANDBOX, None, tpl.uuid)
 
 
 def _sandbox_template(engine):
-    """Системный пустой шаблон закреплённой версии: один на движок, создаётся при первом обращении."""
+    """Пустой шаблон закреплённой версии: один на движок, ищется по контрольной сумме, как у авторских."""
     version = ENGINE_VERSIONS[engine]
-    found = EnvironmentTemplate.objects.filter(
-        engine=engine, engine_version=version, init_script=SANDBOX_SCRIPT, title=SANDBOX_TITLE
-    ).first()
+    checksum = _digest(SANDBOX_SCRIPT)
+    _lock_template(f"{engine}:{version}:{checksum}")
+    found = EnvironmentTemplate.objects.filter(engine=engine, engine_version=version, checksum=checksum).first()
     if found:
         return found
     return EnvironmentTemplate.objects.create(
-        engine=engine,
-        engine_version=version,
-        init_script=SANDBOX_SCRIPT,
-        checksum=_digest(SANDBOX_SCRIPT),
-        title=SANDBOX_TITLE,
+        engine=engine, engine_version=version, init_script=SANDBOX_SCRIPT, checksum=checksum, title=SANDBOX_TITLE
     )
 
 

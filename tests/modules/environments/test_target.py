@@ -4,11 +4,11 @@ import dataclasses
 from uuid import uuid4
 
 import pytest
-from env_support import make_template, offering, student
+from env_support import offering, student
 from people import actor, guest
 
 from modules.environments import commands, queries
-from modules.environments.contracts import READY, SANDBOX
+from modules.environments.contracts import READY
 from modules.environments.exceptions import Conflict, NotFound, VersionConflict
 from modules.environments.models import Environment, EnvironmentGeneration
 
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 def ready_env():
     user, a = student()
-    ref = commands.ensure(a, user.uuid, offering(), SANDBOX, None, make_template().uuid)
+    ref = commands.open_sandbox(a, offering(), "postgresql")
     Environment.objects.filter(uuid=ref.uuid).update(status=READY)
     return user, a, ref
 
@@ -55,7 +55,7 @@ def test_foreign_unknown_and_guest_get_the_same_refusal():
 
 def test_not_ready_environment_is_a_conflict():
     user, a = student()
-    ref = commands.ensure(a, user.uuid, offering(), SANDBOX, None, make_template().uuid)
+    ref = commands.open_sandbox(a, offering(), "postgresql")
 
     with pytest.raises(Conflict):
         queries.target(a, ref.uuid, 1)

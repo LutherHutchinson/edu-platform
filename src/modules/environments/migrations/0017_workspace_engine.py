@@ -3,6 +3,14 @@ from django.db import migrations, models
 KEY = ["owner", "offering_uuid", "kind", "scope_uuid"]
 
 
+def refuse_lossy_rollback(apps, schema_editor):
+    """Откат вернёт ключ без движка: две песочницы разных СУБД у одного студента ему уже не подойдут."""
+    Workspace = apps.get_model("environments", "Workspace")
+    pairs = Workspace.objects.filter(kind="sandbox").values("owner_id", "offering_uuid")
+    if pairs.count() != pairs.distinct().count():
+        raise RuntimeError("есть песочницы разных СУБД у одного студента: сначала удалите лишние вручную")
+
+
 class Migration(migrations.Migration):
     dependencies = [("environments", "0016_environment_archived_from")]
     operations = [
@@ -25,4 +33,5 @@ class Migration(migrations.Migration):
                 name="workspace_engine_by_kind",
             ),
         ),
+        migrations.RunPython(migrations.RunPython.noop, refuse_lossy_rollback),
     ]
