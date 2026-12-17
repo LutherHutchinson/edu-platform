@@ -19,7 +19,15 @@ from shared.actor import ActorContext, Role
 
 pytestmark = pytest.mark.django_db
 
-BAD = [None, True, 1, "", " postgresql", "PostgreSQL", "postgresql ", "sqlite", "oracle", b"postgresql", ["postgresql"]]
+
+class Str(str):
+    pass
+
+
+BAD = [
+    None, True, 1, "", " postgresql", "PostgreSQL", "postgresql ", "sqlite", "oracle", b"postgresql", ["postgresql"],
+    "a\x00b", "\ud800", "x" * 200_000, Str("postgresql"), "postgr\u0435sql",
+]  # fmt: skip
 
 
 def open_env(who, off=None, project=None, engine=POSTGRESQL):
@@ -55,7 +63,8 @@ def test_a_substituted_engine_is_refused_and_audited(engine):
         open_env(who, engine=engine)
 
     assert Workspace.objects.count() == 0
-    assert AuditEvent.objects.filter(action="environment.engine_substitution_refused").count() == 1
+    event = AuditEvent.objects.get(action="environment.engine_substitution_refused")
+    assert len(str(event.data)) < 200
 
 
 def test_only_the_owner_signed_in_opens_it():
@@ -134,3 +143,25 @@ def test_the_database_knows_the_project_kind_and_nothing_else():
     Workspace.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="project", scope_uuid=uuid4())
     with pytest.raises(IntegrityError), transaction.atomic():
         Workspace.objects.create(owner_id=user.uuid, offering_uuid=uuid4(), kind="exam", scope_uuid=uuid4())
+
+
+def test_a_failed_project_environment_can_be_reset_but_a_ready_one_cannot():
+    _, who = student()
+    ref = open_env(who)
+
+    Environment.objects.update(status="failed")
+    again = commands.reset(who, ref.uuid, ref.generation, TEMPLATE)
+
+    assert again.generation == ref.generation + 1
+    Environment.objects.update(status="ready")
+    with pytest.raises(ValidationError):
+        commands.reset(who, ref.uuid, again.generation, TEMPLATE)
+
+
+def test_the_idle_list_never_contains_a_project_environment():
+    _, who = student()
+    open_env(who)
+    Environment.objects.update(status="ready", last_activity_at=timezone.now() - timedelta(days=60))
+    service = ActorContext(user_uuid=None, correlation_id=uuid4(), roles=(Role("service"),))
+
+    assert queries.idle(service) == ()
