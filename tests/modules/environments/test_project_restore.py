@@ -9,6 +9,7 @@ from django.db import transaction
 from env_support import make_template, offering, student
 
 from modules.environments import commands, provisioning, queries
+from modules.environments.contracts import TEMPLATE
 from modules.environments.exceptions import Conflict, NotFound, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
 from modules.environments.provisioner import PostgresProvisioner
@@ -97,15 +98,11 @@ def test_the_previous_generation_lives_until_the_new_one_is_ready():
     assert old not in db_names()
 
 
-@pytest.mark.parametrize("damage", ["missing", "size"])
-def test_a_damaged_snapshot_is_refused_before_the_switch(damage, monkeypatch):
+def test_a_missing_snapshot_is_refused_before_the_switch():
     who, ref, snap = with_checkpoint()
     row = Snapshot.objects.get(uuid=snap.uuid)
-    if damage == "missing":
-        with prov.control() as conn:
-            prov._drop_database(conn, row.db_name)
-    else:
-        monkeypatch.setattr(PostgresProvisioner, "size", lambda self, name: row.size + 1)
+    with prov.control() as conn:
+        prov._drop_database(conn, row.db_name)
 
     with pytest.raises(Conflict):
         commands.restore_project(who, ref.uuid, snap.uuid)
@@ -177,3 +174,39 @@ def test_a_frozen_or_busy_environment_is_not_restored():
     with transaction.atomic(), pytest.raises(Conflict):
         commands.restore_project(who, ref.uuid, snap.uuid)
     assert Environment.objects.get().current_generation == 2
+
+
+def test_a_big_project_is_restored_although_the_copy_size_differs_from_the_source():
+    _, who, ref = ready_project()
+    sql(ref, *[f"CREATE TABLE t{i} (id serial PRIMARY KEY, v text, w int)" for i in range(50)])
+    sql(ref, *[f"CREATE INDEX ON t{i} (w)" for i in range(50)], "CREATE TABLE t (id int)")
+    snap = checkpoint(who, ref)
+
+    moved = commands.restore_project(who, ref.uuid, snap.uuid)
+    run_provision(moved, moved.generation)
+
+    assert queries.get(who, ref.uuid).status == "ready"
+
+
+def test_a_late_delivery_for_the_old_generation_does_not_drop_its_database():
+    who, ref, snap = with_checkpoint()
+    old = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=1)
+    commands.restore_project(who, ref.uuid, snap.uuid)
+
+    provisioning.provision(SimpleNamespace(key=f"provision:{old.uuid}"))
+
+    assert old.db_name in db_names()
+
+
+def test_a_project_is_not_reset_to_the_template_after_a_failed_restore(monkeypatch):
+    who, ref, snap = with_checkpoint()
+    moved = commands.restore_project(who, ref.uuid, snap.uuid)
+    gen = EnvironmentGeneration.objects.get(environment__uuid=ref.uuid, number=moved.generation)
+    monkeypatch.setattr(PostgresProvisioner, "restore", lambda self, source, name: 1 / 0)
+    with pytest.raises(Exception):  # noqa: B017, PT011 - сбой сборки нового поколения
+        provisioning.provision(SimpleNamespace(key=f"provision:{gen.uuid}"), attempt=provisioning.MAX_ATTEMPTS)
+
+    with pytest.raises(ValidationError):
+        commands.reset(who, ref.uuid, moved.generation, TEMPLATE)
+
+    assert EnvironmentGeneration.objects.count() == 2

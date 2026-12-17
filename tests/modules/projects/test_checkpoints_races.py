@@ -7,7 +7,7 @@ from project_support import setup
 
 from modules.environments import queries as environments
 from modules.environments.models import Environment
-from modules.projects import commands
+from modules.projects import commands, contracts
 from modules.projects.models import ProjectCheckpoint
 
 pytestmark = [pytest.mark.usefixtures("committed", "clean_cluster")]
@@ -50,3 +50,14 @@ def test_two_tabs_restore_once(round_):
     assert sum(not isinstance(r, Exception) for r in results) == 1
     assert Environment.objects.get().current_generation == 2
     assert environments.find_project(student, project.uuid).generation == 2
+
+
+@pytest.mark.parametrize("round_", range(2))
+def test_two_tabs_at_the_limit_make_one_more_checkpoint_at_most(round_, monkeypatch):
+    student, project = ready()
+    monkeypatch.setattr(contracts, "CHECKPOINT_LIMIT", 1)
+
+    together(lambda: attempt(lambda: commands.create_checkpoint(student, project.uuid, "точка")), 2)
+
+    assert ProjectCheckpoint.objects.count() == 1
+    assert Environment.objects.get().frozen_by is None
