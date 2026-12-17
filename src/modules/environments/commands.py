@@ -292,8 +292,9 @@ def reset(actor, environment, expected_generation, source):
         raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
     # у проекта сброс только после сбоя создания: исправная постоянная БД не стирается
-    if env.workspace.kind == PROJECT and env.status != FAILED:
-        raise ValidationError("исправную среду проекта не сбрасывают")
+    if env.workspace.kind == PROJECT and (env.status != FAILED or env.current_generation > 1):
+        # после первого поколения база проекта может хранить работу студента, вернуть её можно только из точки
+        raise ValidationError("среду проекта не сбрасывают, восстановите её из контрольной точки")
     snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")
@@ -348,13 +349,13 @@ def restore_project(actor, environment, snapshot):
 
 
 def _check_intact(env, snap):
-    """База снимка есть в кластере и её размер не изменился; иначе поколение не переключаем."""
+    """База снимка есть в кластере; иначе поколение не переключаем."""
+    # размер не сверяем: в снимке записан размер источника, а копия после смены владельца и прав весит иначе
     try:
-        cluster = for_kind(env.workspace.kind, env.engine, snap.generation)
-        intact = cluster.exists(snap.db_name) and cluster.size(snap.db_name) == snap.size
+        present = for_kind(env.workspace.kind, env.engine, snap.generation).exists(snap.db_name)
     except psycopg.Error as err:
         raise Unavailable("cluster is not available") from err
-    if not intact:
+    if not present:
         raise Conflict("snapshot is damaged")
 
 

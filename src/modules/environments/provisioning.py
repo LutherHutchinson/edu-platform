@@ -86,7 +86,9 @@ def _open(gen):
     ):
         _retire_older(gen)
         return "ready"
-    _cluster(gen).drop(gen.db_name)
+    # база проекта могла остаться последней рабочей: прежние поколения убирает _retire_older после ready нового
+    if gen.environment.workspace.kind != PROJECT:
+        _cluster(gen).drop(gen.db_name)
     return "stale"
 
 
