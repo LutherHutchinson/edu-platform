@@ -137,3 +137,78 @@ def test_the_page_lists_the_releases_of_the_course_newest_first(client, course):
     text = get(client, url(course)).content.decode()
 
     assert text.index("Релиз 2") < text.index("Релиз 1")
+
+
+@pytest.mark.parametrize("value", ["<b>x</b>", "1 2", "999999999999", "-1", "abc"])
+def test_the_result_marks_in_the_address_show_only_a_short_number(client, course, value):
+    for mark in ("published", "exists"):
+        text = get(client, f"{url(course)}?{mark}={value}").content.decode()
+
+        assert 'role="status"' not in text and "<b>x</b>" not in text
+
+
+def test_a_failure_of_a_neighbour_module_is_shown_on_the_page_not_as_a_missing_account(client, course, monkeypatch):
+    from modules.storage.exceptions import ValidationError as StorageRefusal
+
+    def refuse(*args, **kwargs):
+        raise StorageRefusal("файл слишком большой")
+
+    monkeypatch.setattr("workflows.packaging.publish", refuse)
+
+    done = send(client, course, package())
+
+    assert done.status_code == 422 and "файл слишком большой" in done.content.decode()
+
+
+def test_rate_limiting_is_shown_as_a_wait_message(client, course, monkeypatch):
+    from shared.errors import RateLimited
+
+    def limited(*args, **kwargs):
+        raise RateLimited("slow down")
+
+    monkeypatch.setattr("workflows.packaging.publish", limited)
+
+    assert send(client, course, package()).status_code == 429
+
+
+def test_the_archive_is_read_with_a_hard_cap(client, course):
+    seen = []
+
+    class Spy:
+        def read(self, size=-1):
+            seen.append(size)
+            return b"x"
+
+    from workflows import packaging
+
+    packaging.read(Spy())
+
+    assert seen == [contracts.MAX_ARCHIVE + 1]
+
+
+def test_an_admin_without_the_content_role_is_refused(course):
+    admin = signed_in(actor("admin", user=make_user().uuid))
+
+    assert get(admin, url(course)).status_code == 403
+    assert send(admin, course, package()).status_code == 403
+
+
+def test_an_unknown_course_is_not_found(client):
+    from uuid import uuid4
+
+    assert get(client, f"/materials/courses/{uuid4()}/package").status_code == 404
+
+
+def test_a_message_from_another_module_is_escaped(client, course, monkeypatch):
+    from modules.content_management.contracts import PackageError, PackageReport
+    from modules.content_management.exceptions import PackageRejected
+
+    def refuse(*args, **kwargs):
+        error = PackageError("manifest.yaml", "owner_refused", "<script>alert(1)</script>")
+        raise PackageRejected(PackageReport(False, (error,), 1, {}, "0" * 64))
+
+    monkeypatch.setattr("workflows.packaging.publish", refuse)
+
+    text = send(client, course, package()).content.decode()
+
+    assert "<script>alert(1)</script>" not in text and "&lt;script&gt;" in text

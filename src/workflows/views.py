@@ -524,7 +524,11 @@ def materials_package(request, course):
                     extra, status = packaging.report(err), 422
                 except packaging.Conflict:
                     extra, status = {"error": "Номер релиза должен быть выше последнего опубликованного."}, 409
-        page |= {"published": request.GET.get("published", ""), "exists": request.GET.get("exists", "")}
+                except AppError as err:
+                    if err.code not in PACKAGE_REFUSALS:
+                        raise
+                    extra, status = {"error": f"Пакет не опубликован: {err}"}, PACKAGE_REFUSALS[err.code]
+        page |= {"published": _number(request.GET.get("published")), "exists": _number(request.GET.get("exists"))}
     except AppError as err:
         return _refusal(err)
     return render(request, "workflows/package_form.html", page | extra, status=status)
@@ -663,6 +667,15 @@ def _assignment_form(request, build):
     except AppError as err:
         return _refusal(err)
     return render(request, "workflows/assignment_form.html", page, status=status)
+
+
+# отказы соседних модулей при публикации: показываем на странице, остальное это сбой
+PACKAGE_REFUSALS = {"validation": 422, "conflict": 409, "rate_limited": 429}
+
+
+def _number(value):
+    """Номер релиза из адреса: показываем только короткое число, чужой текст на странице не нужен."""
+    return value if value and value.isascii() and value.isdigit() and len(value) <= 6 else ""
 
 
 def _refusal(err):
