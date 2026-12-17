@@ -3,6 +3,8 @@
 import io
 import re
 import stat
+import struct
+import unicodedata
 import zipfile
 import zlib
 
@@ -12,7 +14,19 @@ from modules.content_management.contracts import KINDS, SCHEMA, PackageError
 
 MANIFEST = "manifest.yaml"
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class _Control:
+    """Управляющие, форматирующие и разделяющие знаки Unicode: Cc, Cf, Zl, Zp."""
+
+    def search(self, text):
+        return any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text)
+
+    def sub(self, repl, text):
+        return "".join(repl if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
+
+
+CONTROL = _Control()
 BINARY = {"attachments"}
 # поля каждого вида: обязательные и необязательные
 FIELDS = {
@@ -51,7 +65,13 @@ class DuplicateKey(yaml.YAMLError):
     pass
 
 
+class MergeKey(yaml.YAMLError):
+    pass
+
+
 def _mapping(loader, node, deep=False):
+    if any(key.tag == "tag:yaml.org,2002:merge" for key, _ in node.value):
+        raise MergeKey("merge key")
     loader.flatten_mapping(node)
     seen = set()
     for key_node, _ in node.value:
@@ -78,9 +98,12 @@ def check(data, limits, engines):
     if len(data) > limits.MAX_ARCHIVE:
         errs.add("archive", "archive_too_large", "архив больше допустимого размера")
         return errs.items, None, {}
+    if _entry_count(data) > limits.MAX_ENTRIES:
+        errs.add("archive", "too_many_entries", "в архиве слишком много записей")
+        return errs.items, None, {}
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, OSError, EOFError):
+    except (zipfile.BadZipFile, OSError, EOFError, ValueError, NotImplementedError, UnicodeDecodeError):
         errs.add("archive", "not_a_zip", "это не zip-архив")
         return errs.items, None, {}
     with zf:
@@ -89,6 +112,14 @@ def check(data, limits, engines):
         return errs.items, None, {}
     release, counts = _manifest(entries, errs, limits, engines)
     return errs.items, release, counts
+
+
+def _entry_count(data):
+    """Число записей из конца архива: каталог не читается, пока число не проверено."""
+    at = data.rfind(b"PK\x05\x06", max(len(data) - 65557, 0))
+    if at < 0 or at + 22 > len(data):
+        return 0
+    return struct.unpack_from("<H", data, at + 10)[0]
 
 
 def _read(zf, limits, errs):
@@ -103,7 +134,7 @@ def _read(zf, limits, errs):
     for info in infos:
         name = info.filename
         shown = _shown(name)
-        folded = name.rstrip("/").casefold()
+        folded = unicodedata.normalize("NFC", name.rstrip("/")).casefold()
         if folded in seen:
             errs.add(shown, "duplicate_name", "повтор имени, в том числе с другим регистром")
             continue
@@ -113,8 +144,13 @@ def _read(zf, limits, errs):
         if info.flag_bits & 0x1:
             errs.add(shown, "encrypted", "зашифрованные записи не принимаются")
             continue
-        if stat.S_ISLNK(info.external_attr >> 16):
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
             errs.add(shown, "symlink", "символические ссылки не принимаются")
+            continue
+        # архиваторы часто не ставят тип файла вовсе, это обычный файл
+        if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+            errs.add(shown, "special_file", "специальные файлы не принимаются")
             continue
         if info.is_dir():
             continue
@@ -151,7 +187,7 @@ def _bytes(zf, info, cap, shown, errs, limits):
     try:
         with zf.open(info) as handle:
             content = handle.read(cap + 1)
-    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError, OSError):
+    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError, OSError, ValueError):
         errs.add(shown, "entry_unreadable", "запись повреждена или сжата неподдерживаемым способом")
         return None
     if len(content) > cap:
@@ -205,6 +241,9 @@ def _parse(raw, errs):
             errs.add(MANIFEST, "manifest_syntax", "в манифесте должен быть один документ")
             return None
         data = yaml.load(text, Loader=_Loader)  # noqa: S506 - свой наследник SafeLoader
+    except MergeKey:
+        errs.add(MANIFEST, "manifest_merge_key", "ключ слияния << не принимается")
+        return None
     except DuplicateKey:
         errs.add(MANIFEST, "manifest_duplicate_key", "повторный ключ в манифесте")
         return None
@@ -249,7 +288,7 @@ class _Check:
     def _head(self, data):
         for key in data:
             if key not in {"schema", "release", *KINDS}:
-                self.err(str(key)[:60], "field_unknown", "неизвестное поле манифеста")
+                self.err(_shown(str(key)), "field_unknown", "неизвестное поле манифеста")
         schema = data.get("schema")
         if "schema" not in data:
             self.err("schema", "field_missing", "нет версии схемы")
@@ -270,7 +309,7 @@ class _Check:
         if not isinstance(items, list):
             self.err(kind, "field_type", "ожидается список")
             return []
-        return [i for i in items if i is not None or self.err(kind, "field_type", "элемент должен быть словарём")]
+        return items
 
     def _item(self, kind, index, item, lists):
         where = f"{kind}[{index}]"
@@ -280,7 +319,7 @@ class _Check:
         required, optional = FIELDS[kind]
         for key in item:
             if key not in required | optional:
-                self.err(f"{where}.{str(key)[:60]}", "field_unknown", "неизвестное поле")
+                self.err(f"{where}.{_shown(str(key))}", "field_unknown", "неизвестное поле")
         for key in sorted(required - item.keys()):
             self.err(f"{where}.{key}", "field_missing", "обязательное поле не задано")
         self._id(kind, where, item)
@@ -351,7 +390,7 @@ class _Check:
         if not isinstance(value, list):
             self.err(f"{where}.attachments", "field_type", "ожидается список идентификаторов")
             return
-        known = {i.get("id") for i in lists["attachments"] if isinstance(i, dict)}
+        known = {i.get("id") for i in lists["attachments"] if isinstance(i, dict) and type(i.get("id")) is str}
         seen = set()
         for pos, ref in enumerate(value):
             path = f"{where}.attachments[{pos}]"
@@ -361,7 +400,8 @@ class _Check:
                 self.err(path, "ref_missing", "такого вложения нет в пакете")
             elif ref in seen:
                 self.err(path, "duplicate_ref", "вложение указано дважды")
-            seen.add(ref)
+            else:
+                seen.add(ref)
 
     def _assignment(self, where, item, lists):
         if "engine" in item:
@@ -377,8 +417,10 @@ class _Check:
         if "template" not in item:
             return
         ref = item["template"]
-        template = next((t for t in lists["templates"] if isinstance(t, dict) and t.get("id") == ref), None)
-        if type(ref) is not str or template is None:
+        template = None
+        if type(ref) is str:
+            template = next((t for t in lists["templates"] if isinstance(t, dict) and t.get("id") == ref), None)
+        if template is None:
             self.err(f"{where}.template", "ref_missing", "такого шаблона базы нет в пакете")
         elif template.get("engine") != item.get("engine"):
             self.err(f"{where}.engine", "engine_mismatch", "движок задания не совпадает с движком шаблона")

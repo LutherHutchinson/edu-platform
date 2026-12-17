@@ -433,3 +433,109 @@ def test_the_engine_list_must_be_a_tuple_of_strings(engines):
         return
     with pytest.raises(ValidationError):
         queries.validate_package(author(), pack(), engines)
+
+
+@pytest.mark.parametrize("bad", [["q"], {"a": 1}, 1.5, True, None])
+def test_an_unhashable_or_odd_id_is_an_error_not_an_exception(bad):
+    attachment = {"id": bad, "name": "slides.pdf", "file": "attachments/slides.pdf"}
+    template = {**MANIFEST["templates"][0], "id": bad}
+    assignment = {**MANIFEST["assignments"][0], "template": bad}
+    lecture = {**MANIFEST["lectures"][0], "attachments": [bad]}
+
+    for manifest in (
+        changed(attachments=[attachment]),
+        changed(templates=[template]),
+        changed(assignments=[assignment]),
+        changed(lectures=[lecture]),
+    ):
+        assert not check(pack(manifest)).ok
+
+
+def test_a_corrupted_archive_never_raises():
+    data = pack()
+    for pos in range(0, len(data), 7):
+        broken = bytearray(data)
+        broken[pos] ^= 0xFF
+        check(bytes(broken))
+
+
+def test_a_name_with_broken_utf8_is_an_error():
+    raw = bytearray(pack(extra={"lectures/AAAA.md": b"x"}))
+    for _ in range(2):
+        at = raw.find(b"AAAA")
+        raw[at : at + 2] = b"\xff\xfe"
+        raw[at + 2 : at + 4] = b"AA"
+    # флаг юникода в обоих заголовках
+    for sig, off in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        pos = raw.rfind(sig)
+        raw[pos + off + 1] |= 0x08
+
+    assert not check(bytes(raw)).ok
+
+
+@pytest.mark.parametrize("char", ["‮", " ", "\u0085", "​", "⁦"])
+def test_invisible_and_direction_characters_are_refused(char):
+    manifest = changed(articles=[{"id": "glossary", "title": f"a{char}b", "file": "articles/glossary.md"}])
+    # без allow_unicode знак пишется экранированием и доходит до проверки, а не сворачивается в пробел
+    raw = yaml.safe_dump(manifest).encode()
+
+    assert not check(pack(raw_manifest=raw)).ok
+    assert "bad_path" in codes(check(pack(extra={f"articles/a{char}b.md": b"x"})))
+
+
+def test_the_report_shows_no_control_characters_of_a_foreign_key():
+    raw = b'schema: 1\nrelease: 1\n"bad\\nkey\\u202e": 1\n'
+
+    report = check(pack(raw_manifest=raw))
+
+    assert report.errors
+    assert all(c.isprintable() for e in report.errors for c in e.path)
+
+
+def test_a_merge_key_is_refused():
+    raw = b"<<: {schema: 1, release: 1}\n"
+
+    assert "manifest_merge_key" in codes(check(pack(raw_manifest=raw)))
+
+
+def test_an_element_index_in_the_path_matches_the_manifest():
+    manifest = changed(articles=[None, {"id": "glossary", "title": "t", "file": "lectures/intro.md"}])
+
+    report = check(pack(manifest))
+
+    assert any("articles[1].file" in e.path for e in report.errors)
+
+
+def test_special_files_are_refused():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("manifest.yaml", yaml.safe_dump(MANIFEST).encode())
+        for name, content in FILES.items():
+            zf.writestr(name, content)
+        fifo = zipfile.ZipInfo("lectures/pipe.md")
+        fifo.external_attr = (stat.S_IFIFO | 0o644) << 16
+        zf.writestr(fifo, "x")
+
+    assert "special_file" in codes(check(buf.getvalue()))
+
+
+def test_names_equal_after_unicode_normalization_collide():
+    nfc, nfd = "articles/é.md", "articles/é.md"
+
+    assert "duplicate_name" in codes(check(pack(extra={nfc: b"x", nfd: b"y"})))
+
+
+def test_a_huge_entry_count_is_refused_before_the_directory_is_read(monkeypatch):
+    data = pack()
+    monkeypatch.setattr(contracts, "MAX_ENTRIES", 3)
+    opened = []
+    real = zipfile.ZipFile
+
+    def spy(*args, **kwargs):
+        opened.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("modules.content_management.package.zipfile.ZipFile", spy)
+
+    assert "too_many_entries" in codes(check(data))
+    assert opened == []
