@@ -4,6 +4,7 @@
 {% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:project' offering %}">← К проекту</a></p>{% endblock %}
 {% block heading %}База проекта · SQL{% endblock %}
 {% block content %}
+<p class="place"><span class="badge mute">Постоянная база</span></p>
 <div class="columns practice">
   <div class="stack-column">
     <section class="panel">
@@ -22,7 +23,7 @@
             </p>
             <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>
           </form>
-          <div id="result" aria-live="polite"></div>
+          <div id="result" aria-live="polite" data-gone="Проект больше недоступен. Скопируйте запрос и обновите страницу." data-offline="Нет связи с платформой, запрос мог выполниться. Нажмите «Выполнить» ещё раз, не обновляя страницу и не меняя запрос: второй раз он не запустится."></div>
         {% elif database == "missing" %}
           <p role="status">База проекта ещё не открыта. Откройте её на странице проекта.</p>
         {% elif database == "preparing" %}
@@ -39,8 +40,8 @@
     <section class="panel">
       <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01"/></svg><h2>О базе</h2></header>
       <div class="panel-body">
-        <p class="hint">Изменения сохраняются в базе проекта. Без сессии каждый запрос выполняется отдельно. Текст запроса на платформе не сохраняется.</p>
-        <p class="hint">Перед рискованными изменениями создайте контрольную точку. С незавершённой транзакцией создать точку и сдать этап нельзя.</p>
+        <p class="hint">Изменения сохраняются в базе проекта. Без сессии каждый запрос выполняется отдельно. Страница не запоминает текст запроса: после обновления он пропадёт.</p>
+        <p class="hint">Предел размера базы {{ quota_mb }} МБ. В базе больше предела запросы не выполняются, вернуть её можно только из контрольной точки, поэтому создавайте точки заранее. С незавершённой транзакцией создать точку и сдать этап нельзя.</p>
       </div>
     </section>
   </aside>

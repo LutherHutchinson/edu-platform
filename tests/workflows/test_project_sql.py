@@ -108,28 +108,34 @@ def test_a_withdrawn_owner_loses_the_page_and_the_runs(ready):
     assert get(ready.client, ready.url(f"/sql/result/{job.uuid}")).status_code == 404
     assert ready.run("SELECT 1").status_code == 404
     assert post(ready.client, ready.url("/sql/session")).status_code == 404
+    assert post(ready.client, ready.url("/sql/session/close"), {"session": str(uuid4())}).status_code == 404
     assert ExecutionJob.objects.count() == 1 and SQLSession.objects.count() == 0
 
 
 def test_another_student_with_a_project_does_not_see_the_result_or_use_the_session(ready):
     other = enroll(ready.offering, ready.teacher)
-    commands.open_project(other, ready.offering.uuid)
+    project = commands.open_project(other, ready.offering.uuid)
+    env = commands.open_environment(other, project.uuid, "postgresql")
+    run_provision(env, env.generation)
     client = signed_in(other)
     sid = ready.begin()
     ready.text("SELECT 'private-value'")
     job = ExecutionJob.objects.get()
 
     assert get(client, ready.url(f"/sql/result/{job.uuid}")).status_code == 404
+    assert ready.run("SELECT 1", client, session=sid).status_code == 404
     assert post(client, ready.url("/sql/session/close"), {"session": sid}).status_code == 404
-    assert SQLSession.objects.get().status == "open"
+    assert SQLSession.objects.get().status == "open" and ExecutionJob.objects.count() == 1
 
 
 def test_a_visitor_is_sent_to_sign_in(stage):
     page = get(signed_in(), stage.url("/sql"))
-    piece = post(signed_in(), stage.url("/sql/run"), {"sql": "SELECT 1"})
+    pieces = [post(signed_in(), stage.url(tail)) for tail in ("/sql/run", "/sql/session", "/sql/session/close")]
+    pieces.append(get(signed_in(), stage.url(f"/sql/result/{uuid4()}")))
 
     assert page.status_code == 302 and "login" in page["Location"]
-    assert piece.status_code == 204 and "login" in piece["HX-Redirect"]
+    for piece in pieces:
+        assert piece.status_code == 204 and "login" in piece["HX-Redirect"]
 
 
 def test_without_a_project_there_is_no_page(stage):
@@ -215,17 +221,59 @@ def test_the_same_form_runs_once(ready):
     ready.text("INSERT INTO shop VALUES (1)", key=key)
     other = ready.text("INSERT INTO shop VALUES (2)", key=key)
 
-    assert "Страница устарела" in other
+    assert "ещё раз" in other and 'id="key"' in other
     assert "Строк: 1" in ready.text("SELECT * FROM shop")
 
 
 # Q7
-def test_the_quota_of_the_database_is_kept(ready, settings):
+def test_the_quota_of_the_database_is_kept_and_the_way_out_is_named(ready, settings):
+    quota = settings.LEARNING_DB_QUOTA
     settings.LEARNING_DB_QUOTA = 1024 * 1024
+    page = get(ready.client, ready.url("/sql")).content.decode()
 
     html = ready.text("CREATE TABLE big AS SELECT 1 AS id")
 
-    assert 'role="alert"' in html and "запрос не выполнен" in html
+    assert "1 МБ" in page
+    assert 'role="alert"' in html and "запрос не выполнен" in html and "контрольной точки" in html
+    settings.LEARNING_DB_QUOTA = quota
+    assert "does not exist" in ready.text("SELECT * FROM big")
+
+
+def test_a_long_query_is_polled_until_its_result(ready, settings):
+    settings.EXECUTION = {**settings.EXECUTION, "wait_ms": 1}
+
+    html = ready.text("SELECT 'slow-value' FROM pg_sleep(0.5)")
+    poll = re.search(r'hx-get="([^"]+)" hx-trigger="every 1s"', html).group(1)
+    deadline = time.monotonic() + 10
+    while "slow-value" not in (html := get(ready.client, poll).content.decode()):
+        assert time.monotonic() < deadline, html
+        time.sleep(0.1)
+
+    assert poll.startswith(ready.url("/sql/result/")) and "every 1s" not in html
+
+
+def test_a_dead_runner_is_not_blamed_on_the_query(ready, settings):
+    sid = ready.begin()
+    settings.RUNNER_URL = "http://127.0.0.1:9"
+
+    ran = ready.text("SELECT 1")
+    closed = post(ready.client, ready.url("/sql/session/close"), {"session": sid}).content.decode()
+
+    assert "Это не ошибка в запросе" in ran and 'id="key"' in ran
+    assert SESSION.search(closed).group(1) == sid and "Закончить сессию" in closed
+
+
+def test_a_broken_key_is_refused_not_a_crash(ready):
+    for key in ("", "a\x00", "k" * 5000):
+        assert 'role="alert"' in ready.text("SELECT 1", key=key)
+    assert ExecutionJob.objects.count() == 0
+
+
+def test_the_page_does_not_promise_that_the_query_is_not_stored(ready):
+    ready.text("SELECT 'kept'")
+
+    assert ExecutionJob.objects.get().sql == "SELECT 'kept'"
+    assert "на платформе не сохраняется" not in get(ready.client, ready.url("/sql")).content.decode()
 
 
 # Q8

@@ -32,6 +32,7 @@ def page(actor, offering):
         "generation": env and env.generation,
         "session": session,
         "session_ttl": settings.EXECUTION["session_ttl"],
+        "quota_mb": settings.LEARNING_DB_QUOTA // 1024**2,
         "run_key": uuid4(),
     }
 
