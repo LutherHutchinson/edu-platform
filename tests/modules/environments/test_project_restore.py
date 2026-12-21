@@ -101,8 +101,7 @@ def test_the_previous_generation_lives_until_the_new_one_is_ready():
 def test_a_missing_snapshot_is_refused_before_the_switch():
     who, ref, snap = with_checkpoint()
     row = Snapshot.objects.get(uuid=snap.uuid)
-    with prov.control() as conn:
-        prov._drop_database(conn, row.db_name)
+    prov.drop(row.db_name)
 
     with pytest.raises(Conflict):
         commands.restore_project(who, ref.uuid, snap.uuid)
