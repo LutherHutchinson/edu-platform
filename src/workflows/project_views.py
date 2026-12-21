@@ -2,10 +2,11 @@
 
 from dataclasses import replace
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 from modules.identity import queries as accounts
 from modules.projects import commands, queries
 from shared.errors import AppError, ValidationError
-from workflows import course_project, project_review
+from workflows import course_project, practice, project_review, project_sql
 
 STUDENT_PAGE = "workflows/project.html"
 TEACHER_LIST = "workflows/project_teaching.html"
@@ -33,6 +34,22 @@ CHECKPOINT_BUSY = "Нельзя создать точку: база занята
 RESTORE_BUSY = "Нельзя восстановить: база занята, готовится или заморожена."
 SUBMIT_BUSY = "Нельзя сдать этап: база занята или этап уже закрыт."
 STAGE_TAKEN = "Этап с таким порядком уже есть."
+SQL_RESULT = "workflows/project_sql_result.html"
+SQL_SESSION = "workflows/project_session.html"
+SQL_REFUSALS = {
+    "validation": "Не получилось выполнить действие, проверьте запрос.",
+    "conflict": "База проекта занята или ещё не готова. Обновите страницу.",
+    "version_conflict": "База проекта сменилась после восстановления, запрос не выполнен. Обновите страницу.",
+    "session_gone": "Сессия закрыта, незавершённая транзакция отменена. Запрос не выполнен.",
+    "rate_limited": "Сейчас выполняется слишком много запросов. Попробуйте через несколько секунд.",
+    "idempotency_mismatch": "Страница устарела. Обновите её и запустите запрос ещё раз.",
+}
+SESSION_REFUSALS = {
+    "conflict": "В сессии ещё выполняется запрос или база занята. Обновите страницу.",
+    "version_conflict": "База проекта сменилась после восстановления. Обновите страницу.",
+    "rate_limited": "Свободных сессий сейчас нет, попробуйте позже. Запросы без сессии работают.",
+}
+SERVER_TROUBLE = "Учебный сервер сейчас не отвечает. Попробуйте позже."
 
 
 def _actor(request):
@@ -167,6 +184,89 @@ def project_submit(request, offering, stage):
         commands.submit_stage(actor, _own(actor, offering).uuid, stage, note)
 
     return _student(request, offering, act, {"stage": str(stage), "note": note}, SUBMIT_BUSY)
+
+
+@require_GET
+def project_sql_page(request, offering):
+    return _page(request, "workflows/project_sql.html", lambda actor: project_sql.page(actor, offering))
+
+
+def _fragment(request, template, build, refused):
+    """Кусок страницы для htmx: отказ приходит обычным ответом, ответы 4xx он не вставляет."""
+    try:
+        context = build(_actor(request))
+    except AppError as err:
+        if err.code == "unauthenticated":
+            # обычный редирект вставил бы страницу входа внутрь блока
+            return HttpResponse(status=204, headers={"HX-Redirect": reverse("identity:login")})
+        if err.code in ("not_found", "forbidden"):
+            raise Http404 from err
+        context = refused(err)
+    return render(request, template, context)
+
+
+def _generation(request):
+    value = request.POST.get("generation", "")
+    # int() падает на тысячах цифр
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 9 else None
+
+
+def _sql_outcome(offering, ref):
+    url = reverse("workflows:project_sql_result", args=[offering, ref.uuid])
+    return {"execution": ref, "result_url": url, "rows": practice.table(ref) if ref.result else ()}
+
+
+@require_POST
+def project_sql_run(request, offering):
+    sql = request.POST.get("sql", "").replace("\r\n", "\n")
+    key, session = request.POST.get("key", ""), request.POST.get("session") or None
+    # новый ключ нужен форме и после отказа
+    fresh = {"key": uuid4(), "offering": offering}
+
+    def build(actor):
+        if not sql.strip():
+            return fresh | {"error": "Введите запрос"}
+        ref = project_sql.run_sql(actor, offering, _generation(request), sql, key, session)
+        return fresh | _sql_outcome(offering, ref)
+
+    def refused(err):
+        error = SQL_REFUSALS.get(err.code, SERVER_TROUBLE)
+        return fresh | {"error": error, "session_closed": err.code == "session_gone"}
+
+    return _fragment(request, SQL_RESULT, build, refused)
+
+
+@require_GET
+def project_sql_result(request, offering, execution):
+    def build(actor):
+        return _sql_outcome(offering, project_sql.result(actor, offering, execution))
+
+    return _fragment(request, SQL_RESULT, build, lambda err: {"error": SERVER_TROUBLE})
+
+
+@require_POST
+def project_sql_session(request, offering):
+    return _session(request, offering, lambda actor: project_sql.open_session(actor, offering))
+
+
+@require_POST
+def project_sql_session_close(request, offering):
+    session = request.POST.get("session", "")
+
+    def close(actor):
+        project_sql.close_session(actor, offering, session)
+
+    # после отказа сессия может быть ещё открыта, кнопка закрытия остаётся
+    return _session(request, offering, close, keep={"uuid": session})
+
+
+def _session(request, offering, act, keep=None):
+    common = {"offering": offering, "session_ttl": settings.EXECUTION["session_ttl"]}
+
+    def refused(err):
+        return common | {"session": keep, "error": SESSION_REFUSALS.get(err.code, SERVER_TROUBLE)}
+
+    return _fragment(request, SQL_SESSION, lambda actor: common | {"session": act(actor)}, refused)
 
 
 def _teacher(request, offering, act, form=None, project=None, conflict=None):

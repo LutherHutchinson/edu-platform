@@ -96,6 +96,7 @@
 | choose_topic(project, topic) | владелец проекта | выбор темы своего потока до подтверждения | forbidden, validation, not_found, conflict | WORK-FR-011 |
 | confirm_topic(project) | преподаватель из области студента | подтверждает выбранную тему; повтор безвреден | forbidden, validation, not_found | WORK-FR-011 |
 | assign_context(project, context, reason) | преподаватель из области студента | контекст apk или digital_services, причина обязательна, строка истории и событие аудита | forbidden, validation, not_found | WORK-FR-011 |
+| hold_project(project) | владелец проекта с активным зачислением | держит проект до конца транзакции вызывающего: параллельное начало SQL-сессии из двух вкладок даёт одну сессию | forbidden, validation, not_found | WORK-FR-011 |
 | open_environment(project, engine) | владелец проекта с активным зачислением | постоянная среда проекта через environments; подмена движка отклоняется | forbidden, validation, not_found | WORK-FR-011 |
 | create_checkpoint(project, label) | владелец проекта с активным зачислением | контрольная точка: заморозка среды, снимок, разморозка; не больше 10 точек на проект | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
 | restore_checkpoint(project, checkpoint) | владелец проекта с активным зачислением | новое поколение среды из точки; повреждённая точка отклоняется до переключения | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |

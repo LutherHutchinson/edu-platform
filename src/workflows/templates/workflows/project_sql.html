@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}SQL · Курсовой проект{% endblock %}
+{% block crumbs %}<p class="crumbs"><a href="{% url 'workflows:project' offering %}">← К проекту</a></p>{% endblock %}
+{% block heading %}База проекта · SQL{% endblock %}
+{% block content %}
+<div class="columns practice">
+  <div class="stack-column">
+    <section class="panel">
+      <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><h2>Запрос</h2></header>
+      <div class="panel-body" id="workspace">
+        {% if database == "ready" %}
+          <form id="solution" class="editor" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="key" value="{{ run_key }}" id="key">
+            <input type="hidden" name="generation" value="{{ generation }}">
+            <label for="sql">SQL-запрос, PostgreSQL {{ version }}</label>
+            <textarea id="sql" name="sql" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            {% include "workflows/project_session.html" %}
+            <p class="actions" hx-include="#solution" hx-sync="this:drop">
+              <button type="button" class="soft" hx-post="{% url 'workflows:project_sql_run' offering %}" hx-target="#result" hx-disabled-elt="this"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Выполнить</button>
+            </p>
+            <noscript><p>Чтобы выполнять запросы, включите JavaScript.</p></noscript>
+          </form>
+          <div id="result" aria-live="polite"></div>
+        {% elif database == "missing" %}
+          <p role="status">База проекта ещё не открыта. Откройте её на странице проекта.</p>
+        {% elif database == "preparing" %}
+          <p role="status">База проекта готовится. Обновите страницу через несколько секунд.</p>
+        {% elif database == "busy" %}
+          <p role="status">База проекта сейчас занята: создаётся точка или сдаётся этап. Обновите страницу через несколько секунд.</p>
+        {% else %}
+          <p role="alert">База проекта сейчас недоступна. Попробуйте позже.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+  <aside>
+    <section class="panel">
+      <header class="panel-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01"/></svg><h2>О базе</h2></header>
+      <div class="panel-body">
+        <p class="hint">Изменения сохраняются в базе проекта. Без сессии каждый запрос выполняется отдельно. Текст запроса на платформе не сохраняется.</p>
+        <p class="hint">Перед рискованными изменениями создайте контрольную точку. С незавершённой транзакцией создать точку и сдать этап нельзя.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block after %}
+<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyEnabled": false}'>
+<script src="{% static 'js/htmx.min.js' %}" defer></script>
+<script src="{% static 'js/practice.js' %}" defer></script>
+{% endblock %}

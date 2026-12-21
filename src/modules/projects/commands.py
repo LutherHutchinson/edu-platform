@@ -130,6 +130,17 @@ def assign_context(actor, project, context, reason):
     return row.to_ref()
 
 
+def hold_project(actor, project):
+    """Держит свой проект до конца транзакции вызывающего, чтобы вторая вкладка дождалась первой."""
+    checks.uuid(project)
+    if actor.user_uuid is None:
+        raise Forbidden("sign in first")
+    row = Project.objects.select_for_update().filter(uuid=project, user_uuid=actor.user_uuid).first()
+    if row is None:
+        raise NotFound("project is not available")
+    access.student_enrollment(actor, row.offering_uuid)
+
+
 def open_environment(actor, project, engine):
     """Постоянная среда проекта для владельца с активным зачислением."""
     checks.uuid(project)

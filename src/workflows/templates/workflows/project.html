@@ -45,6 +45,11 @@
           <p>PostgreSQL{% if base_version %} {{ base_version }}{% endif %}. Движок и версия закреплены, выбрать другие нельзя.</p>
           {% if base %}
             <p>Состояние: <strong>{{ base }}</strong>. Страница сама не обновляется, обновите её вручную.</p>
+            {% if base_ready %}
+              <form method="get" action="{% url 'workflows:project_sql' offering.uuid %}" class="actions">
+                <button type="submit" class="soft">Открыть SQL</button>
+              </form>
+            {% endif %}
           {% else %}
             <form method="post" action="{% url 'workflows:project_environment' offering.uuid %}" class="actions">
               {% csrf_token %}
