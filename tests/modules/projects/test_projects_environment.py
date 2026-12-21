@@ -71,3 +71,18 @@ def test_an_unknown_project_is_not_available():
 
     with pytest.raises(NotFound):
         commands.open_environment(student, uuid4(), "postgresql")
+
+
+def test_only_the_owner_with_an_active_enrollment_holds_the_project():
+    offering, teacher, student, project = opened()
+
+    commands.hold_project(student, project.uuid)
+
+    for who in (enroll(offering, teacher), teacher, stranger()):
+        with pytest.raises(NotFound):
+            commands.hold_project(who, project.uuid)
+    with pytest.raises(Forbidden):
+        commands.hold_project(guest(), project.uuid)
+    Enrollment.objects.filter(user_id=student.user_uuid).update(status="withdrawn")
+    with pytest.raises(NotFound):
+        commands.hold_project(student, project.uuid)
