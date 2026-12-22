@@ -2366,13 +2366,15 @@ body.special {
   margin: 12px 0 0;
 }
 
-.editor button.quiet {
+.editor button.quiet,
+.project button.quiet {
   background: var(--surf);
   color: var(--tx);
   border-color: var(--bd);
 }
 
-.editor button.soft {
+.editor button.soft,
+.project button.soft {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -2392,6 +2394,28 @@ body.special {
 
 .practice aside form button {
   width: 100%;
+}
+
+.project {
+  margin-top: 18px;
+}
+
+.project h3 {
+  margin: 0;
+}
+
+.project .editor .hint {
+  margin: 8px 0 12px;
+}
+
+.project .actions {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.project .actions label {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 @media (max-width: 900px) {
