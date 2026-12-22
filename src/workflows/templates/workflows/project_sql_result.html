@@ -1,5 +1,5 @@
 {% if session_closed %}{% include "workflows/project_session.html" with oob=True session=None error=None %}{% endif %}
 {% include "workflows/sandbox_result.html" %}
 {% if execution.result.error_code == "quota_exceeded" %}
-  <p class="hint">Пока база больше предела, не выполняется ни один запрос, даже удаление. Если вы в сессии с незавершённой транзакцией, закончите сессию: изменения отменятся. Иначе восстановите базу из контрольной точки, созданной раньше.</p>
+  <p class="hint">Чтобы освободить место, удалите ненужную таблицу командой DROP TABLE. Если открыта незавершённая транзакция, сначала отмените её командой ROLLBACK. Нужные данные можно вернуть только из контрольной точки, созданной раньше.</p>
 {% endif %}

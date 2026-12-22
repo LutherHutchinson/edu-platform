@@ -239,6 +239,20 @@ def test_the_quota_of_the_database_is_kept_and_the_way_out_is_named(ready, setti
     assert "does not exist" in ready.text("SELECT * FROM big")
 
 
+def test_a_full_database_is_freed_by_dropping_a_table(ready, settings):
+    ready.text("CREATE TABLE big AS SELECT 1 AS id")
+    quota = settings.LEARNING_DB_QUOTA
+    settings.LEARNING_DB_QUOTA = 1024 * 1024
+
+    page = get(ready.client, ready.url("/sql")).content.decode()
+    refused, dropped = ready.text("SELECT 1"), ready.text("DROP TABLE big")
+
+    assert "DROP TABLE" in page and "DROP TABLE" in refused
+    assert 'role="alert"' not in dropped
+    settings.LEARNING_DB_QUOTA = quota
+    assert "does not exist" in ready.text("SELECT * FROM big")
+
+
 def test_a_long_query_is_polled_until_its_result(ready, settings):
     settings.EXECUTION = {**settings.EXECUTION, "wait_ms": 1}
 
