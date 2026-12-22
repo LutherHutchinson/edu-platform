@@ -32,6 +32,71 @@ def test_a_database_over_quota_takes_no_sql_and_others_keep_working(serve, make_
     assert rows_of(prov, full, "SELECT id FROM sink") == [(1,)]
 
 
+# DROP не запускает код студента, поэтому вырасти от него база не может
+@pytest.mark.parametrize("sql", ["DROP TABLE sink", "  drop table IF EXISTS sink CASCADE ;\n"])
+def test_a_single_drop_table_works_over_quota(serve, env, prov, sql):
+    data = result(run(serve(), env, sql, limits=OVER))
+
+    assert data["status"] == "succeeded"
+    assert rows_of(prov, env, "SELECT to_regclass('sink') IS NULL") == [(True,)]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DROP TABLE nothing; INSERT INTO sink VALUES (1)",
+        "DROP TABLE IF EXISTS nothing;;INSERT INTO sink VALUES (1);",
+        "ROLLBACK; INSERT INTO sink VALUES (1)",
+        "DROP TABLESPACE nothing",
+        "DROP FUNCTION nothing",
+        "INSERT INTO sink VALUES (1) -- DROP TABLE sink",
+        "-- x\nDROP TABLE IF EXISTS nothing\n; INSERT INTO sink VALUES (1)",
+        "DELETE FROM sink",
+        "VACUUM FULL sink",
+    ],
+)
+def test_nothing_else_works_over_quota(serve, env, prov, sql):
+    assert_refused(result(run(serve(), env, sql, limits=OVER)))
+    assert rows_of(prov, env, "SELECT count(*) FROM sink") == [(0,)]
+
+
+def test_truncate_is_refused_because_its_trigger_can_grow_the_database(serve, env, prov):
+    url = serve()
+    grow = "BEGIN INSERT INTO bulk SELECT repeat('x', 1000) FROM generate_series(1, 4000); RETURN NULL; END"
+    setup = [
+        "CREATE TABLE bulk (pad text)",
+        f"CREATE FUNCTION grow() RETURNS trigger LANGUAGE plpgsql AS $$ {grow} $$",
+        "CREATE TRIGGER grow BEFORE TRUNCATE ON sink EXECUTE FUNCTION grow()",
+    ]
+    for sql in setup:
+        assert result(run(url, env, sql))["status"] == "succeeded"
+
+    assert_refused(result(run(url, env, "TRUNCATE sink", limits=OVER)))
+    assert rows_of(prov, env, "SELECT count(*) FROM bulk") == [(0,)]
+
+
+def test_a_full_transaction_is_left_by_rollback_and_only_then_a_table_is_dropped(serve, env, prov):
+    url = serve()
+    sid, _ = open_session(url, env)
+    in_session(url, env, sid, "BEGIN", limits=WITHIN)
+
+    dropped = result(in_session(url, env, sid, "DROP TABLE sink", limits=OVER))
+    committed = result(in_session(url, env, sid, "COMMIT", limits=OVER))
+    left = result(in_session(url, env, sid, "ROLLBACK", limits=OVER))
+    after = result(in_session(url, env, sid, "DROP TABLE sink", limits=OVER))
+
+    assert_refused(dropped)
+    assert_refused(committed)
+    assert left["status"] == after["status"] == "succeeded"
+    assert rows_of(prov, env, "SELECT to_regclass('sink') IS NULL") == [(True,)]
+
+
+def test_the_refusal_names_the_way_out(serve, env):
+    message = result(run(serve(), env, "SELECT 1", limits=OVER))["error"]["message"]
+
+    assert "DROP TABLE" in message and "ROLLBACK" in message
+
+
 @pytest.mark.parametrize("limits", [WITHIN, LIMITS])
 def test_within_quota_or_without_one_the_query_runs(serve, env, limits):
     assert result(run(serve(), env, "SELECT 1", limits=limits))["status"] == "succeeded"
