@@ -188,7 +188,7 @@ class Executor:
             return None
         message = (
             f"База занимает {_mb(size)} МБ, квота {_mb(quota)} МБ: "
-            "сейчас работают только отдельные команды DROP TABLE и ROLLBACK"
+            "сейчас работают только ROLLBACK и, вне транзакции, DROP TABLE, каждая отдельным запросом без комментариев"
         )
         return "sql_error", {"code": "quota_exceeded", "message": message}, None, True
 

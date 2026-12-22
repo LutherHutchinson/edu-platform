@@ -8,7 +8,7 @@ from modules.courses import queries as courses
 from modules.environments import queries as environments
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
 from modules.projects import queries
-from shared.errors import ValidationError
+from shared.errors import NotFound, ValidationError
 
 CONTEXT_TITLES = {"apk": "АПК", "digital_services": "Цифровые сервисы"}
 BASE_TITLES = {READY: "Готова", PROVISIONING: "Готовится", RESETTING: "Готовится", FAILED: "Недоступна"}
@@ -46,6 +46,8 @@ def refuse_substitution(actor, project, form):
     fields = [name for name in SERVER_FIELDS if name in form]
     if not fields:
         return
+    if courses.enrollment_of(actor, actor.user_uuid, project.offering) is None:
+        raise NotFound("project is not available")
     with transaction.atomic():
         action = "project.environment_substitution_refused"
         audit.record(actor, action, ObjectRef(PROJECT, project.uuid), "refused", {"fields": fields})

@@ -52,6 +52,7 @@ def test_a_single_drop_table_works_over_quota(serve, env, prov, sql):
         "INSERT INTO sink VALUES (1) -- DROP TABLE sink",
         "-- x\nDROP TABLE IF EXISTS nothing\n; INSERT INTO sink VALUES (1)",
         "DELETE FROM sink",
+        'DROP TABLE IF EXISTS "a;b"',
         "VACUUM FULL sink",
     ],
 )
@@ -89,6 +90,34 @@ def test_a_full_transaction_is_left_by_rollback_and_only_then_a_table_is_dropped
     assert_refused(committed)
     assert left["status"] == after["status"] == "succeeded"
     assert rows_of(prov, env, "SELECT to_regclass('sink') IS NULL") == [(True,)]
+
+
+@pytest.mark.parametrize("leave", ["ROLLBACK AND CHAIN", "ROLLBACK TO SAVEPOINT s"])
+def test_a_table_is_not_dropped_while_the_transaction_goes_on(serve, env, leave):
+    url = serve()
+    sid, _ = open_session(url, env)
+    in_session(url, env, sid, "BEGIN; SAVEPOINT s; SELECT 1/0", limits=WITHIN)
+
+    broken = result(in_session(url, env, sid, "DROP TABLE sink", limits=OVER))
+    left = result(in_session(url, env, sid, leave, limits=OVER))
+    dropped = result(in_session(url, env, sid, "DROP TABLE sink", limits=OVER))
+
+    assert left["status"] == "succeeded"
+    assert_refused(broken)
+    assert_refused(dropped)
+
+
+def test_after_the_drop_the_same_quota_lets_queries_run(serve, env, prov):
+    url = serve()
+    size = rows_of(prov, env, "SELECT pg_database_size(current_database())")[0][0]
+    limits = {**LIMITS, "max_db_bytes": size + 2_000_000}
+    run(url, env, GROW, limits=limits)
+
+    refused = result(run(url, env, "SELECT 1", limits=limits))
+    result(run(url, env, "DROP TABLE bulk", limits=limits))
+
+    assert_refused(refused)
+    assert result(run(url, env, "SELECT 1", limits=limits))["status"] == "succeeded"
 
 
 def test_the_refusal_names_the_way_out(serve, env):
