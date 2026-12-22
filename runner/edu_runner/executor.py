@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import logging
 import math
+import re
 import select
 import threading
 from collections import OrderedDict
@@ -27,6 +28,9 @@ COPY_STATUSES = (pq.ExecStatus.COPY_IN, pq.ExecStatus.COPY_OUT, pq.ExecStatus.CO
 COPY_REFUSED = {"code": "0A000", "message": "COPY is not supported"}
 # имена с pg_catalog: студент может подменить search_path и завести свои функции
 DB_SIZE = "SELECT pg_catalog.pg_database_size(pg_catalog.current_database())"
+# TRUNCATE сюда нельзя: его триггер может дописать данные
+DROP_TABLE = re.compile(r"\s*DROP\s+TABLE\s", re.IGNORECASE)
+ROLLBACK = re.compile(r"\s*ROLLBACK\b", re.IGNORECASE)
 
 
 class _Run:
@@ -180,9 +184,12 @@ class Executor:
                 size = own.execute(DB_SIZE).fetchone()[0]
         except psycopg.Error:
             return "infra_error", UNAVAILABLE, None, True
-        if size <= quota:
+        if size <= quota or _frees_space(run):
             return None
-        message = f"База занимает {_mb(size)} МБ, квота {_mb(quota)} МБ"
+        message = (
+            f"База занимает {_mb(size)} МБ, квота {_mb(quota)} МБ: "
+            "сейчас работают только ROLLBACK и, вне транзакции, DROP TABLE, каждая отдельным запросом без комментариев"
+        )
         return "sql_error", {"code": "quota_exceeded", "message": message}, None, True
 
     def _go(self, run, conn):
@@ -285,6 +292,18 @@ def _read(conn, sql, limits):
     if code == "" or code.startswith(("08", "57P")):
         return "lost", None, None, out.risky
     return "infra_error" if _server_fault(code) else "sql_error", error, None, out.risky
+
+
+def _frees_space(run):
+    sql = run.req["sql"].rstrip("; \t\r\n")
+    # без точки с запятой внутри это заведомо одна команда
+    if ";" in sql:
+        return False
+    if ROLLBACK.match(sql):
+        return True
+    # внутри транзакции место освободит только COMMIT, а он сверх квоты запрещён
+    idle = not run.session or run.session.conn.info.transaction_status == pq.TransactionStatus.IDLE
+    return idle and DROP_TABLE.match(sql) is not None
 
 
 def _mb(size):

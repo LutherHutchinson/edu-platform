@@ -2,7 +2,7 @@
 {% if error %}
   <p role="alert">{{ error }}</p>
 {% elif execution.status == "accepted" or execution.status == "running" %}
-  <div hx-get="{% url 'workflows:sandbox_result' offering execution.uuid %}" hx-trigger="every 1s" hx-swap="outerHTML">
+  <div hx-get="{{ result_url }}" hx-trigger="every 1s" hx-swap="outerHTML">
     <p role="status">Запрос выполняется</p>
   </div>
 {% elif execution.status == "succeeded" %}
@@ -35,7 +35,7 @@
   {% endif %}
 {% elif execution.status == "unknown" %}
   <p role="alert">Исход запроса неизвестен: связь с учебным сервером прервалась. Повторно он не запускается.</p>
-  <button type="button" class="quiet" hx-get="{% url 'workflows:sandbox_result' offering execution.uuid %}" hx-target="#result">Проверить ещё раз</button>
+  <button type="button" class="quiet" hx-get="{{ result_url }}" hx-target="#result">Проверить ещё раз</button>
 {% else %}
   <p role="alert">Учебный сервер не смог выполнить запрос. Это не ошибка в запросе, попробуйте позже.</p>
 {% endif %}

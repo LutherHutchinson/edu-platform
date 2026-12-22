@@ -1,6 +1,6 @@
 from django.conf import settings
 
-from modules.environments.contracts import CHECK, ENGINE_VERSIONS, POSTGRESQL, PRACTICE, SANDBOX, SQLITE
+from modules.environments.contracts import CHECK, ENGINE_VERSIONS, POSTGRESQL, PRACTICE, PROJECT, SANDBOX, SQLITE
 
 
 class EngineRefused(Exception):
@@ -14,7 +14,7 @@ def resolve(kind, engine, version):
         raise EngineRefused("engine is not allowed")
     if engine == POSTGRESQL and kind == CHECK:
         return settings.CHECK_RUNNER_URL, settings.CHECK_RUNNER_CAPABILITY_KEY
-    if engine == POSTGRESQL and kind in (PRACTICE, SANDBOX):
+    if engine == POSTGRESQL and kind in (PRACTICE, SANDBOX, PROJECT):
         return settings.RUNNER_URL, settings.RUNNER_CAPABILITY_KEY
     # у SQLite проверочная копия это такой же файл на том же runner, отдельного кластера нет
     if engine == SQLITE and kind in (PRACTICE, SANDBOX, CHECK):

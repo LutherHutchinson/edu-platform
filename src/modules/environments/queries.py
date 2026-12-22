@@ -6,6 +6,7 @@ from modules.environments.access import idle_before, owned, require_scheduler
 from modules.environments.contracts import (
     ARCHIVE,
     PRACTICE,
+    PROJECT,
     READY,
     SANDBOX,
     SNAPSHOT_READY,
@@ -41,6 +42,16 @@ def find_sandbox(actor, offering, engine):
         workspace__offering_uuid=offering,
         workspace__kind=SANDBOX,
         workspace__engine=engine,
+    ).first()
+    return env.to_ref() if env else None
+
+
+def find_project(actor, project):
+    """Своя среда проекта или None; ничего не создаёт и не отмечает активность."""
+    if actor.user_uuid is None:
+        raise Forbidden("only the owner may read an environment")
+    env = Environment.objects.filter(
+        workspace__owner_id=actor.user_uuid, workspace__kind=PROJECT, workspace__scope_uuid=project
     ).first()
     return env.to_ref() if env else None
 
