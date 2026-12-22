@@ -32,6 +32,7 @@ def project_page(actor, offering, project):
     topics = queries.list_topics(actor, offering)
     submissions = {s.stage: s for s in queries.list_submissions(actor, project)}
     closed = {c.stage for c in queries.list_closures(actor, project)}
+    saved = {p.stage for p in queries.list_checkpoints(actor, project)}
     return {
         "offering": ref,
         "project": found,
@@ -43,7 +44,7 @@ def project_page(actor, offering, project):
             for c in queries.context_history(actor, project)
         ],
         "stages": [
-            {"stage": s, "submission": submissions.get(s.uuid), "closed": s.uuid in closed}
+            {"stage": s, "submission": submissions.get(s.uuid), "closed": s.uuid in closed, "saved": s.uuid in saved}
             for s in queries.list_stages(actor, offering)
         ],
     }

@@ -55,6 +55,11 @@
       {% endif %}
       {% if row.closed %}
         <p><span class="badge mute">Закрыт</span></p>
+        {% if row.saved %}
+          <p class="hint">Сохранена контрольная точка базы перед закрытием.</p>
+        {% elif not row.submission %}
+          <p class="hint">Контрольная точка не сохранена.</p>
+        {% endif %}
       {% else %}
         <form method="post" action="{% url 'workflows:teaching_stage_close' offering.uuid project.uuid row.stage.uuid %}" class="actions">
           {% csrf_token %}
@@ -64,7 +69,7 @@
     {% empty %}
       <p class="hint">Этапов пока нет</p>
     {% endfor %}
-    <p class="hint">Закрытие этапа не выставляет оценку.</p>
+    <p class="hint">Закрытие этапа не выставляет оценку. Если этап не сдан, платформа сохранит контрольную точку базы студента: закрытие может занять до минуты. Если база занята, этап закроется без точки.</p>
   </div>
 </section>
 {% endblock %}

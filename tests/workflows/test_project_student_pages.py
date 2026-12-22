@@ -13,7 +13,7 @@ from web import get, post, signed_in
 from modules.audit.models import AuditEvent
 from modules.courses.models import Enrollment
 from modules.environments import queries as environments
-from modules.environments.models import Environment, Workspace
+from modules.environments.models import Environment, Snapshot, Workspace
 from modules.projects import commands, queries
 from modules.projects.models import Project, ProjectCheckpoint, StageClosure, StageSubmission
 
@@ -141,6 +141,16 @@ def test_the_environment_form_refuses_and_records_a_substitution(field):
     assert (event.actor_uuid, event.object_uuid, event.data) == (student.user_uuid, project.uuid, {"fields": [field]})
 
 
+def test_a_withdrawn_student_leaves_no_trace_of_a_substitution():
+    offering, _, student, _ = opened()
+    Enrollment.objects.filter(user_id=student.user_uuid).update(status="withdrawn")
+
+    resp = post(signed_in(student), base(offering) + "/environment", {"engine": "sqlite"})
+
+    assert resp.status_code == 404
+    assert not AuditEvent.objects.filter(action="project.environment_substitution_refused").exists()
+
+
 def test_the_environment_form_opens_the_pinned_engine():
     offering, _, student, project = opened()
 
@@ -233,6 +243,20 @@ def test_checkpoints_restore_and_a_stage_submission_through_the_page():
     assert environments.find_project(student, project.uuid).generation == 2
     assert during.status_code == 409 and StageSubmission.objects.count() == 0
     assert "до миграции" in get(client, base(offering)).content.decode()
+
+
+@pytest.mark.usefixtures("clean_cluster")
+def test_a_damaged_point_is_named_and_the_database_stays():
+    offering, _, student, project = opened()
+    ref = commands.open_environment(student, project.uuid, "postgresql")
+    run_provision(ref, ref.generation)
+    point = commands.create_checkpoint(student, project.uuid, "точка")
+    Snapshot.objects.update(checksum="0" * 64)
+
+    resp = post(signed_in(student), base(offering) + f"/checkpoints/{point.uuid}/restore")
+
+    assert resp.status_code == 409 and "повреждена" in resp.content.decode()
+    assert environments.find_project(student, project.uuid).generation == 1
 
 
 @pytest.mark.usefixtures("clean_cluster")

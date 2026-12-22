@@ -20,11 +20,21 @@ from workflows import course_project, practice, project_review, project_sql
 STUDENT_PAGE = "workflows/project.html"
 TEACHER_LIST = "workflows/project_teaching.html"
 TEACHER_CARD = "workflows/project_card.html"
-STATUS = {"validation": 422, "conflict": 409, "session_open": 409, "unavailable": 409, "rate_limited": 429}
+STATUS = {
+    "validation": 422,
+    "conflict": 409,
+    "session_open": 409,
+    "snapshot_damaged": 409,
+    "busy": 409,
+    "unavailable": 409,
+    "rate_limited": 429,
+}
 CONFLICT = "Действие сейчас недоступно. Обновите страницу и попробуйте ещё раз."
 GENERIC = {
     "conflict": CONFLICT,
+    "busy": CONFLICT,
     "session_open": "В базе открыта незавершённая транзакция. Завершите её и повторите.",
+    "snapshot_damaged": "Контрольная точка повреждена, восстановить её нельзя. База проекта не изменилась.",
     "unavailable": "Сервис временно недоступен. Попробуйте позже.",
     "rate_limited": "Слишком много запросов. Попробуйте через несколько секунд.",
 }

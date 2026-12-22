@@ -68,7 +68,7 @@
               <input id="label" name="label" maxlength="100" value="{{ form.label }}">
               <button type="submit" class="soft">Создать точку</button>
             </form>
-            <p class="hint">Пока создаётся точка, база недоступна. Не больше 10 точек на проект.</p>
+            <p class="hint">Пока создаётся точка, база недоступна. Не больше 10 своих точек на проект; точки перед закрытием этапов платформа делает сама.</p>
           {% endif %}
           {% for point in checkpoints %}
             <form method="post" action="{% url 'workflows:project_restore' offering.uuid point.uuid %}" class="actions">

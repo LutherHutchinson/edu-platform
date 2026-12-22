@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from cluster_support import clean_cluster, run_provision  # noqa: F401
 from course_support import enroll, make_offering, make_teacher
 from people import actor, make_user
 from project_support import group_teacher, setup, topic
@@ -153,6 +154,33 @@ def test_a_teacher_closes_a_stage_once_and_the_student_cannot():
     assert first.status_code == again.status_code == 302 and StageClosure.objects.count() == 1
     assert "Закрыт" in get(signed_in(teacher), card(offering, project)).content.decode()
     assert post(signed_in(teacher), card(offering, project) + f"/stages/{uuid4()}/close").status_code == 404
+
+
+def test_the_card_tells_that_a_stage_was_closed_without_a_point():
+    offering, teacher, _, project = opened()
+    stage = commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
+    client = signed_in(teacher)
+    before = get(client, card(offering, project)).content.decode()
+
+    post(client, card(offering, project) + f"/stages/{stage.uuid}/close")
+
+    assert "сохранит контрольную точку" in before
+    assert "Контрольная точка не сохранена" in get(client, card(offering, project)).content.decode()
+
+
+@pytest.mark.usefixtures("clean_cluster")
+def test_the_card_tells_that_a_point_was_saved_before_closing():
+    offering, teacher, student, project = opened()
+    stage = commands.add_stage(teacher, offering.uuid, 1, "Этап", DUE)
+    ref = commands.open_environment(student, project.uuid, "postgresql")
+    run_provision(ref, ref.generation)
+    client = signed_in(teacher)
+
+    post(client, card(offering, project) + f"/stages/{stage.uuid}/close")
+
+    html = get(client, card(offering, project)).content.decode()
+    assert "Сохранена контрольная точка" in html and "не сохранена" not in html
+    assert "Перед закрытием этапа 1" in get(signed_in(student), f"/my/courses/{offering.uuid}/project").content.decode()
 
 
 def test_user_texts_on_the_teacher_pages_are_escaped():
