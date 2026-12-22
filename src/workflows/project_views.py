@@ -152,8 +152,9 @@ def project_topic(request, offering):
 @require_POST
 def project_environment(request, offering):
     def act(actor):
-        # движок и версия задаёт сервер: поля запроса не читаем
-        commands.open_environment(actor, _own(actor, offering).uuid, "postgresql")
+        found = _own(actor, offering)
+        course_project.refuse_substitution(actor, found, request.POST)
+        commands.open_environment(actor, found.uuid, "postgresql")
 
     return _student(request, offering, act)
 

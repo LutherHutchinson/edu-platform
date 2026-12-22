@@ -10,6 +10,7 @@ from people import actor, make_user
 from project_support import setup, topic
 from web import get, post, signed_in
 
+from modules.audit.models import AuditEvent
 from modules.courses.models import Enrollment
 from modules.environments import queries as environments
 from modules.environments.models import Environment, Workspace
@@ -127,10 +128,23 @@ def test_the_context_is_shown_but_cannot_be_changed_from_the_page():
     assert post(signed_in(student), base(offering) + "/context", {"context": "digital_services"}).status_code == 404
 
 
-def test_the_environment_form_ignores_an_engine_from_the_request():
+@pytest.mark.parametrize("field", ["engine", "engine_version", "version", "db", "db_name", "database"])
+def test_the_environment_form_refuses_and_records_a_substitution(field):
     offering, _, student, project = opened()
 
-    resp = post(signed_in(student), base(offering) + "/environment", {"engine": "sqlite", "db": "x"})
+    resp = post(signed_in(student), base(offering) + "/environment", {field: "sqlite\x00"})
+
+    assert resp.status_code == 422
+    assert 'role="alert"' in resp.content.decode() and "sqlite" not in resp.content.decode()
+    assert not Workspace.objects.exists()
+    event = AuditEvent.objects.get(action="project.environment_substitution_refused")
+    assert (event.actor_uuid, event.object_uuid, event.data) == (student.user_uuid, project.uuid, {"fields": [field]})
+
+
+def test_the_environment_form_opens_the_pinned_engine():
+    offering, _, student, project = opened()
+
+    resp = post(signed_in(student), base(offering) + "/environment")
 
     assert resp.status_code == 302
     ws = Workspace.objects.get()

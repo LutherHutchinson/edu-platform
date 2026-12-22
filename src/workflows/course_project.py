@@ -1,12 +1,18 @@
 """Страница курсового проекта студента: данные из projects и environments."""
 
+from django.db import transaction
+
+from modules.audit import commands as audit
+from modules.audit.contracts import PROJECT, ObjectRef
 from modules.courses import queries as courses
 from modules.environments import queries as environments
 from modules.environments.contracts import FAILED, PROVISIONING, READY, RESETTING
 from modules.projects import queries
+from shared.errors import ValidationError
 
 CONTEXT_TITLES = {"apk": "АПК", "digital_services": "Цифровые сервисы"}
 BASE_TITLES = {READY: "Готова", PROVISIONING: "Готовится", RESETTING: "Готовится", FAILED: "Недоступна"}
+SERVER_FIELDS = ("engine", "engine_version", "version", "db", "db_name", "database")
 
 
 def page(actor, offering):
@@ -33,3 +39,14 @@ def page(actor, offering):
         ],
         "checkpoints": queries.list_checkpoints(actor, project.uuid),
     }
+
+
+def refuse_substitution(actor, project, form):
+    """Движок, версию и базу задаёт сервер: их появление в форме это подмена, она отклоняется и пишется в аудит."""
+    fields = [name for name in SERVER_FIELDS if name in form]
+    if not fields:
+        return
+    with transaction.atomic():
+        action = "project.environment_substitution_refused"
+        audit.record(actor, action, ObjectRef(PROJECT, project.uuid), "refused", {"fields": fields})
+    raise ValidationError("Движок, версию и базу проекта задаёт платформа, выбрать другие нельзя.")
