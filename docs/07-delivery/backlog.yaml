@@ -305,6 +305,12 @@ items:
   - WORK-M1A-027
   status: ready
   acceptance: Паспорт WORK-M1B-007 - WORK-FR-005
+- id: WORK-M1B-009
+  title: Файлы в сдаче этапа проекта
+  depends_on:
+  - WORK-M1B-004
+  status: blocked
+  acceptance: WORK-FR-011, файлы сдачи с контрольными суммами; начинать после антивирусной проверки файлов студентов
 - id: WORK-M2-002
   title: Python
   depends_on:
