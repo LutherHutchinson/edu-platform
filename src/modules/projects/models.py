@@ -114,9 +114,17 @@ class ProjectCheckpoint(models.Model):
     size = models.BigIntegerField()
     label = models.CharField(max_length=100)
     actor_uuid = models.UUIDField()
+    # заполнен у точки, сделанной платформой перед закрытием этапа
+    stage = models.ForeignKey(ProjectStage, on_delete=models.PROTECT, null=True, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["project", "stage"], name="projects_closing_checkpoint_once")]
 
     def to_ref(self):
-        return CheckpointRef(self.uuid, self.project.uuid, self.label, self.generation, self.size, self.created_at)
+        stage = self.stage.uuid if self.stage else None
+        return CheckpointRef(
+            self.uuid, self.project.uuid, self.label, self.generation, self.size, self.created_at, stage
+        )  # fmt: skip
 
 
 class StageSubmission(models.Model):
@@ -129,6 +137,7 @@ class StageSubmission(models.Model):
     snapshot_uuid = models.UUIDField(unique=True)
     generation = models.PositiveIntegerField()
     size = models.BigIntegerField()
+    checksum = models.CharField(max_length=64, null=True)
     note = models.CharField(max_length=2000, blank=True)
     actor_uuid = models.UUIDField()
 
@@ -138,7 +147,7 @@ class StageSubmission(models.Model):
     def to_ref(self):
         return SubmissionRef(
             self.uuid, self.project.uuid, self.stage.uuid, self.snapshot_uuid, self.generation, self.size,
-            self.note, self.created_at,
+            self.note, self.created_at, self.checksum,
         )  # fmt: skip
 
 

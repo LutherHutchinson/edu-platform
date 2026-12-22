@@ -1,3 +1,4 @@
+from contextlib import suppress
 from uuid import uuid4
 
 from django.db import IntegrityError, transaction
@@ -18,6 +19,8 @@ from modules.projects.models import (
     StageClosure,
     StageSubmission,
 )
+from shared.actor import ActorContext
+from shared.errors import AppError
 
 
 def open_project(actor, offering):
@@ -164,17 +167,21 @@ def create_checkpoint(actor, project, label):
         environments.freeze(actor, env.uuid, env.generation, token)
         # предел проверяем под заморозкой: вторая вкладка сюда не попадёт, пока не освободится первая
         _check_room(row)
-        snap = environments.snapshot(actor, env.uuid, token)
-        with transaction.atomic():
-            point = ProjectCheckpoint.objects.create(
-                project=row, snapshot_uuid=snap.uuid, generation=snap.generation, size=snap.size,
-                label=label, actor_uuid=actor.user_uuid,
-            )  # fmt: skip
-            data = {"checkpoint_uuid": str(point.uuid), "generation": snap.generation}
-            audit.record(actor, "project.checkpoint_created", ObjectRef(PROJECT, row.uuid), "контрольная точка", data)
+        point = _checkpoint(actor, row, environments.snapshot(actor, env.uuid, token), label)
     finally:
         environments.unfreeze(actor, env.uuid, token)
     return point.to_ref()
+
+
+def _checkpoint(actor, row, snap, label, stage=None):
+    with transaction.atomic():
+        point = ProjectCheckpoint.objects.create(
+            project=row, snapshot_uuid=snap.uuid, generation=snap.generation, size=snap.size,
+            label=label, actor_uuid=actor.user_uuid, stage=stage,
+        )  # fmt: skip
+        data = {"checkpoint_uuid": str(point.uuid), "generation": snap.generation}
+        audit.record(actor, "project.checkpoint_created", ObjectRef(PROJECT, row.uuid), "контрольная точка", data)
+    return point
 
 
 def restore_checkpoint(actor, project, checkpoint):
@@ -214,34 +221,50 @@ def submit_stage(actor, project, stage, note):
         if done is not None:
             return done.to_ref()
         snap = environments.snapshot(actor, env.uuid, token)
-        with transaction.atomic():
-            Project.objects.select_for_update().get(pk=row.pk)
-            _require_open(row, stage_row)
-            try:
-                with transaction.atomic():
-                    sub = StageSubmission.objects.create(
-                        project=row, stage=stage_row, snapshot_uuid=snap.uuid, generation=snap.generation,
-                        size=snap.size, note=note, actor_uuid=actor.user_uuid,
-                    )  # fmt: skip
-            except IntegrityError:
-                # заморозка протухла и вторая вкладка успела раньше
-                return _submission(row, stage_row).to_ref()
-            data = {"stage_uuid": str(stage_row.uuid), "generation": snap.generation}
-            audit.record(actor, "project.stage_submitted", ObjectRef(PROJECT, row.uuid), "сдача этапа", data)
+        sub = _record_submission(actor, row, stage_row, snap, note)
+        if sub is None:
+            raise Conflict("stage is closed")
     finally:
         environments.unfreeze(actor, env.uuid, token)
     return sub.to_ref()
+
+
+def _record_submission(actor, row, stage_row, snap, note):
+    """Сдача из готового снимка; None, если этап закрыли во время копирования."""
+    with transaction.atomic():
+        Project.objects.select_for_update().get(pk=row.pk)
+        if _closed(row, stage_row):
+            # работа студента не пропадает, она остаётся точкой закрытия
+            if not _closing_point(row, stage_row):
+                _checkpoint(actor, row, snap, _closing_label(stage_row), stage_row)
+            return None
+        try:
+            with transaction.atomic():
+                sub = StageSubmission.objects.create(
+                    project=row, stage=stage_row, snapshot_uuid=snap.uuid, generation=snap.generation,
+                    size=snap.size, checksum=snap.checksum, note=note, actor_uuid=actor.user_uuid,
+                )  # fmt: skip
+        except IntegrityError:
+            # заморозка протухла и вторая вкладка успела раньше
+            return _submission(row, stage_row)
+        data = {"stage_uuid": str(stage_row.uuid), "generation": snap.generation}
+        audit.record(actor, "project.stage_submitted", ObjectRef(PROJECT, row.uuid), "сдача этапа", data)
+    return sub
 
 
 def close_stage(actor, project, stage):
     """Закрытие этапа для проекта студента из области преподавателя; оценку не пишет и не меняет."""
     checks.uuid(project)
     checks.uuid(stage)
+    row = access.area_project(actor, project)
+    stage_row = ProjectStage.objects.filter(uuid=stage, offering_uuid=row.offering_uuid).first()
+    if stage_row is None:
+        raise NotFound("stage is not available")
+    if not _closed(row, stage_row) and _submission(row, stage_row) is None:
+        _save_before_closing(actor, row, stage_row)
     with transaction.atomic():
+        # за время копирования студента могли перевести в чужую группу
         row = access.area_project(actor, project, lock=True)
-        stage_row = ProjectStage.objects.filter(uuid=stage, offering_uuid=row.offering_uuid).first()
-        if stage_row is None:
-            raise NotFound("stage is not available")
         found = StageClosure.objects.filter(project=row, stage=stage_row).first()
         if found is None:
             found = StageClosure.objects.create(project=row, stage=stage_row, actor_uuid=actor.user_uuid)
@@ -250,12 +273,57 @@ def close_stage(actor, project, stage):
     return found.to_ref()
 
 
+def _save_before_closing(actor, row, stage_row):
+    """Точка перед закрытием без сдачи; отказ закрытию не мешает, иначе его блокировала бы занятая база студента."""
+    # команды среды разрешены только её владельцу
+    owner = ActorContext(user_uuid=row.user_uuid, correlation_id=actor.correlation_id)
+    env = environments_queries.find_project(owner, row.uuid)
+    if env is None:
+        _skip_checkpoint(actor, row, stage_row, "no_environment")
+        return
+    token = uuid4()
+    try:
+        environments.freeze(owner, env.uuid, env.generation, token)
+        # под заморозкой видно, что успели сделать сдача или вторая вкладка
+        if _closed(row, stage_row) or _submission(row, stage_row) or _closing_point(row, stage_row):
+            return
+        snap = environments.snapshot(owner, env.uuid, token)
+        _checkpoint(actor, row, snap, _closing_label(stage_row), stage_row)
+    except IntegrityError:
+        # заморозка протухла и вторая вкладка сохранила точку раньше
+        return
+    except AppError as err:
+        _skip_checkpoint(actor, row, stage_row, err.code)
+    finally:
+        # заморозку, которую снять не удалось, позже уберёт recover
+        with suppress(AppError):
+            environments.unfreeze(owner, env.uuid, token)
+
+
+def _closing_label(stage_row):
+    return f"Перед закрытием этапа {stage_row.position}"
+
+
+def _closing_point(row, stage_row):
+    return ProjectCheckpoint.objects.filter(project=row, stage=stage_row).exists()
+
+
+def _skip_checkpoint(actor, row, stage_row, reason):
+    with transaction.atomic():
+        data = {"stage_uuid": str(stage_row.uuid), "reason": reason}
+        audit.record(actor, "project.closing_checkpoint_skipped", ObjectRef(PROJECT, row.uuid), "без точки", data)
+
+
 def _submission(row, stage_row):
     return StageSubmission.objects.filter(project=row, stage=stage_row).select_related("project", "stage").first()
 
 
+def _closed(row, stage_row):
+    return StageClosure.objects.filter(project=row, stage=stage_row).exists()
+
+
 def _require_open(row, stage_row):
-    if StageClosure.objects.filter(project=row, stage=stage_row).exists():
+    if _closed(row, stage_row):
         raise Conflict("stage is closed")
 
 
@@ -273,5 +341,6 @@ def _own_project_environment(actor, project):
 
 
 def _check_room(row):
-    if ProjectCheckpoint.objects.filter(project=row).count() >= contracts.CHECKPOINT_LIMIT:
+    # точки перед закрытием этапов сделал не студент, его предел они не занимают
+    if ProjectCheckpoint.objects.filter(project=row, stage=None).count() >= contracts.CHECKPOINT_LIMIT:
         raise Conflict("too many checkpoints")

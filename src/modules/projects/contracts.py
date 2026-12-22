@@ -61,6 +61,8 @@ class CheckpointRef:
     generation: int
     size: int
     created_at: datetime
+    # этап, перед закрытием которого точку сделала платформа
+    stage: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,7 @@ class SubmissionRef:
     size: int
     note: str
     created_at: datetime
+    checksum: str | None = None
 
 
 @dataclass(frozen=True)
