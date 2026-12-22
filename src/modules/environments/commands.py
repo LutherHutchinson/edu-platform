@@ -14,6 +14,7 @@ from modules.audit.contracts import ENVIRONMENT, ENVIRONMENT_TEMPLATE, ObjectRef
 from modules.audit.contracts import PROJECT as PROJECT_OBJECT
 from modules.environments import check_cluster, snapshots
 from modules.environments.access import idle_before, owned, require_scheduler
+from modules.environments.checksums import ChecksumTimeout
 from modules.environments.contracts import (
     ARCHIVE,
     ARCHIVED,
@@ -47,6 +48,7 @@ from modules.environments.exceptions import (
     Forbidden,
     NotFound,
     SessionOpen,
+    SnapshotDamaged,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -330,9 +332,21 @@ def restore_project(actor, environment, snapshot):
     if env.workspace.kind != PROJECT:
         raise ValidationError("восстановление доступно только среде проекта")
     snap = _own_snapshot(actor, snapshot, env)
-    _check_intact(env, snap)
+    # сверка подключается к снимку и не должна совпасть с его копированием для другого восстановления
+    with snapshots.held(f"environment-restore:{env.uuid}"):
+        if not _restorable(env).exists():
+            raise Conflict("environment is busy or frozen")
+        _check_intact(actor, env, snap)
+        return _switch_to(actor, env, snap)
+
+
+def _restorable(env):
+    return Environment.objects.filter(pk=env.pk, status__in=(READY, FAILED), frozen_by=None)
+
+
+def _switch_to(actor, env, snap):
     with transaction.atomic():
-        moved = Environment.objects.filter(pk=env.pk, status__in=(READY, FAILED), frozen_by=None).update(
+        moved = _restorable(env).update(
             current_generation=F("current_generation") + 1,
             status=RESETTING,
             version=F("version") + 1,
@@ -348,15 +362,21 @@ def restore_project(actor, environment, snapshot):
     return env.to_ref()
 
 
-def _check_intact(env, snap):
-    """База снимка есть в кластере; иначе поколение не переключаем."""
+def _check_intact(actor, env, snap):
+    """База снимка есть и совпадает с записанной суммой; иначе поколение не переключаем."""
     # размер не сверяем: в снимке записан размер источника, а копия после смены владельца и прав весит иначе
+    cluster = for_kind(env.workspace.kind, env.engine, snap.generation)
     try:
-        present = for_kind(env.workspace.kind, env.engine, snap.generation).exists(snap.db_name)
-    except psycopg.Error as err:
-        raise Unavailable("cluster is not available") from err
-    if not present:
-        raise Conflict("snapshot is damaged")
+        intact = cluster.exists(snap.db_name)
+        if intact and snap.checksum:
+            intact = cluster.checksum(snap.db_name) == snap.checksum
+    except (psycopg.Error, ChecksumTimeout) as err:
+        raise Unavailable("snapshot is not checked") from err
+    if not intact:
+        with transaction.atomic():
+            data = {"snapshot": str(snap.uuid)}
+            audit.record(actor, "environment.snapshot_damaged", ObjectRef(ENVIRONMENT, env.uuid), "restore", data)
+        raise SnapshotDamaged("snapshot is damaged")
 
 
 def _own_snapshot(actor, snapshot, env):

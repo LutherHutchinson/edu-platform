@@ -8,6 +8,8 @@ from django.conf import settings
 from django.db import DatabaseError, connections
 from psycopg import sql
 
+from modules.environments.checksums import digest
+
 NAME = re.compile(r"(env|snap)_[0-9a-f]{16}")
 FROZEN_SUFFIX = "_frz"
 READY = "environment ready"
@@ -114,6 +116,19 @@ class SnapshotCopier:
         except BaseException:
             self._discard(name)
             raise
+
+    def checksum(self, snap):
+        """Сумма структуры и данных снимка; ChecksumTimeout, если подсчёт не уложился в checksum_s."""
+        check_name(snap)
+        limit = settings.SNAPSHOTS["checksum_s"]
+        with self.control() as conn:
+            self._allow(conn, snap, True)
+        try:
+            with self.control(snap, limit=limit) as conn:
+                return digest(conn, limit)
+        finally:
+            with self.control() as conn:
+                self._allow(conn, snap, False)
 
     def _take(self, source, snap):
         limits = settings.SNAPSHOTS

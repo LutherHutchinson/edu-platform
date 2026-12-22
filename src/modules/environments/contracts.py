@@ -85,6 +85,8 @@ class SnapshotRef:
     generation: int
     size: int
     environment: UUID
+    # пусто у снимков практики и у сделанных без подсчёта
+    checksum: str | None = None
 
 
 @dataclass(frozen=True)

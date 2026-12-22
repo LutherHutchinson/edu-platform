@@ -6,6 +6,7 @@ __all__ = [
     "Forbidden",
     "NotFound",
     "SessionOpen",
+    "SnapshotDamaged",
     "ValidationError",
     "Unavailable",
     "VersionConflict",
@@ -30,3 +31,9 @@ class SessionOpen(Conflict):
     """В базе среды незавершённая транзакция студента: платформа её не трогает."""
 
     code = "session_open"
+
+
+class SnapshotDamaged(Conflict):
+    """Базы снимка нет или её содержимое не совпало с записанной суммой."""
+
+    code = "snapshot_damaged"

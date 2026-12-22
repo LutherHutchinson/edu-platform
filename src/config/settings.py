@@ -204,6 +204,7 @@ SNAPSHOTS = {
     "transfer_s": float(os.environ.get("SNAPSHOT_TRANSFER_S", "60")),
     "queue_s": float(os.environ.get("SNAPSHOT_QUEUE_S", "60")),
     "slots": int(os.environ.get("SNAPSHOT_SLOTS", "2")),
+    "checksum_s": float(os.environ.get("SNAPSHOT_CHECKSUM_S", "20")),
     "abandon_s": float(os.environ.get("SNAPSHOT_ABANDON_S", "600")),
     "hold_s": float(os.environ.get("SNAPSHOT_HOLD_S", "900")),
 }

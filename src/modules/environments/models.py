@@ -161,6 +161,7 @@ class Snapshot(models.Model):
     db_name = models.CharField(max_length=63, unique=True)
     status = models.CharField(max_length=16, default=PREPARING)
     size = models.BigIntegerField(null=True)
+    checksum = models.CharField(max_length=64, null=True)
     # токен заморозки, под которым снимок сделан: по нему повтор находит уже готовый
     token = models.UUIDField()
 
@@ -178,7 +179,7 @@ class Snapshot(models.Model):
         ]
 
     def to_ref(self):
-        return SnapshotRef(self.uuid, self.generation, self.size, self.environment.uuid)
+        return SnapshotRef(self.uuid, self.generation, self.size, self.environment.uuid, self.checksum)
 
 
 class EnvironmentCatalog(models.Model):
