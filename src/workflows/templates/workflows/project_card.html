@@ -1,0 +1,75 @@
+{% extends "courses/base.html" %}
+{% block title %}Проект · {{ student }}{% endblock %}
+{% block heading %}Проект · {{ student }}{% endblock %}
+{% block content %}
+<p><a class="quiet" href="{% url 'workflows:teaching_projects' offering.uuid %}">К проектам потока</a></p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section class="panel">
+  <header class="panel-head"><h2>Тема</h2></header>
+  <div class="panel-body">
+    <p>{{ topic_title|default:"Студент ещё не выбрал тему" }}
+      {% if project.topic_confirmed %}<span class="badge mute">Подтверждена</span>{% endif %}</p>
+    {% if project.topic and not project.topic_confirmed %}
+      <form method="post" action="{% url 'workflows:teaching_topic_confirm' offering.uuid project.uuid %}" class="actions">
+        {% csrf_token %}
+        <button type="submit" class="soft">Подтвердить тему</button>
+      </form>
+    {% endif %}
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Контекст</h2></header>
+  <div class="panel-body">
+    <p>Сейчас: <strong>{{ context_title|default:"не назначен" }}</strong></p>
+    <form method="post" action="{% url 'workflows:teaching_context' offering.uuid project.uuid %}" class="editor">
+      {% csrf_token %}
+      <label for="context">Контекст</label>
+      <select id="context" name="context">
+        <option value="apk"{% if form.context == "apk" %} selected{% endif %}>АПК</option>
+        <option value="digital_services"{% if form.context == "digital_services" %} selected{% endif %}>Цифровые сервисы</option>
+      </select>
+      <label for="reason">Причина</label>
+      <textarea id="reason" name="reason" rows="2" maxlength="500">{{ form.reason }}</textarea>
+      <button type="submit" class="soft">Назначить контекст</button>
+    </form>
+    <h3>История</h3>
+    <ul>
+      {% for change, before, after in history %}
+        <li>{{ change.created_at|date:"j E Y, H:i" }}: {{ before|default:"не был назначен" }} → {{ after }}. {{ change.reason }}</li>
+      {% empty %}
+        <li class="hint">Смен пока не было</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Этапы</h2></header>
+  <div class="panel-body">
+    {% for row in stages %}
+      <h3>{{ row.stage.position }}. {{ row.stage.title }}</h3>
+      {% if row.submission %}
+        <p><span class="badge mute">Сдан</span> {{ row.submission.created_at|date:"j E Y, H:i" }}</p>
+        {% if row.submission.note %}<p>{{ row.submission.note|linebreaksbr }}</p>{% endif %}
+      {% else %}
+        <p class="hint">Сдачи нет</p>
+      {% endif %}
+      {% if row.closed %}
+        <p><span class="badge mute">Закрыт</span></p>
+        {% if row.saved %}
+          <p class="hint">Сохранена контрольная точка базы перед закрытием.</p>
+        {% elif not row.submission %}
+          <p class="hint">Контрольная точка не сохранена.</p>
+        {% endif %}
+      {% else %}
+        <form method="post" action="{% url 'workflows:teaching_stage_close' offering.uuid project.uuid row.stage.uuid %}" class="actions">
+          {% csrf_token %}
+          <button type="submit" class="quiet">Закрыть этап</button>
+        </form>
+      {% endif %}
+    {% empty %}
+      <p class="hint">Этапов пока нет</p>
+    {% endfor %}
+    <p class="hint">Закрытие этапа не выставляет оценку. Если этап не сдан, платформа сохранит контрольную точку базы студента: закрытие может занять до минуты. Если база занята, этап закроется без точки.</p>
+  </div>
+</section>
+{% endblock %}

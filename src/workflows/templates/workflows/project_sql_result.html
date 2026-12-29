@@ -1,0 +1,5 @@
+{% if session_closed %}{% include "workflows/project_session.html" with oob=True session=None error=None %}{% endif %}
+{% include "workflows/sandbox_result.html" %}
+{% if execution.result.error_code == "quota_exceeded" %}
+  <p class="hint">Чтобы освободить место, удалите ненужную таблицу командой DROP TABLE. Если открыта незавершённая транзакция, сначала отмените её командой ROLLBACK. Если это не помогло, восстановите базу из контрольной точки, созданной раньше.</p>
+{% endif %}

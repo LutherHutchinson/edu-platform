@@ -1,0 +1,14 @@
+<div id="session"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if session %}
+    <input type="hidden" name="session" value="{{ session.uuid }}">
+    <p class="hint">Открыта сессия SQL: запросы идут в одно соединение, транзакцию начинает BEGIN. При простое дольше {{ session_ttl }} с незавершённая транзакция отменяется.</p>
+  {% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <p class="actions">
+    {% if session %}
+      <button type="button" class="quiet" hx-post="{% url 'workflows:project_sql_session_close' offering %}" hx-target="#session" hx-swap="outerHTML" hx-disabled-elt="this">Закончить сессию</button>
+    {% else %}
+      <button type="button" class="quiet" hx-post="{% url 'workflows:project_sql_session' offering %}" hx-target="#session" hx-swap="outerHTML" hx-disabled-elt="this">Начать сессию</button>
+    {% endif %}
+  </p>
+</div>

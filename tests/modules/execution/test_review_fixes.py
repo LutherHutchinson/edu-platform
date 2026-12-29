@@ -12,6 +12,7 @@ from proxy import Proxy
 
 from modules.environments.models import Environment, EnvironmentGeneration
 from modules.execution import commands, jobs, queries
+from modules.execution.contracts import input_error
 from modules.execution.exceptions import IdempotencyMismatch, NotFound, Unavailable, ValidationError
 from modules.execution.models import ExecutionAttempt, ExecutionJob, ExecutionResult, SQLSession
 
@@ -190,6 +191,10 @@ def test_sql_with_a_null_byte_or_over_the_limit_is_refused(ready, sql):
     with pytest.raises(ValidationError):
         run(env, sql)
     assert ExecutionJob.objects.count() == 0
+
+
+def test_a_key_with_a_null_byte_is_refused():
+    assert input_error("SELECT 1", "a\x00") == "idempotency key is required"
 
 
 @pytest.mark.parametrize("bad", ["not-a-uuid", 5, None])

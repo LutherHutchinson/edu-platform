@@ -489,7 +489,8 @@ def sandbox_result(request, offering, execution):
 
 
 def _sandbox_result(offering, ref):
-    context = {"offering": offering, "execution": ref}
+    url = reverse("workflows:sandbox_result", args=[offering, ref.uuid])
+    context = {"offering": offering, "execution": ref, "result_url": url}
     if ref.result:
         context["rows"] = sandbox.table(ref)
     return context

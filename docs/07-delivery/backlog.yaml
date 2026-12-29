@@ -285,7 +285,7 @@ items:
   title: Курсовой проект
   depends_on:
   - WORK-M1A-029
-  status: blocked
+  status: done
   acceptance: WORK-FR-011; движок и версия проекта закреплены, подмена отклоняется и фиксируется, выбор СУБД в песочнице движок проекта не меняет (передано из WORK-M1B-002)
 - id: WORK-M1B-005
   title: Восстановление
@@ -303,8 +303,20 @@ items:
   title: Остальная публикация контента
   depends_on:
   - WORK-M1A-027
-  status: ready
+  status: done
   acceptance: Паспорт WORK-M1B-007 - WORK-FR-005
+- id: WORK-M1B-008
+  title: Остаток публикации пакета контента
+  depends_on:
+  - WORK-M1B-007
+  status: blocked
+  acceptance: WORK-FR-005; предел тела запроса на вебе для загрузки пакета; неприкреплённые версии файлов после сбоя публикации убираются или не появляются; критерии и тесты заданий из пакета загружаются в assessment; повтор уже опубликованного пакета попадает в аудит (передано из WORK-M1B-007)
+- id: WORK-M1B-009
+  title: Файлы в сдаче этапа проекта
+  depends_on:
+  - WORK-M1B-004
+  status: blocked
+  acceptance: WORK-FR-011, файлы сдачи с контрольными суммами; начинать после антивирусной проверки файлов студентов
 - id: WORK-M2-002
   title: Python
   depends_on:

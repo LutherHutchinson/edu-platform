@@ -29,7 +29,9 @@ def cleanup():
     """Убирает брошенные копии: старые недостроенные и остатки неудачных снимков; готовые не трогает."""
     limits = settings.SNAPSHOTS
     # брошенной копия считается не раньше, чем успеют отработать все шаги живого снимка
-    age = max(limits["abandon_s"], limits["queue_s"] + limits["transfer_s"] + limits["copy_s"])
+    age = max(
+        limits["abandon_s"], limits["queue_s"] + limits["transfer_s"] + limits["copy_s"] + 2 * limits["checksum_s"]
+    )
     cutoff = timezone.now() - timedelta(seconds=age)
     for snap in Snapshot.objects.select_related("environment").filter(status=PREPARING, updated_at__lt=cutoff):
         _safely(snap.environment.uuid, snapshots.abandon, snap)

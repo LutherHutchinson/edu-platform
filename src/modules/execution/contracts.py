@@ -35,7 +35,7 @@ def input_error(sql, key):
         return "sql is required"
     if len(sql.encode()) > SQL_LIMIT:
         return "sql is too long"
-    if not isinstance(key, str) or not key.strip() or len(key) > KEY_LIMIT:
+    if not isinstance(key, str) or not key.strip() or "\x00" in key or len(key) > KEY_LIMIT:
         return "idempotency key is required"
     return None
 

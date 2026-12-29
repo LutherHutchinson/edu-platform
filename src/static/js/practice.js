@@ -11,8 +11,10 @@ for (const name of ["htmx:responseError", "htmx:sendError"]) {
     const box = document.getElementById("result");
     if (!box) return;
     const status = event.detail.xhr.status;
-    box.textContent = status
-      ? REFUSALS[status] || "Платформа ответила ошибкой. Попробуйте позже."
-      : "Нет связи с платформой. Проверьте черновик и обновите страницу.";
+    // у страницы проекта нет черновика, поэтому советы у неё свои
+    const { gone, offline } = box.dataset;
+    if (!status) box.textContent = offline || "Нет связи с платформой. Проверьте черновик и обновите страницу.";
+    else if (status === 404 && gone) box.textContent = gone;
+    else box.textContent = REFUSALS[status] || "Платформа ответила ошибкой. Попробуйте позже.";
   });
 }

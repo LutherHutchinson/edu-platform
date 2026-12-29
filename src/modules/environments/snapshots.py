@@ -12,7 +12,8 @@ from django.utils import timezone
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ObjectRef
-from modules.environments.contracts import ABANDONED, PREPARING, SNAPSHOT_FAILED, SNAPSHOT_READY
+from modules.environments.checksums import ChecksumTimeout
+from modules.environments.contracts import ABANDONED, PREPARING, PROJECT, SNAPSHOT_FAILED, SNAPSHOT_READY
 from modules.environments.copying import CopyRefused
 from modules.environments.exceptions import Busy, Conflict, Unavailable, ValidationError
 from modules.environments.models import Environment, EnvironmentGeneration, Snapshot
@@ -48,10 +49,13 @@ def take_snapshot(actor, env, token):
         return _take(actor, env, gen, snap)
 
 
-@contextmanager
 def _copy_lock(env):
+    return held(f"environment-snapshot:{env.uuid}")
+
+
+@contextmanager
+def held(key):
     # Сессионный lock переживает коммиты и освобождается, если процесс погиб
-    key = f"environment-snapshot:{env.uuid}"
     conn = connections["default"].copy()
     # Lock живёт всё копирование, поэтому не держим соединение из пула приложения
     conn.settings_dict["OPTIONS"].pop("pool", None)
@@ -72,7 +76,7 @@ def _copy_lock(env):
 def _take(actor, env, gen, snap):
     try:
         size = _cluster(env, gen.number).take(gen.db_name, snap.db_name)
-        _publish(actor, env, gen, snap, size)
+        _publish(actor, env, gen, snap, size, _checksum(env, snap))
     except Exception as err:
         _fail(actor, env, snap, err)
         if isinstance(err, (CopyRefused, SqliteTooLarge)):
@@ -82,11 +86,22 @@ def _take(actor, env, gen, snap):
     return snap.to_ref()
 
 
-def _publish(actor, env, gen, snap, size):
+def _checksum(env, snap):
+    if env.workspace.kind != PROJECT:
+        return None
+    try:
+        return _cluster(env, snap.generation).checksum(snap.db_name)
+    except (ChecksumTimeout, psycopg.Error) as err:
+        # точка полезна и без суммы: перед восстановлением проверится только наличие базы
+        log.warning("snapshot has no checksum: snapshot=%s reason=%s", snap.uuid, type(err).__name__)
+        return None
+
+
+def _publish(actor, env, gen, snap, size, checksum):
     with transaction.atomic():
         # готовым становится только недостроенный: уборка могла успеть пометить строку брошенной
         moved = Snapshot.objects.filter(pk=snap.pk, status=PREPARING).update(
-            status=SNAPSHOT_READY, size=size, updated_at=Now()
+            status=SNAPSHOT_READY, size=size, checksum=checksum, updated_at=Now()
         )
         if not moved:
             raise Unavailable("snapshot was abandoned")
@@ -168,7 +183,7 @@ def _abandon_stale(snap):
 
 def _settled(snap):
     limits = settings.SNAPSHOTS
-    wait = limits["queue_s"] + limits["transfer_s"] + limits["copy_s"]
+    wait = limits["queue_s"] + limits["transfer_s"] + limits["copy_s"] + 2 * limits["checksum_s"]
     return snap.updated_at < timezone.now() - timedelta(seconds=wait)
 
 

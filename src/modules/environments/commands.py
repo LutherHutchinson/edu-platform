@@ -11,8 +11,10 @@ from django.db.models.functions import Now
 
 from modules.audit import commands as audit
 from modules.audit.contracts import ENVIRONMENT, ENVIRONMENT_TEMPLATE, ObjectRef
+from modules.audit.contracts import PROJECT as PROJECT_OBJECT
 from modules.environments import check_cluster, snapshots
 from modules.environments.access import idle_before, owned, require_scheduler
+from modules.environments.checksums import ChecksumTimeout
 from modules.environments.contracts import (
     ARCHIVE,
     ARCHIVED,
@@ -22,7 +24,9 @@ from modules.environments.contracts import (
     ENGINE_VERSIONS,
     FAILED,
     KINDS,
+    POSTGRESQL,
     PRACTICE,
+    PROJECT,
     PROVISIONED_ENGINES,
     READY,
     RESETTING,
@@ -44,6 +48,7 @@ from modules.environments.exceptions import (
     Forbidden,
     NotFound,
     SessionOpen,
+    SnapshotDamaged,
     Unavailable,
     ValidationError,
     VersionConflict,
@@ -141,9 +146,9 @@ def _is_text(value):
 
 def ensure(actor, owner, offering, kind, scope, template):
     """Среда владельца по ключу: первая попытка создаёт её, повтор и гонка возвращают ту же."""
-    if kind == SANDBOX:
-        # шаблон песочницы выбирает сервер, поэтому с произвольным шаблоном её не открыть
-        raise ValidationError("песочницу открывает open_sandbox")
+    if kind in (SANDBOX, PROJECT):
+        # шаблон песочницы и проекта выбирает сервер, поэтому с произвольным шаблоном их не открыть
+        raise ValidationError("шаблон песочницы и проекта выбирает сервер")
     return _ensure(actor, owner, offering, kind, scope, template)
 
 
@@ -176,6 +181,32 @@ def open_sandbox(actor, offering, engine):
     with transaction.atomic():
         tpl = _sandbox_template(engine)
         return _ensure(actor, actor.user_uuid, offering, SANDBOX, None, tpl.uuid)
+
+
+def open_project_environment(actor, offering, project, engine):
+    """Постоянная среда проекта; движок и версию задаёт сервер, подмена отклоняется и попадает в аудит."""
+    if actor.user_uuid is None:
+        raise Forbidden("only the owner may open an environment")
+    if not isinstance(project, UUID):
+        raise ValidationError("проект должен быть UUID")
+    if type(engine) is not str or engine != POSTGRESQL:
+        # запись должна пережить отказ: вызывающий не держит внешнюю транзакцию
+        with transaction.atomic():
+            data = {"requested": _shown(engine)}
+            audit.record(
+                actor, "environment.engine_substitution_refused", ObjectRef(PROJECT_OBJECT, project), "refused", data
+            )
+        raise ValidationError("среда проекта работает только на закреплённом PostgreSQL")
+    with transaction.atomic():
+        tpl = _sandbox_template(POSTGRESQL)
+        return _ensure(actor, actor.user_uuid, offering, PROJECT, project, tpl.uuid)
+
+
+def _shown(engine):
+    """Что попадёт в аудит из запроса студента: короткая печатная строка или имя типа."""
+    if type(engine) is not str:
+        return type(engine).__name__
+    return engine[:32] if _is_text(engine) and engine.isprintable() else "<invalid>"
 
 
 def _sandbox_template(engine):
@@ -262,12 +293,17 @@ def reset(actor, environment, expected_generation, source):
     if source != TEMPLATE and not isinstance(source, SnapshotRef):
         raise ValidationError("source must be the template or a snapshot")
     env = owned(actor, environment)
+    # у проекта сброс только после сбоя создания: исправная постоянная БД не стирается
+    if env.workspace.kind == PROJECT and (env.status != FAILED or env.current_generation > 1):
+        # после первого поколения база проекта может хранить работу студента, вернуть её можно только из точки
+        raise ValidationError("среду проекта не сбрасывают, восстановите её из контрольной точки")
     snap = None if source == TEMPLATE else _own_snapshot(actor, source.uuid, env)
     if type(expected_generation) is not int:
         raise VersionConflict("generation is not current")
+    allowed = (FAILED,) if env.workspace.kind == PROJECT else (READY, FAILED)
     with transaction.atomic():
         moved = Environment.objects.filter(
-            pk=env.pk, current_generation=expected_generation, status__in=(READY, FAILED), frozen_by=None
+            pk=env.pk, current_generation=expected_generation, status__in=allowed, frozen_by=None
         ).update(
             current_generation=F("current_generation") + 1,
             status=RESETTING,
@@ -288,6 +324,59 @@ def reset(actor, environment, expected_generation, source):
         operations.begin(actor, DROP, f"drop:{old.uuid}", _digest(f"drop:{old.uuid}"))
         env.refresh_from_db()
     return env.to_ref()
+
+
+def restore_project(actor, environment, snapshot):
+    """Новое поколение среды проекта из контрольной точки; прежнее удаляется, когда новое стало ready."""
+    env = owned(actor, environment)
+    if env.workspace.kind != PROJECT:
+        raise ValidationError("восстановление доступно только среде проекта")
+    snap = _own_snapshot(actor, snapshot, env)
+    # сверка подключается к снимку и не должна совпасть с его копированием для другого восстановления
+    with snapshots.held(f"environment-restore:{env.uuid}"):
+        if not _restorable(env).exists():
+            raise Conflict("environment is busy or frozen")
+        _check_intact(actor, env, snap)
+        return _switch_to(actor, env, snap)
+
+
+def _restorable(env):
+    return Environment.objects.filter(pk=env.pk, status__in=(READY, FAILED), frozen_by=None)
+
+
+def _switch_to(actor, env, snap):
+    with transaction.atomic():
+        moved = _restorable(env).update(
+            current_generation=F("current_generation") + 1,
+            status=RESETTING,
+            version=F("version") + 1,
+            updated_at=Now(),
+        )
+        if not moved:
+            raise Conflict("environment is busy or frozen")
+        env.refresh_from_db()
+        data = {"generation": env.current_generation, "snapshot": str(snap.uuid)}
+        audit.record(actor, "environment.restored_from_snapshot", ObjectRef(ENVIRONMENT, env.uuid), "restore", data)
+        # старое поколение не удаляем: при сбое сборки постоянная база проекта остаётся
+        _new_generation(actor, env, env.current_generation, snap)
+    return env.to_ref()
+
+
+def _check_intact(actor, env, snap):
+    """База снимка есть и совпадает с записанной суммой; иначе поколение не переключаем."""
+    # размер не сверяем: в снимке записан размер источника, а копия после смены владельца и прав весит иначе
+    cluster = for_kind(env.workspace.kind, env.engine, snap.generation)
+    try:
+        intact = cluster.exists(snap.db_name)
+        if intact and snap.checksum:
+            intact = cluster.checksum(snap.db_name) == snap.checksum
+    except (psycopg.Error, ChecksumTimeout) as err:
+        raise Unavailable("snapshot is not checked") from err
+    if not intact:
+        with transaction.atomic():
+            data = {"snapshot": str(snap.uuid)}
+            audit.record(actor, "environment.snapshot_damaged", ObjectRef(ENVIRONMENT, env.uuid), "restore", data)
+        raise SnapshotDamaged("snapshot is damaged")
 
 
 def _own_snapshot(actor, snapshot, env):

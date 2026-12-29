@@ -86,3 +86,27 @@
 | preview(markdown) | роль content с MFA | название и безопасный HTML черновика, как увидит студент; ничего не сохраняет | forbidden, validation | AC-004-04, 05 |
 
 Чтение материала не публикует событий прогресса и не меняет оценки.
+
+## projects
+| Команда или запрос | Кто | Вход и результат | Ошибки | Сценарии |
+|---|---|---|---|---|
+| open_project(offering) | студент с активным зачислением | проект на зачисление; повтор и две вкладки возвращают тот же | forbidden, validation, not_found | WORK-FR-011 |
+| add_topic(offering, title) | преподаватель потока с MFA | тема потока; повтор названия возвращает прежнюю | forbidden, validation, not_found | WORK-FR-011 |
+| add_stage(offering, position, title, due_at) | преподаватель потока с MFA | этап потока; порядок уникален в потоке, срок с часовым поясом | forbidden, validation, not_found, conflict | WORK-FR-011 |
+| choose_topic(project, topic) | владелец проекта | выбор темы своего потока до подтверждения | forbidden, validation, not_found, conflict | WORK-FR-011 |
+| confirm_topic(project) | преподаватель из области студента | подтверждает выбранную тему; повтор безвреден | forbidden, validation, not_found | WORK-FR-011 |
+| assign_context(project, context, reason) | преподаватель из области студента | контекст apk или digital_services, причина обязательна, строка истории и событие аудита | forbidden, validation, not_found | WORK-FR-011 |
+| hold_project(project) | владелец проекта с активным зачислением | держит проект до конца транзакции вызывающего: параллельное начало SQL-сессии из двух вкладок даёт одну сессию | forbidden, validation, not_found | WORK-FR-011 |
+| open_environment(project, engine) | владелец проекта с активным зачислением | постоянная среда проекта через environments; подмена движка отклоняется | forbidden, validation, not_found | WORK-FR-011 |
+| create_checkpoint(project, label) | владелец проекта с активным зачислением | контрольная точка: заморозка среды, снимок, разморозка; не больше 10 своих точек на проект, точки перед закрытием этапов не считаются | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
+| restore_checkpoint(project, checkpoint) | владелец проекта с активным зачислением | новое поколение среды из точки; повреждённая точка отклоняется до переключения | forbidden, validation, not_found, conflict, busy, snapshot_damaged, unavailable | WORK-FR-011 |
+| list_checkpoints(project) | владелец проекта, преподаватель из области | точки проекта, новые сверху | forbidden, not_found | WORK-FR-011 |
+| submit_stage(project, stage, note) | владелец проекта с активным зачислением | неизменяемая сдача: снимок среды проекта с контрольной суммой и заметка до 2000 знаков; одна на этап, повтор возвращает ту же; после закрытия отклоняется; файлов в сдаче нет | forbidden, validation, not_found, conflict, unavailable | WORK-FR-011 |
+| close_stage(project, stage) | преподаватель из области студента | закрытие этапа для проекта; повтор возвращает то же; оценку не пишет и не меняет; без сдачи сначала сохраняется контрольная точка, её отказ закрытию не мешает и пишется в аудит | forbidden, validation, not_found | WORK-FR-011 |
+| list_submissions(project) | владелец проекта, преподаватель из области | сдачи по порядку этапов | forbidden, not_found | WORK-FR-011 |
+| list_closures(project) | владелец проекта, преподаватель из области | закрытые этапы по порядку | forbidden, not_found | WORK-FR-011 |
+| my_project(offering) | вошедший | свой проект потока или None | forbidden | WORK-FR-011 |
+| list_topics(offering) | студент потока, преподаватель потока | темы потока | forbidden, not_found | WORK-FR-011 |
+| list_stages(offering) | студент потока, преподаватель потока | этапы потока по порядку | forbidden, not_found | WORK-FR-011 |
+| offering_projects(offering) | преподаватель с MFA | проекты студентов из его области | forbidden, not_found | WORK-FR-011 |
+| context_history(project) | владелец проекта, преподаватель из области | история смен контекста | forbidden, not_found | WORK-FR-011 |

@@ -150,7 +150,7 @@ def test_unknown_operation_with_a_ready_snapshot_is_reconciled_without_a_second_
 # F-SNP-09, B21
 def eager(monkeypatch):
     """Брошенной копия считается сразу: срок не меньше суммы лимитов шагов, поэтому они тоже нулевые."""
-    for key in ("abandon_s", "queue_s", "transfer_s", "copy_s"):
+    for key in ("abandon_s", "queue_s", "transfer_s", "copy_s", "checksum_s"):
         monkeypatch.setitem(settings.SNAPSHOTS, key, 0)
 
 

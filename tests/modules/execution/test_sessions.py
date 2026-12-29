@@ -7,6 +7,7 @@ import pytest
 from people import guest
 
 from modules.audit.models import AuditEvent
+from modules.environments.contracts import ENGINE_VERSIONS, POSTGRESQL
 from modules.environments.exceptions import NotFound, VersionConflict
 from modules.execution import commands, queries
 from modules.execution.exceptions import Conflict, RateLimited, Unavailable
@@ -190,3 +191,19 @@ def _generation(env):
     from modules.environments.models import EnvironmentGeneration
 
     return EnvironmentGeneration.objects.get(environment__uuid=env.ref.uuid, number=1).uuid
+
+
+def test_a_changed_engine_version_refuses_a_session_instead_of_crashing(ready, serve, monkeypatch):
+    env = ready()
+    serve()
+    sess = open_(env)
+    monkeypatch.setitem(ENGINE_VERSIONS, POSTGRESQL, "19")
+
+    with pytest.raises(Unavailable):
+        commands.close_session(env.actor, sess.uuid)
+    with pytest.raises(Unavailable):
+        open_(env)
+
+    # закрытие не подтверждено, поэтому прежняя сессия остаётся открытой до истечения срока
+    assert SQLSession.objects.get(uuid=sess.uuid).status == "open"
+    assert SQLSession.objects.exclude(uuid=sess.uuid).get().status == "lost"

@@ -1,7 +1,7 @@
 """«Мои курсы» и страница курса (WORK-M1A-018, срез 1)."""
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from assignment_support import content, make_course, new_assignment, open_assignment, publish
@@ -109,7 +109,7 @@ def test_a_practice_shows_the_personal_deadline(stage):
     publish(author, task)
     open_assignment(teacher, offering, task)
     group = offering.group_uuids[0]
-    common = timezone.now().replace(year=2027, month=3, day=1)
+    common = timezone.make_aware(datetime(2027, 3, 1, 12))
     courses.set_deadline(teacher, DeadlineScope(offering.uuid, group), task.uuid, common, None, "срок", None)
     own = DeadlineScope(offering.uuid, group, student.user_uuid)
     courses.set_deadline(teacher, own, task.uuid, common.replace(day=15), None, "болезнь", None)

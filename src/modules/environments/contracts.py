@@ -5,7 +5,8 @@ from uuid import UUID
 PRACTICE = "practice"
 SANDBOX = "sandbox"
 CHECK = "check"
-KINDS = (PRACTICE, SANDBOX, CHECK)
+PROJECT = "project"
+KINDS = (PRACTICE, SANDBOX, CHECK, PROJECT)
 
 PROVISIONING = "provisioning"
 READY = "ready"
@@ -84,6 +85,8 @@ class SnapshotRef:
     generation: int
     size: int
     environment: UUID
+    # пусто у снимков практики и у сделанных без подсчёта
+    checksum: str | None = None
 
 
 @dataclass(frozen=True)

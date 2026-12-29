@@ -168,7 +168,7 @@ def open_session(actor, environment, expected_generation):
         )
     try:
         reply = _runner(target).open_session(str(sess.uuid), target.db_name, target.generation)
-    except RunnerUnavailable as err:
+    except (RunnerUnavailable, EngineRefused) as err:
         sessions.set_status(sess, LOST)
         raise Unavailable("runner is unavailable") from err
     if reply.status not in (200, 201):
@@ -184,7 +184,7 @@ def close_session(actor, session):
         target = environments.generation_target(actor, sess.generation_id)
         try:
             reply = _runner(target).close_session(str(sess.uuid), target.db_name, target.generation)
-        except RunnerUnavailable as err:
+        except (RunnerUnavailable, EngineRefused) as err:
             raise Unavailable("runner is unavailable") from err
         if reply.status == 409:
             raise Conflict("session is busy")

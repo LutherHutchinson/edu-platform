@@ -58,6 +58,7 @@ def implemented(module):
         "assessment",
         "knowledge",
         "storage",
+        "projects",
     ],
 )
 def test_signatures_match_contract(module):
